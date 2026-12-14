@@ -179,13 +179,14 @@ select.ddl{ background:var(--bg2); border:1px solid var(--line); border-radius:.
 #reviewLayer{ position:fixed; inset:0; z-index:20; background:var(--bg0); display:none; }
 #reviewLayer.active{ display:block; }
 .stage{ position:absolute; inset:0; }
-#imgStage{ display:grid; place-items:center; overflow:hidden; cursor:grab; touch-action:none; }
+#imgStage{ display:block; overflow:hidden; cursor:grab; touch-action:none; }
 #imgStage.dragging{ cursor:grabbing; }
-#imgHolder{ will-change:transform; }
+#imgHolder{ position:absolute; left:50%; top:50%; transform-origin:center center; will-change:transform; }
 #imgEl{ max-width:none; display:block; image-rendering:auto; }
 #panoCanvas,#modelCanvas{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
-#vidStage,#audStage{ display:grid; place-items:center; }
-#videoEl{ max-width:100%; max-height:100%; background:#000; outline:none; }
+#vidStage{ display:flex; align-items:center; justify-content:center; overflow:hidden; }
+#audStage{ display:grid; place-items:center; }
+#videoEl{ max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain; display:block; margin:auto; transform-origin:center center; background:#000; outline:none; }
 #stereoIframe{ position:absolute; inset:0; width:100%; height:100%; border:0; background:var(--bg0); }
 #audArt{ display:flex; flex-direction:column; align-items:center; gap:1.2em; color:var(--dim); }
 #audArt .disc{ width:9em; height:9em; border-radius:50%;
@@ -2580,7 +2581,7 @@ select.ddl{ background:var(--bg2); border:1px solid var(--line); border-radius:.
   <div id="loadingOverlay"><div class="spinner"></div></div>
 
   <div id="reviewTop">
-    <button class="rTopBtn" id="btnBack" title="Exit review (Esc)"><span class="icn" data-icon="BACK"></span></button>
+    <button class="rTopBtn" id="btnBack" title="Clear active media & return to file picker (Esc)"><span class="icn" data-icon="BACK"></span></button>
     <div style="flex:1">
       <div id="reviewTitle"></div><div id="reviewMeta"></div>
     </div>
@@ -3440,8 +3441,8 @@ const MenuActions = {
   clearRecent:()=>{ State.settings.recent=[]; saveSettings(); renderRecentLists(); },
   newPlaylist:()=>Dialogs.newPlaylist(),
   addCurrentToPlaylist:()=>Dialogs.addCurrentToPlaylist(),
-  vmAuto:()=>{ State.forceMode=null; toast('Viewing mode: automatic per media type'); if(State.reviewing) reapplyViewerForCurrent(); },
-  vmStandard:()=>{ State.forceMode='standard'; toast('Viewing mode: standard'); if(State.reviewing) reapplyViewerForCurrent(); },
+  vmAuto:()=>{ State.forceMode=null; const cur=PlayerCore.currentEntry(); if(cur) cur.forcedPano=false; toast('Viewing mode: standard centered default (360° opt-in)'); if(State.reviewing) reapplyViewerForCurrent(); },
+  vmStandard:()=>{ State.forceMode='standard'; const cur=PlayerCore.currentEntry(); if(cur) cur.forcedPano=false; toast('Viewing mode: standard centered'); if(State.reviewing) reapplyViewerForCurrent(); },
   vm360:()=>{ State.forceMode='pano'; toast('Viewing mode: 360° for photo/video'); if(State.reviewing) reapplyViewerForCurrent(); },
   vmStereo:()=>Dialogs.stereo(),
   dlgDisplay:()=>Dialogs.display(),
@@ -3627,9 +3628,8 @@ const Viewers = {};   // each viewer registers mount/unmount/ctx below
 function pickViewerFor(entry){
   if (!entry) return 'image';
   if (entry.kind==='model') return 'model';
-  if (State.forceMode==='pano' && ['image','video'].includes(entry.kind)) return 'pano';
   if (State.forceMode==='standard') return entry.kind;
-  if (isPanorama(entry)) return 'pano';
+  if ((State.forceMode==='pano' || entry.forcedPano) && (entry.kind==='image' || entry.kind==='video')) return 'pano';
   return entry.kind;
 }
 function openFromLibrary(entry){
@@ -3676,6 +3676,7 @@ function exitReview(){
   if (!State.reviewing) return;
   const V=Viewers[State.activeViewer]; if (V&&V.unmount) V.unmount();
   Stereo.close();
+  setLoading(false);
   State.reviewing=false; State.activeViewer=null;
   $('#reviewLayer').classList.remove('active');
   $$('.stage').forEach(s=>s.classList.add('hidden'));
@@ -3683,6 +3684,16 @@ function exitReview(){
   SidePanel.hide();
   $('#nowPlaying').textContent='';
   if (Fullscreen.el()){ const ex=document.exitFullscreen||document.webkitExitFullscreen; ex&&ex.call(document); }
+}
+function exitReviewAndClear(){
+  exitReview();
+  State.library.forEach(releaseEntry);
+  State.library=[]; State.currentIndex=-1; State.navQueue=null; State.forceMode=null;
+  const fp=$('#filePicker'); if(fp) fp.value='';
+  const dp=$('#folderPicker'); if(dp) dp.value='';
+  renderBrowser(); renderHomeExtras();
+  switchHome('home');
+  TempGalleryStore.clear().then(()=> toast('Cleared active items — select supported media to preview'));
 }
 function setLoading(on){ $('#loadingOverlay').classList.toggle('active',!!on); }
 function reapplyViewerForCurrent(){ if(State.library[State.currentIndex]) openCurrent(); }
@@ -3729,6 +3740,15 @@ function buildController(entry, viewer){
     main.append(spd);
     main.append(el('div',{class:'spacer'}));
     main.append(cBtn('FULLSCR','Fullscreen (F)',()=>Fullscreen.toggle()));
+    if (viewer==='video'){
+      opts.append(cBtn('PANO','Open in 360° / 3D view',()=>{
+        entry.forcedPano=true;
+        if (State.forceMode==='standard') State.forceMode=null;
+        reapplyViewerForCurrent();
+        toast('360° / 3D view activated');
+      }));
+      opts.append(el('div',{class:'spacer'}));
+    }
     opts.append(el('span',{class:'cLabel',text:'Timeline seek · double-tap play/pause · long-press ×2 boost'}));
   }
   else if (viewer==='image'){
@@ -3744,8 +3764,12 @@ function buildController(entry, viewer){
     opts.append(cBtn('ACTUAL','Actual size (100%)',()=>ctx.actualSize()));
     opts.append(cBtn('ROTATE','Rotate 90°',()=>ctx.rotate90()));
     opts.append(cBtn('RESETCAM','Reset view',()=>ctx.resetCamera()));
-    if (!isPanorama(entry)) opts.append(cBtn('PANO','Try as 360° panorama',()=>{ entry.forcedPano=true; reapplyViewerForCurrent(); }));
-    else opts.append(cBtn('IMAGE','Standard image view',()=>{ entry.forcedPano=false; State.forceMode='standard'; reapplyViewerForCurrent(); State.forceMode=null; }));
+    opts.append(cBtn('PANO','Open in 360° / 3D view',()=>{
+      entry.forcedPano=true;
+      if (State.forceMode==='standard') State.forceMode=null;
+      reapplyViewerForCurrent();
+      toast('360° / 3D view activated');
+    }));
     opts.append(el('div',{class:'spacer'}));
     opts.append(el('span',{class:'cLabel',text:'Drag pan · pinch zoom · swipe next/prev'}));
   }
@@ -3774,6 +3798,12 @@ function buildController(entry, viewer){
     const pj=cBtn('PROJ','Cycle projection',()=>{ const p=ctx.cycleProjection(); pj.title='Projection: '+p; pj.classList.toggle('on',p!=='rectilinear'); });
     opts.append(pj);
     opts.append(cBtn('STEREO','Stereoscopic mode (optional)',()=>Dialogs.stereo()));
+    opts.append(cBtn(entry.kind==='video'?'SCREEN':'IMAGE','Return to standard centered view',()=>{
+      entry.forcedPano=false;
+      if (State.forceMode==='pano') State.forceMode=null;
+      reapplyViewerForCurrent();
+      toast('Standard centered view');
+    }));
     opts.append(el('div',{class:'spacer'}));
     opts.append(el('span',{class:'cLabel',text:'Drag look · pinch FOV · two-finger pan'}));
   }
@@ -3877,18 +3907,19 @@ const SidePanel = {
 /*@@VIEWER_IMAGE@@*/
 // Pan / zoom / rotate image viewer with EXIF orientation correction.
 Viewers.image = {
-  ctx:null, bound:false, cleanup:null,
+  ctx:null, bound:false, cleanup:null, _resizeFn:null,
   mount(entry){
     return new Promise((resolve,reject)=>{
       const stage=$('#imgStage'), holder=$('#imgHolder'), img=$('#imgEl');
       stage.classList.remove('hidden');
+      if (this._resizeFn){ window.removeEventListener('resize', this._resizeFn); this._resizeFn=null; }
       if (!this.bound){ this.bindStage(stage); this.bound=true; }
       const url=entryURL(entry);
-      const prev=this.ctx;
       const view={ scale:1, x:0, y:0, rot:(entry.meta.orientation>=5?90:0) };
       let natW=0, natH=0, fitScale=1;
+      holder.style.transform='translate(-50%,-50%)';
       const apply=()=>{
-        holder.style.transform='translate('+view.x+'px,'+view.y+'px) scale('+view.scale+') rotate('+view.rot+'deg)';
+        holder.style.transform='translate(calc(-50% + '+view.x+'px),calc(-50% + '+view.y+'px)) scale('+view.scale+') rotate('+view.rot+'deg)';
         const zp=$('#zoomPct'), zs=$('#zoomSlider');
         if (zp) zp.textContent=Math.round(view.scale*100)+'%';
         if (zs){ zs.value=Math.max(10,Math.min(800, Math.round(view.scale*100))); paintSlider(zs); }
@@ -3898,7 +3929,8 @@ Viewers.image = {
         return { w:natW*c+natH*s, h:natW*s+natH*c };
       };
       const fit=()=>{ const m=measure();
-        fitScale=Math.min(1,(stage.clientWidth-32)/m.w,(stage.clientHeight-160)/m.h);
+        if (!m.w || !m.h || !stage.clientWidth || !stage.clientHeight) return;
+        fitScale=Math.min(1,(stage.clientWidth-24)/m.w,(stage.clientHeight-24)/m.h);
         view.scale=fitScale; view.x=0; view.y=0; apply(); };
       const ready=new Promise((res,rej)=>{
         img.onload=res; img.onerror=()=>rej(new Error('Image decoder rejected this file ('+(entry.mime||entry.ext)+').'));
@@ -3909,6 +3941,8 @@ Viewers.image = {
         entry.naturalWidth=natW; entry.naturalHeight=natH;
         img.alt=entry.name;
         fit();
+        this._resizeFn=()=>{ if (Math.abs(view.scale-fitScale)<0.002 && view.x===0 && view.y===0) fit(); };
+        window.addEventListener('resize', this._resizeFn);
         this.ctx={
           mode:'image',
           getZoom:()=>view.scale,
@@ -3933,8 +3967,10 @@ Viewers.image = {
     });
   },
   unmount(){
+    if (this._resizeFn){ window.removeEventListener('resize', this._resizeFn); this._resizeFn=null; }
     if (this.cleanup){ this.cleanup(); this.cleanup=null; }
     $('#imgStage').classList.add('hidden');
+    $('#imgHolder').style.transform='';
     $('#imgEl').removeAttribute('src');
     this.ctx=null;
   },
@@ -3956,8 +3992,12 @@ Viewers.image = {
 Viewers.video = {
   v:null, raf:null, cleanupFns:[],
   mount(entry){
+    cancelAnimationFrame(this.raf); this.raf=null;
+    this.cleanupFns.forEach(f=>f()); this.cleanupFns=[];
+    this.ctx=null;
     const stage=$('#vidStage'), v=$('#videoEl');
     stage.classList.remove('hidden');
+    v.style.transform=''; delete v.dataset.z;
     this.v=v;
     v.src=entryURL(entry);
     v.volume=State.settings.defaultVolume; v.playbackRate=1;
@@ -4004,7 +4044,11 @@ Viewers.video = {
         boostTimer=setTimeout(()=>{},50); },
       endSpeedBoost(){ v.playbackRate=savedRate||1; $('#speedPopup').classList.remove('show'); clearTimeout(boostTimer); },
       step(dir){ stepMedia(dir); },
-      zoomBy(d){ v.style.transform='scale('+(Math.max(1,Math.min(6,(parseFloat(v.dataset.z)||1)*(1+d))))+')'; v.dataset.z=v.style.match(/scale\(([\d.]+)\)/)?.[1]||1; },
+      zoomBy(d){
+        const next=Math.max(1,Math.min(6,(parseFloat(v.dataset.z)||1)*(1+d)));
+        v.dataset.z=String(next);
+        v.style.transform=next===1?'':'scale('+next+')';
+      },
       info(){ return [['Name',entry.name],['Kind','Video'],['Resolution',(v.videoWidth||'?')+' × '+(v.videoHeight||'?')],
         ['Duration',fmtTime(v.duration)],['Volume',Math.round(v.volume*100)+'%'],['Playback rate','×'+v.playbackRate.toFixed(2)],
         ['Network state',['empty','idle','loading','no source','busy'][v.networkStatus]||v.networkStatus],
@@ -5080,7 +5124,7 @@ function wireGlobalEvents(){
     renderBrowser(); renderHomeExtras();
   });
   // Review chrome
-  $('#btnBack').addEventListener('click',exitReview);
+  $('#btnBack').addEventListener('click',exitReviewAndClear);
   $('#btnFullscreen').addEventListener('click',Fullscreen.toggle);
   $('#btnInfo').addEventListener('click',()=>{
     const e=PlayerCore.currentEntry(); if(!e) return;
@@ -5104,7 +5148,7 @@ function wireGlobalEvents(){
     }
     if (!State.reviewing){ return; }
     switch(e.key){
-      case 'Escape': exitReview(); break;
+      case 'Escape': exitReviewAndClear(); break;
       case ' ': e.preventDefault(); PlayerCore.togglePlayCurrent(); break;
       case 'ArrowRight': PlayerCore.seekBy(5); break;
       case 'ArrowLeft': PlayerCore.seekBy(-5); break;
