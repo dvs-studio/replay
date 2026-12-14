@@ -1,0 +1,2594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Universal Media Player (Replay) - local web app for images, video, audio, 360/VR media and 3D models.">
+<title>Universal Media Player — Replay</title>
+<!--__BOOKMARK:HEAD_ICONS__-->
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjNWFjOGZhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYmY1YWYyIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3QgeD0iNSIgeT0iNSIgd2lkdGg9IjExOCIgaGVpZ2h0PSIxMTgiIHJ4PSIzMCIgZmlsbD0iIzExMTcyMiIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjUiLz48cGF0aCBkPSJNNDggMzR2NjBsNDctMzB6IiBmaWxsPSJ1cmwoI2cpIi8+PHBhdGggZD0iTTI2IDI2aDc2IiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuMiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4=">
+<style>
+/* =====================================================================
+   UNIVERSAL MEDIA PLAYER (REPLAY) — STYLESHEET
+   Searchable section markers: /*@@NAME@@* /
+   All interface dimensions are expressed in EM so that the single root
+   font-size custom property (--ump-ui) scales the whole UI. The media
+   canvas layers are deliberately sized in px/vw and never use EM, so the
+   viewing canvas stays independent of interface scaling.
+   ===================================================================== */
+
+/*@@RESET_AND_TOKENS@@*/
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root{
+  --ump-ui: 16px;                       /* master UI scale (set by UIScale) */
+  --ump-min-touch: 40px;                /* floor for touch targets          */
+  --bg0:#07080c; --bg1:#0d1017; --bg2:#151a24; --bg3:#1e2532;
+  --line:#2a3344;
+  --txt:#e9edf5; --dim:#93a0b8; --faint:#5d6a82;
+  --accent:#5ac8fa; --accent2:#bf5af2;
+  --ok:#30d158; --warn:#ffd60a; --err:#ff6961;
+  --glass: rgba(13,16,23,.82);
+  --shadow: 0 .5em 2em rgba(0,0,0,.55);
+  --radius: .65em;
+}
+html{ font-size: var(--ump-ui); }
+html,body{ height:100%; }
+body{
+  background: radial-gradient(120% 120% at 50% 0%, var(--bg1) 0%, var(--bg0) 70%);
+  color: var(--txt);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
+  overflow:hidden; overscroll-behavior:none;
+  -webkit-user-select:none; user-select:none;
+  touch-action: manipulation;
+}
+button{ font:inherit; color:inherit; background:none; border:none; cursor:pointer; }
+input,select{ font:inherit; color:inherit; }
+::-webkit-scrollbar{ width:.45em; height:.45em; } ::-webkit-scrollbar-thumb{ background:var(--bg3); border-radius:.3em; }
+:focus-visible{ outline:.12em solid var(--accent); outline-offset:.1em; }
+
+/*@@UTILITIES@@*/
+.hidden,[hidden]{ display:none !important; }
+.icn{ width:1.25em; height:1.25em; flex:0 0 auto; display:inline-block; vertical-align:-.25em; }
+.icn svg{ width:100%; height:100%; display:block; }
+.spacer{ flex:1 1 auto; }
+.tiny{ font-size:.72em; color:var(--faint); }
+.chip{ font-size:.7em; letter-spacing:.06em; text-transform:uppercase; color:var(--accent);
+       border:.08em solid var(--accent); border-radius:1em; padding:.1em .6em; }
+
+/*@@APP_SHELL@@*/
+#app{ position:fixed; inset:0; display:flex; flex-direction:column; }
+#topbar{
+  display:flex; align-items:center; gap:.6em;
+  padding:.45em .7em; background:linear-gradient(var(--bg1),rgba(13,16,23,.6));
+  border-bottom:1px solid rgba(42,51,68,.6); z-index:30; min-height:2.9em;
+}
+#btnMenu{
+  width:2.2em; height:2.2em; border-radius:.6em; display:grid; place-items:center;
+  background:var(--bg2); border:1px solid var(--line);
+}
+#btnMenu:hover{ background:var(--bg3); }
+#brandWrap{ display:flex; align-items:center; gap:.55em; pointer-events:none; }
+#brandLogo{ width:1.7em; height:1.7em; } #brandLogo img{ width:100%; height:100%; }
+#brandName{ font-weight:650; letter-spacing:.02em; white-space:nowrap; font-size:.9em; }
+#brandSub{ font-size:.68em; color:var(--faint); margin-top:-.2em; }
+#nowPlaying{ font-size:.78em; color:var(--dim); white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; max-width:40vw; }
+#homeContent{ flex:1; overflow:auto; position:relative; }
+
+/*@@HOME_HERO@@*/
+#hero{ display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:1.1em; min-height:62vh; text-align:center; padding:2em 1em; }
+#heroArt{ width:6.5em; height:6.5em; opacity:.95; filter:drop-shadow(0 .3em 1.2em rgba(90,200,250,.25)); }
+#heroArt img{ width:100%; height:100%; }
+#hero h1{ font-size:1.5em; font-weight:650; }
+#hero p{ color:var(--dim); max-width:34em; font-size:.85em; line-height:1.5; }
+.heroBtns{ display:flex; gap:.8em; flex-wrap:wrap; justify-content:center; }
+.bigBtn{
+  display:flex; align-items:center; gap:.55em; padding:.75em 1.3em; border-radius:var(--radius);
+  background:var(--bg2); border:1px solid var(--line); font-size:.9em; min-height:var(--ump-min-touch);
+}
+.bigBtn.primary{ background:linear-gradient(120deg, rgba(90,200,250,.18), rgba(191,90,242,.18));
+  border-color:rgba(90,200,250,.5); }
+.bigBtn:hover{ border-color:var(--accent); }
+#heroFormats{ font-size:.7em; color:var(--faint); max-width:46em; line-height:1.7; }
+#heroRecent,#heroPlaylists{ width:min(56em,92vw); }
+.rowTitle{ display:flex; align-items:center; gap:.5em; font-size:.8em; color:var(--dim);
+  text-transform:uppercase; letter-spacing:.08em; margin:.4em 0; }
+#heroRecentStrip,#heroPlaylistStrip{ display:flex; gap:.7em; overflow-x:auto; padding:.3em .1em .8em; }
+.miniCard{ flex:0 0 auto; width:8.5em; background:var(--bg2); border:1px solid var(--line);
+  border-radius:.55em; overflow:hidden; text-align:left; }
+.miniCard .thumb{ height:4.8em; display:grid; place-items:center; background:var(--bg0); }
+.miniCard .thumb img{ width:100%; height:100%; object-fit:cover; }
+.miniCard .lbl{ font-size:.62em; padding:.35em .5em; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; color:var(--dim); }
+.miniCard:hover{ border-color:var(--accent); }
+
+/*@@MEDIA_GRID@@*/
+#browserView{ display:flex; flex-direction:column; height:100%; }
+#mediaGrid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(9.5em,1fr)); gap:.8em;
+  padding:1em; overflow:auto; }
+#mediaGrid.list{ grid-template-columns:1fr; gap:.35em; }
+.mcard{ background:var(--bg2); border:1px solid var(--line); border-radius:.6em; overflow:hidden;
+  cursor:pointer; display:flex; flex-direction:column; transition:border-color .15s; text-align:left; }
+.mcard:hover{ border-color:var(--accent); }
+.mcard.active{ border-color:var(--accent2); box-shadow:0 0 0 .08em var(--accent2); }
+.mcard .thumb{ position:relative; aspect-ratio:4/3; background:var(--bg0); display:grid; place-items:center; overflow:hidden; }
+.mcard .thumb img{ width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .3s; }
+.mcard .thumb .icn{ width:2em; height:2em; color:var(--faint); }
+.mcard .badge{ position:absolute; left:.4em; top:.4em; font-size:.55em; letter-spacing:.05em;
+  background:rgba(7,8,12,.75); border:1px solid var(--line); color:var(--accent);
+  padding:.15em .5em; border-radius:.8em; text-transform:uppercase; }
+.mcard .badge.alt{ left:auto; right:.4em; color:var(--accent2); border-color:var(--accent2); }
+.mcard .meta{ padding:.45em .6em .55em; min-width:0; }
+.mcard .name{ font-size:.72em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mcard .sub{ font-size:.6em; color:var(--faint); margin-top:.15em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#mediaGrid.list .mcard{ flex-direction:row; align-items:center; }
+#mediaGrid.list .mcard .thumb{ width:4.2em; aspect-ratio:4/3; flex:0 0 auto; }
+#mediaGrid.list .mcard .meta{ flex:1; display:flex; align-items:center; gap:1em; }
+#mediaGrid.list .mcard .name{ flex:1; }
+.emptyNote{ padding:3em 1em; text-align:center; color:var(--faint); font-size:.85em; line-height:1.7; }
+
+/*@@BROWSER_TOOLBAR@@*/
+#browserBar{ display:flex; align-items:center; gap:.5em; padding:.5em .8em;
+  border-bottom:1px solid rgba(42,51,68,.5); flex-wrap:wrap; }
+.searchBox{ display:flex; align-items:center; gap:.4em; background:var(--bg2);
+  border:1px solid var(--line); border-radius:1.2em; padding:.25em .8em; min-width:10em; flex:1 1 10em; max-width:22em; }
+.searchBox input{ background:none; border:none; outline:none; width:100%; font-size:.8em; color:var(--txt); }
+.iconBtn{ width:2.1em; height:2.1em; border-radius:.5em; display:grid; place-items:center;
+  background:var(--bg2); border:1px solid transparent; min-width:var(--ump-min-touch); min-height:2.1em; }
+.iconBtn:hover{ border-color:var(--line); }
+.iconBtn.on{ color:var(--accent); border-color:var(--accent); }
+select.ddl{ background:var(--bg2); border:1px solid var(--line); border-radius:.5em;
+  font-size:.75em; padding:.35em .5em; min-height:2.1em; }
+
+/*@@MENU_DRAWER@@*/
+#menuScrim{ position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:40; opacity:0;
+  pointer-events:none; transition:opacity .18s; }
+#menuScrim.show{ opacity:1; pointer-events:auto; }
+#menuDrawer{
+  position:fixed; top:0; left:0; bottom:0; width:min(21em,86vw); z-index:41;
+  background:var(--glass); backdrop-filter:blur(1.2em); -webkit-backdrop-filter:blur(1.2em);
+  border-right:1px solid var(--line); transform:translateX(-103%); transition:transform .22s cubic-bezier(.2,.8,.2,1);
+  display:flex; flex-direction:column;
+}
+#menuDrawer.open{ transform:none; }
+#menuHead{ display:flex; align-items:center; gap:.6em; padding:.8em .9em; border-bottom:1px solid var(--line); }
+#menuScroll{ flex:1; overflow:auto; padding:.4em 0 2em; }
+.sec{ border-bottom:1px solid rgba(42,51,68,.4); }
+.secHead{ display:flex; align-items:center; gap:.6em; width:100%; padding:.75em .95em; text-align:left;
+  font-size:.82em; font-weight:600; color:var(--txt); min-height:var(--ump-min-touch); }
+.secHead:hover{ background:rgba(90,200,250,.06); }
+.secHead .chev{ margin-left:auto; transition:transform .18s; color:var(--faint); width:1em; height:1em; }
+.sec.open .secHead .chev{ transform:rotate(90deg); }
+.secBody{ display:none; padding:.1em .7em .8em; }
+.sec.open .secBody{ display:block; }
+.mi{ display:flex; align-items:center; gap:.65em; width:100%; text-align:left; padding:.55em .7em;
+  border-radius:.5em; font-size:.8em; color:var(--dim); min-height:var(--ump-min-touch); }
+.mi:hover{ background:var(--bg2); color:var(--txt); }
+.mi .kbd{ margin-left:auto; font-size:.75em; color:var(--faint); }
+.subnote{ font-size:.68em; color:var(--faint); padding:.2em .7em .5em; line-height:1.5; }
+#recentList .mi .nm{ flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.plItem{ display:flex; align-items:center; gap:.5em; }
+.plItem .nm{ flex:1; text-align:left; background:none; border:none; color:inherit; font:inherit; cursor:pointer; }
+
+/*@@REVIEW_LAYER@@*/
+#reviewLayer{ position:fixed; inset:0; z-index:20; background:var(--bg0); display:none; }
+#reviewLayer.active{ display:block; }
+.stage{ position:absolute; inset:0; }
+#imgStage{ display:grid; place-items:center; overflow:hidden; cursor:grab; touch-action:none; }
+#imgStage.dragging{ cursor:grabbing; }
+#imgHolder{ will-change:transform; }
+#imgEl{ max-width:none; display:block; image-rendering:auto; }
+#panoCanvas,#modelCanvas{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+#vidStage,#audStage{ display:grid; place-items:center; }
+#videoEl{ max-width:100%; max-height:100%; background:#000; outline:none; }
+#stereoIframe{ position:absolute; inset:0; width:100%; height:100%; border:0; background:var(--bg0); }
+#audArt{ display:flex; flex-direction:column; align-items:center; gap:1.2em; color:var(--dim); }
+#audArt .disc{ width:9em; height:9em; border-radius:50%;
+  background:conic-gradient(from 0deg, var(--bg3), var(--bg2), var(--bg3), var(--bg2), var(--bg3));
+  border:1px solid var(--line); display:grid; place-items:center; animation:spin 9s linear infinite paused; }
+#audArt.playing .disc{ animation-play-state:running; }
+#audArt .disc .icn{ width:3em; height:3em; color:var(--accent); }
+@keyframes spin{ to{ transform:rotate(360deg);} }
+#audioWave{ width:min(28em,80vw); height:3.5em; }
+#audName{ font-size:.85em; color:var(--txt); max-width:80vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/*@@REVIEW_TOPBAR@@*/
+#reviewTop{ position:absolute; top:0; left:0; right:0; z-index:6;
+  display:flex; align-items:center; gap:.5em;
+  padding-top:calc(.55em + env(safe-area-inset-top)); padding-left:.8em; padding-right:.8em; padding-bottom:.55em;
+  background:linear-gradient(rgba(7,8,12,.75),transparent); transition:opacity .25s; min-width:0; }
+#reviewTop > div{ min-width:0; }
+#reviewTitle{ font-size:.85em; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#reviewMeta{ font-size:.65em; color:var(--faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rTopBtn{ width:2.2em; height:2.2em; border-radius:.55em; display:grid; place-items:center;
+  background:rgba(21,26,36,.55); border:1px solid rgba(42,51,68,.7); flex:0 0 auto; }
+.rTopBtn:hover{ border-color:var(--accent); }
+
+/*@@CONTROLLER (lower third)@@*/
+#controller{
+  position:absolute; left:50%; bottom:calc(1em + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(0);
+  z-index:6; width:min(56em,94vw);
+  background:var(--glass); backdrop-filter:blur(1.4em); -webkit-backdrop-filter:blur(1.4em);
+  border:1px solid rgba(42,51,68,.8); border-radius:1em; box-shadow:var(--shadow);
+  padding:.7em .9em; display:flex; flex-direction:column; gap:.55em;
+  transition:opacity .3s, transform .3s;
+}
+#controller.autohide{ opacity:0; transform:translateX(-50%) translateY(1.4em); pointer-events:none; }
+.cRow{ display:flex; align-items:center; gap:.45em; flex-wrap:wrap; }
+.cRow.main{ gap:.6em; }
+.cBtn{ width:2.35em; height:2.35em; border-radius:.6em; display:grid; place-items:center;
+  background:var(--bg2); border:1px solid transparent; min-width:var(--ump-min-touch); min-height:2.1em; }
+.cBtn:hover{ border-color:var(--line); background:var(--bg3); }
+.cBtn.on{ color:var(--accent); border-color:rgba(90,200,250,.6); }
+.cBtn.play{ background:linear-gradient(120deg,rgba(90,200,250,.25),rgba(191,90,242,.25));
+  border-color:rgba(90,200,250,.55); width:2.9em; height:2.9em; }
+.timeLbl{ font-size:.72em; color:var(--dim); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.slider{ -webkit-appearance:none; appearance:none; height:1.9em; background:transparent; cursor:pointer; flex:1 1 6em; min-width:5em; }
+.slider::-webkit-slider-runnable-track{ height:.3em; border-radius:.2em;
+  background:linear-gradient(to right,var(--accent) var(--fill,0%), var(--bg3) var(--fill,0%)); }
+.slider::-webkit-slider-thumb{ -webkit-appearance:none; width:1.05em; height:1.05em; border-radius:50%;
+  background:var(--txt); margin-top:-.38em; border:.18em solid var(--accent); }
+.slider::-moz-range-track{ height:.3em; border-radius:.2em; background:var(--bg3); }
+.slider::-moz-range-progress{ height:.3em; border-radius:.2em; background:var(--accent); }
+.slider::-moz-range-thumb{ width:.9em; height:.9em; border-radius:50%; background:var(--txt); border:.18em solid var(--accent); }
+.slider.vol{ flex:0 1 6.5em; }
+.seg{ display:flex; background:var(--bg2); border:1px solid var(--line); border-radius:.6em; overflow:hidden; }
+.seg button{ padding:.3em .6em; font-size:.68em; color:var(--dim); min-width:2.2em; min-height:1.9em; }
+.seg button.on{ background:rgba(90,200,250,.2); color:var(--accent); }
+.seg .cBtn{ border-radius:0; border:none; background:none; }
+.seg .cBtn.on{ background:rgba(90,200,250,.2); }
+.cLabel{ font-size:.62em; color:var(--faint); text-transform:uppercase; letter-spacing:.06em; }
+#ctrlInfo{ font-size:.68em; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+#speedPopup{ position:absolute; top:-2.6em; left:50%; transform:translateX(-50%);
+  background:var(--bg2); border:1px solid var(--accent); color:var(--accent);
+  padding:.25em .8em; border-radius:1em; font-size:.75em; opacity:0; transition:opacity .2s; pointer-events:none; }
+#speedPopup.show{ opacity:1; }
+
+/*@@SIDE_PANEL@@*/
+#sidePanel{ position:absolute; top:3.4em; right:.6em; bottom:6.4em; width:min(19em,80vw); z-index:7;
+  background:var(--glass); backdrop-filter:blur(1.2em); border:1px solid var(--line);
+  border-radius:var(--radius); box-shadow:var(--shadow); display:flex; flex-direction:column;
+  transform:translateX(110%); transition:transform .22s; }
+#sidePanel.open{ transform:none; }
+#spHead{ display:flex; align-items:center; gap:.5em; padding:.6em .8em; border-bottom:1px solid var(--line);
+  font-size:.8em; font-weight:600; }
+#spBody{ flex:1; overflow:auto; padding:.7em .8em; font-size:.78em; }
+.kv{ display:flex; justify-content:space-between; gap:1em; padding:.3em 0; border-bottom:1px dashed rgba(42,51,68,.5); }
+.kv b{ color:var(--dim); font-weight:500; flex:0 0 auto; }
+.kv span{ text-align:right; word-break:break-all; }
+
+/*@@DIALOGS@@*/
+#dialogLayer{ position:fixed; inset:0; z-index:60; display:none; place-items:center; background:rgba(0,0,0,.55); }
+#dialogLayer.active{ display:grid; }
+.dialog{ width:min(34em,94vw); max-height:88vh; overflow:auto; background:var(--bg1);
+  border:1px solid var(--line); border-radius:1em; box-shadow:var(--shadow); }
+.dlgHead{ display:flex; align-items:center; gap:.6em; padding:.9em 1.1em; border-bottom:1px solid var(--line);
+  position:sticky; top:0; background:var(--bg1); z-index:2; }
+.dlgHead h2{ font-size:1em; font-weight:650; flex:1; }
+.dlgBody{ padding:1em 1.1em 1.3em; display:flex; flex-direction:column; gap:1em; font-size:.85em; }
+.fld{ display:flex; flex-direction:column; gap:.45em; }
+.fld>label{ font-size:.78em; color:var(--dim); }
+.fld .inline{ display:flex; align-items:center; gap:.7em; }
+.fld input[type=text]{ background:var(--bg2); border:1px solid var(--line); border-radius:.5em;
+  padding:.5em .7em; outline:none; }
+.switch{ position:relative; width:2.6em; height:1.45em; flex:0 0 auto; }
+.switch input{ opacity:0; width:100%; height:100%; position:absolute; margin:0; cursor:pointer; z-index:2; }
+.switch .track{ position:absolute; inset:0; background:var(--bg3); border-radius:1em; transition:.15s; pointer-events:none; }
+.switch .knob{ position:absolute; top:.18em; left:.2em; width:1.1em; height:1.1em; border-radius:50%;
+  background:var(--txt); transition:.15s; pointer-events:none; }
+.switch input:checked ~ .track{ background:var(--accent); }
+.switch input:checked ~ .knob{ left:1.28em; }
+.pillRow{ display:flex; gap:.5em; flex-wrap:wrap; }
+.pill{ padding:.45em .9em; border-radius:1.2em; background:var(--bg2); border:1px solid var(--line);
+  font-size:.78em; min-height:var(--ump-min-touch); display:flex; align-items:center; }
+.pill.on{ border-color:var(--accent); color:var(--accent); background:rgba(90,200,250,.12); }
+.dlgFoot{ display:flex; gap:.6em; justify-content:flex-end; padding:.8em 1.1em; border-top:1px solid var(--line); }
+.btn{ padding:.55em 1.2em; border-radius:.6em; background:var(--bg2); border:1px solid var(--line); font-size:.85em; min-height:var(--ump-min-touch); }
+.btn:hover{ border-color:var(--accent); }
+.btn.primary{ background:rgba(90,200,250,.18); border-color:var(--accent); color:var(--accent); }
+#uiScalePctVal{ font-size:1.5em; font-weight:700; color:var(--accent); min-width:3.2em; text-align:center; }
+.hintLine{ font-size:.72em; color:var(--faint); line-height:1.55; }
+.diagTable{ width:100%; border-collapse:collapse; font-size:.8em; }
+.diagTable td{ padding:.4em .5em; border-bottom:1px solid rgba(42,51,68,.5); vertical-align:top; word-break:break-word; }
+.diagTable td:first-child{ color:var(--dim); white-space:nowrap; }
+.okTxt{ color:var(--ok);} .noTxt{ color:var(--err);} .wnTxt{ color:var(--warn);}
+.gestureRow{ display:flex; align-items:center; gap:.6em; padding:.35em 0; border-bottom:1px dashed rgba(42,51,68,.4); }
+.gestureRow .gn{ flex:1; font-size:.8em; }
+.gestureRow select{ background:var(--bg2); border:1px solid var(--line); border-radius:.4em; padding:.3em .4em; font-size:.8em; color:var(--txt); }
+
+/*@@TOAST & OVERLAYS@@*/
+#toast{ position:fixed; left:50%; bottom:calc(5.5em + env(safe-area-inset-bottom)); transform:translateX(-50%);
+  z-index:80; background:var(--bg2); border:1px solid var(--line); color:var(--txt);
+  padding:.6em 1.1em; border-radius:1.2em; font-size:.8em; box-shadow:var(--shadow);
+  opacity:0; transition:opacity .25s; pointer-events:none; max-width:88vw; text-align:center; }
+#toast.show{ opacity:1; }
+#loadingOverlay{ position:absolute; inset:0; z-index:8; display:none; place-items:center;
+  background:rgba(7,8,12,.55); }
+#loadingOverlay.active{ display:grid; }
+.spinner{ width:2.6em; height:2.6em; border-radius:50%; border:.28em solid var(--bg3);
+  border-top-color:var(--accent); animation:spin .8s linear infinite; }
+#dropHint{ position:fixed; inset:0; z-index:90; display:none; place-items:center;
+  background:rgba(7,8,12,.8); border:.15em dashed var(--accent); font-size:1.1em; color:var(--accent); }
+#dropHint.show{ display:grid; }
+
+/*@@RESPONSIVE@@*/
+@media (max-width:640px){
+  #nowPlaying{ display:none; }
+  #brandSub{ display:none; }
+  #mediaGrid{ grid-template-columns:repeat(auto-fill,minmax(7.2em,1fr)); gap:.5em; padding:.6em; }
+  #controller{ padding:.55em .6em; border-radius:.8em; }
+  .cBtn{ width:2.15em; height:2.15em; }
+}
+@media (prefers-reduced-motion:reduce){ *{ animation-duration:.001s !important; transition-duration:.001s !important; } }
+</style>
+</head>
+<body>
+
+<!-- ============================ APP SHELL ============================ -->
+<div id="app">
+  <header id="topbar">
+    <!--__BOOKMARK:PRIMARY_MENU_BUTTON__ one primary menu icon, no other permanent nav buttons -->
+    <button id="btnMenu" title="Menu" aria-label="Open menu"><span class="icn" data-icon="MENU"></span></button>
+    <div id="brandWrap">
+      <div id="brandLogo"><img alt="logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjNWFjOGZhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYmY1YWYyIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3QgeD0iNSIgeT0iNSIgd2lkdGg9IjExOCIgaGVpZ2h0PSIxMTgiIHJ4PSIzMCIgZmlsbD0iIzExMTcyMiIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjUiLz48cGF0aCBkPSJNNDggMzR2NjBsNDctMzB6IiBmaWxsPSJ1cmwoI2cpIi8+PHBhdGggZD0iTTI2IDI2aDc2IiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuMiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="></div>
+      <div><div id="brandName">Universal Media Player</div><div id="brandSub">Replay · dvs-studio</div></div>
+    </div>
+    <div class="spacer"></div>
+    <div id="nowPlaying"></div>
+  </header>
+
+  <main id="homeContent">
+    <!--__BOOKMARK:HOME_HERO__-->
+    <section id="hero">
+      <div id="heroArt"><img alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjNWFjOGZhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYmY1YWYyIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3QgeD0iNSIgeT0iNSIgd2lkdGg9IjExOCIgaGVpZ2h0PSIxMTgiIHJ4PSIzMCIgZmlsbD0iIzExMTcyMiIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjUiLz48cGF0aCBkPSJNNDggMzR2NjBsNDctMzB6IiBmaWxsPSJ1cmwoI2cpIi8+PHBhdGggZD0iTTI2IDI2aDc2IiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuMiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="></div>
+      <h1>Play everything. Locally.</h1>
+      <p>A single-file universal viewer for images, video, audio, 360°/VR media and 3D models.
+         Nothing is uploaded — every file stays on your device.</p>
+      <div class="heroBtns">
+        <button class="bigBtn primary" id="heroOpenFiles"><span class="icn" data-icon="FILE"></span> Open media</button>
+        <button class="bigBtn" id="heroOpenFolder"><span class="icn" data-icon="FOLDER"></span> Open folder</button>
+        <button class="bigBtn" id="heroBrowser"><span class="icn" data-icon="BROWSER"></span> Media browser</button>
+      </div>
+      <div id="heroFormats">
+        Images JPG · PNG · GIF · WebP · AVIF · BMP · SVG &nbsp;|&nbsp; Video MP4 · WebM · Ogg
+        &nbsp;|&nbsp; Audio MP3 · WAV · Ogg · AAC<br>
+        360° equirectangular &amp; 180° panoramas (photo/video, mono/stereo)
+        &nbsp;|&nbsp; 3D GLB · glTF · OBJ · STL · PLY · 3DS · LWO — unsupported formats are reported, never guessed
+      </div>
+      <div id="heroRecent" class="hidden">
+        <div class="rowTitle"><span class="icn" data-icon="RECENT"></span> Recent media</div>
+        <div id="heroRecentStrip"></div>
+      </div>
+      <div id="heroPlaylists" class="hidden">
+        <div class="rowTitle"><span class="icn" data-icon="PLAYLIST"></span> Playlists</div>
+        <div id="heroPlaylistStrip"></div>
+      </div>
+    </section>
+
+    <!--__BOOKMARK:MEDIA_BROWSER__-->
+    <section id="browserView" class="hidden">
+      <div id="browserBar">
+        <div class="searchBox"><span class="icn" data-icon="SEARCH"></span>
+          <input id="searchInput" type="text" placeholder="Search media…" autocomplete="off"></div>
+        <select id="sortSel" class="ddl" title="Sort">
+          <option value="name">Name A→Z</option><option value="-name">Name Z→A</option>
+          <option value="type">Type</option><option value="-size">Size ↓</option>
+          <option value="size">Size ↑</option><option value="-date">Newest</option>
+          <option value="date">Oldest</option>
+        </select>
+        <button class="iconBtn" id="btnAddFiles" title="Add files"><span class="icn" data-icon="PLUS"></span></button>
+        <button class="iconBtn" id="btnAddFolder" title="Add folder"><span class="icn" data-icon="FOLDER"></span></button>
+        <button class="iconBtn" id="btnClearAll" title="Clear list"><span class="icn" data-icon="TRASH"></span></button>
+        <div class="spacer"></div>
+        <span id="browserCount" class="tiny"></span>
+        <button class="iconBtn on" id="btnGridView" title="Grid view"><span class="icn" data-icon="GRIDVIEW"></span></button>
+        <button class="iconBtn" id="btnListView" title="List view"><span class="icn" data-icon="LISTVIEW"></span></button>
+      </div>
+      <div id="mediaGrid"></div>
+      <div id="browserEmpty" class="emptyNote">No media loaded yet.<br>Use “Open media”, “Open folder”, or drag &amp; drop files anywhere.</div>
+    </section>
+  </main>
+</div>
+
+<!-- ============================ MENU DRAWER ============================ -->
+<div id="menuScrim"></div>
+<nav id="menuDrawer" aria-label="Main menu"><!--__BOOKMARK:MAIN_MENU__ collapsible sections + contextual submenus -->
+  <div id="menuHead">
+    <span class="icn" style="width:1.5em;height:1.5em"><img alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjNWFjOGZhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYmY1YWYyIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3QgeD0iNSIgeT0iNSIgd2lkdGg9IjExOCIgaGVpZ2h0PSIxMTgiIHJ4PSIzMCIgZmlsbD0iIzExMTcyMiIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjUiLz48cGF0aCBkPSJNNDggMzR2NjBsNDctMzB6IiBmaWxsPSJ1cmwoI2cpIi8+PHBhdGggZD0iTTI2IDI2aDc2IiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuMiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4=" style="width:100%"></span>
+    <div style="flex:1"><div style="font-weight:650;font-size:.9em">Menu</div>
+      <div class="tiny">Everything stays on this device</div></div>
+    <button class="iconBtn" id="btnMenuClose" title="Close"><span class="icn" data-icon="CLOSE"></span></button>
+  </div>
+  <div id="menuScroll">
+    <div class="sec open" data-sec="media">
+      <button class="secHead"><span class="icn" data-icon="FILE"></span>Media<span class="chev icn" data-icon="CHEVRON"></span></button>
+      <div class="secBody">
+        <button class="mi" data-act="openFiles"><span class="icn" data-icon="FILE"></span>Open media<span class="kbd">Ctrl+O</span></button>
+        <button class="mi" data-act="openFolder"><span class="icn" data-icon="FOLDER"></span>Open folder<span class="kbd">Ctrl+Shift+O</span></button>
+        <button class="mi" data-act="browser"><span class="icn" data-icon="BROWSER"></span>Media browser</button>
+        <div class="subnote" id="folderSupportNote"></div>
+      </div>
+    </div>
+    <div class="sec" data-sec="recent">
+      <button class="secHead"><span class="icn" data-icon="RECENT"></span>Recent files<span class="chev icn" data-icon="CHEVRON"></span></button>
+      <div class="secBody"><div id="recentList"></div>
+        <button class="mi" data-act="clearRecent"><span class="icn" data-icon="TRASH"></span>Clear recents</button></div>
+    </div>
+    <div class="sec" data-sec="playlists">
+      <button class="secHead"><span class="icn" data-icon="PLAYLIST"></span>Playlists<span class="chev icn" data-icon="CHEVRON"></span></button>
+      <div class="secBody">
+        <div id="playlistList"></div>
+        <button class="mi" data-act="newPlaylist"><span class="icn" data-icon="PLUS"></span>New playlist…</button>
+        <button class="mi" data-act="addCurrentToPlaylist"><span class="icn" data-icon="STAR"></span>Add current media to playlist…</button>
+      </div>
+    </div>
+    <div class="sec" data-sec="viewmodes">
+      <button class="secHead"><span class="icn" data-icon="PANO"></span>Viewing modes<span class="chev icn" data-icon="CHEVRON"></span></button>
+      <div class="secBody">
+        <button class="mi" data-act="vmAuto"><span class="icn" data-icon="RESETCAM"></span>Auto mode (recommended)</button>
+        <button class="mi" data-act="vmStandard"><span class="icn" data-icon="IMAGE"></span>Standard viewer</button>
+        <button class="mi" data-act="vm360"><span class="icn" data-icon="PANO"></span>360° viewer</button>
+        <button class="mi" data-act="vmStereo"><span class="icn" data-icon="STEREO"></span>Stereoscopic options…</button>
+        <div class="subnote">Stereoscopic viewing is always optional and never forced.</div>
+      </div>
+    </div>
+    <div class="sec" data-sec="display">
+      <button class="secHead"><span class="icn" data-icon="SCREEN"></span>Display settings<span class="chev icn" data-icon="CHEVRON"></span></button>
+      <div class="secBody">
+        <button class="mi" data-act="dlgDisplay"><span class="icn" data-icon="SCREEN"></span>Backgrounds &amp; rendering…</button>
+      </div>
+    </div>
+    <div class="sec" data-sec="interface">
+      <button class="secHead"><span class="icn" data-icon="SLIDERS"></span>Interface settings<span class="chev icn" data-icon="CHEVRON"></span></button>
+      <div class="secBody">
+        <button class="mi" data-act="dlgUiScale"><span class="icn" data-icon="ZOOMIN"></span>UI scale…</button>
+        <button class="mi" data-act="dlgInterface"><span class="icn" data-icon="SETTINGS"></span>Behaviour &amp; panels…</button>
+      </div>
+    </div>
+    <div class="sec" data-sec="gestures">
+      <button class="secHead"><span class="icn" data-icon="TOUCH"></span>Touch &amp; gestures<span class="chev icn" data-icon="CHEVRON"></span></button>
+      <div class="secBody">
+        <button class="mi" data-act="dlgGestures"><span class="icn" data-icon="DRAG"></span>Gesture configuration…</button>
+      </div>
+    </div>
+    <div class="sec" data-sec="perf">
+      <button class="secHead"><span class="icn" data-icon="PERF"></span>Performance<span class="chev icn" data-icon="CHEVRON"></span></button>
+      <div class="secBody">
+        <button class="mi" data-act="dlgPerf"><span class="icn" data-icon="PERF"></span>Rendering quality &amp; memory…</button>
+      </div>
+    </div>
+    <div class="sec" data-sec="diag">
+      <button class="secHead"><span class="icn" data-icon="DIAG"></span>Diagnostics &amp; info<span class="chev icn" data-icon="CHEVRON"></span></button>
+      <div class="secBody">
+        <button class="mi" data-act="dlgDiag"><span class="icn" data-icon="DIAG"></span>Browser diagnostics…</button>
+        <button class="mi" data-act="dlgAbout"><span class="icn" data-icon="INFO"></span>About Universal Media Player…</button>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- ============================ REVIEW LAYER ============================ -->
+<div id="reviewLayer"><!--__BOOKMARK:REVIEW_INTERFACE__ full-screen review layout -->
+  <div id="imgStage" class="stage hidden"><div id="imgHolder"><img id="imgEl" alt=""></div></div>
+  <div id="vidStage" class="stage hidden"><video id="videoEl" playsinline></video></div>
+  <div id="audStage" class="stage hidden">
+    <div id="audArt">
+      <div class="disc"><span class="icn" data-icon="AUDIO"></span></div>
+      <div id="audName"></div>
+      <canvas id="audioWave" width="560" height="84"></canvas>
+    </div>
+  </div>
+  <canvas id="panoCanvas" class="stage hidden"></canvas>
+  <canvas id="modelCanvas" class="stage hidden"></canvas>
+  <iframe id="stereoIframe" class="hidden" title="Stereoscopic preview"></iframe>
+
+  <div id="loadingOverlay"><div class="spinner"></div></div>
+
+  <div id="reviewTop">
+    <button class="rTopBtn" id="btnBack" title="Exit review (Esc)"><span class="icn" data-icon="BACK"></span></button>
+    <div style="flex:1">
+      <div id="reviewTitle"></div><div id="reviewMeta"></div>
+    </div>
+    <button class="rTopBtn hidden" id="btnStereo" title="Stereoscopic mode (optional)"><span class="icn" data-icon="STEREO"></span></button>
+    <button class="rTopBtn" id="btnInfo" title="Media information"><span class="icn" data-icon="INFO"></span></button>
+    <button class="rTopBtn" id="btnFullscreen" title="Fullscreen (F)"><span class="icn" data-icon="FULLSCR"></span></button>
+  </div>
+
+  <!--__BOOKMARK:LOWER_THIRD_CONTROLLER__ context-sensitive, auto-hiding -->
+  <div id="controller">
+    <div id="speedPopup">×2</div>
+    <div class="cRow main" id="ctrlMain"></div>
+    <div class="cRow opts" id="ctrlOpts"></div>
+    <div id="ctrlInfo"></div>
+  </div>
+
+  <aside id="sidePanel">
+    <div id="spHead"><span class="icn" data-icon="INFO"></span><span id="spTitle">Information</span>
+      <div class="spacer"></div><button class="iconBtn" id="btnSpClose"><span class="icn" data-icon="CLOSE"></span></button></div>
+    <div id="spBody"></div>
+  </aside>
+</div>
+
+<!-- ============================ DIALOGS / TOASTS ============================ -->
+<div id="dialogLayer"><div class="dialog" id="dialogBox"></div></div><!--__BOOKMARK:DIALOG_LAYER__-->
+<div id="toast"></div>
+<div id="dropHint">Drop media to open</div>
+
+<input type="file" id="filePicker" multiple accept="image/*,video/*,audio/*,.glb,.gltf,.obj,.mtl,.stl,.ply,.fbx,.3ds,.lwo,.lws,.usdz,.avi,.m4v,.mov,.flac,.m4a,.opus,.weba,.svg,.avif" class="hidden">
+<input type="file" id="folderPicker" multiple webkitdirectory directory class="hidden">
+
+<script>
+'use strict';
+/* =====================================================================
+   UNIVERSAL MEDIA PLAYER (REPLAY) — APPLICATION SCRIPT
+   Section map (search for the /*@@markers@@* /):
+     @@CONFIG@@        constants & format catalogue
+     @@STATE@@         global state & persistence
+     @@UTIL@@          DOM / format helpers
+     @@DIAGNOSTICS@@   WebGL / codec / GPU detection
+     @@LIBLOADER@@     lazy loading of neighbouring JS/ libraries
+     @@MEDIA_MODEL@@   library entries & object-URL lifecycle
+     @@THUMBNAILS@@    lazy thumbnail generation (+EXIF orientation)
+     @@BROWSER_UI@@    media browser rendering/sorting/search
+     @@MENU@@          main drawer & collapsible sections
+     @@UISCALE@@       interface scaling engine
+     @@GESTURES@@      configurable gesture engine
+     @@VIEWER_BASE@@   review lifecycle, chrome autohide, fullscreen
+     @@CONTROLLER_BUILD@@ context-sensitive lower-third controls
+     @@SIDE_PANEL@@    media/model information panel
+     @@VIEWER_IMAGE@@  pan/zoom/rotate image viewer
+     @@VIEWER_AV@@     conventional video & audio viewers
+     @@VIEWER_PANO@@   360/180 WebGL panorama viewer
+     @@VIEWER_MODEL@@  3D model viewer
+     @@STEREO@@        optional stereoscopic pipeline
+     @@PLAYER_CORE@@   open/navigate orchestration
+     @@DIALOGS@@       settings dialogs
+     @@BOOT@@          startup & global event wiring
+   ===================================================================== */
+
+/*@@CONFIG@@*/
+const VERSION = '1.0.1';
+const BUILD_DATE = '2026-12-14';
+const LS_KEY = 'ump.replay.settings.v1';
+
+const CFG = {
+  LIB_BASE: 'JS/',                          // neighbouring local library folder
+  THREE_MIN_BUILD: 'three.min.js',          // CDN-preserved Three.js r149 UMD build
+  THREE_UMD: {                              // locally rebuilt classic scripts
+    OrbitControls: 'three/three.umd.OrbitControls.js',
+    GLTFLoader:    'three/three.umd.GLTFLoader.js',
+    OBJLoader:     'three/three.umd.OBJLoader.js',
+    STLLoader:     'three/three.umd.STLLoader.js',
+    PLYLoader:     'three/three.umd.PLYLoader.js',
+    TDSLoader:     'three/three.umd.TDSLoader.js',
+    LWOLoader:     'three/three.umd.LWOLoader.js'
+  },
+  IMAGE_EXT: ['jpg','jpeg','png','gif','webp','avif','bmp','svg','ico','tiff','tif','apng','jfif'],
+  VIDEO_EXT: ['mp4','m4v','webm','ogg','ogv','mov','avi','mkv','wmv','mpg','mpeg','3gp','weba'],
+  AUDIO_EXT: ['mp3','wav','ogg','oga','aac','m4a','flac','opus','mid','midi'],
+  MODEL_EXT: ['glb','gltf','obj','mtl','stl','ply','fbx','3ds','lwo','lws','usdz','usd','dae','amf','3dm'],
+  PANO_HINT: /(360|pano|equi|vr\b|immersive|_2x1)/i,
+  STEREO_HINT: /(_|-)?(sbs|tb|ab|lr|rl|hs|vs|ou|stereo|side[-_]?by[-_]?side|top[-_]?and[-_]?bottom)/i,
+  CONTROLLER_IDLE_MS: 3200,
+  MAX_RECENT: 24,
+  THUMB_QUEUE: 4
+};
+
+const FORMAT_LABEL = { image:'Image', video:'Video', audio:'Audio', model:'3D Model', other:'File' };
+
+/*@@STATE@@*/
+const State = {
+  libReady:false, libError:null,
+  settings:{},
+  library:[],            // MediaEntry[] — the unified media browser model
+  currentIndex:-1,
+  reviewing:false,
+  activeViewer:null,     // 'image'|'video'|'audio'|'pano'|'model'
+  forceMode:null,        // null | 'standard' | 'pano'
+  urlRegistry:new Map()  // entryId -> objectURL (for disciplined release)
+};
+
+const DEFAULTS = {
+  uiScale:100,
+  view:'grid', sort:'name',
+  recent:[], playlists:{},
+  defaultVolume:1,
+  bgModel:'#141925', bgImage:'checker',
+  antialias:true, pixelRatioCap:2, powerPreference:'high-performance',
+  adaptiveQuality:true, maxTextureDim:4096, lowPower:false,
+  controllerAutohide:true, skipIncompatible:true,
+  gestures:{
+    image:{ tap:'toggleControls', doubleTap:'actualSize', hswipe:'prevNext', pinch:'zoom', twoFinger:'pan', longPress:'none' },
+    video:{ tap:'toggleControls', doubleTap:'playPause',  hswipe:'seek',     pinch:'zoom', twoFinger:'none', longPress:'speedBoost' },
+    pano :{ tap:'toggleControls', doubleTap:'resetCamera',hswipe:'rotate',   pinch:'fov',  twoFinger:'pan',  longPress:'none' },
+    model:{ tap:'toggleControls', doubleTap:'resetCamera',hswipe:'orbit',    pinch:'zoom', twoFinger:'pan',  longPress:'none' }
+  },
+  panoProjection:'rectilinear', horizonLock:true, fovDefault:75,
+  stereoMode:'off', stereoLayout:'sol', stereoEyeSep:1
+};
+
+function loadSettings(){
+  let stored={};
+  try{ stored=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); }catch(e){ stored={}; }
+  State.settings = Object.assign({}, structuredCloneSafe(DEFAULTS), stored);
+  for (const k of Object.keys(DEFAULTS.gestures))
+    State.settings.gestures[k] = Object.assign({}, structuredCloneSafe(DEFAULTS.gestures[k]), (stored.gestures||{})[k]||{});
+}
+function saveSettings(){
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(State.settings)); }catch(e){ /* private mode/quota */ }
+}
+function structuredCloneSafe(o){ return JSON.parse(JSON.stringify(o)); }
+
+/*@@UTIL@@*/
+const $  = (sel,root)=> (root||document).querySelector(sel);
+const $$ = (sel,root)=> Array.from((root||document).querySelectorAll(sel));
+function el(tag, attrs, kids){
+  const n=document.createElement(tag);
+  if (attrs) for (const k in attrs){
+    if (k==='class') n.className=attrs[k];
+    else if (k==='html') n.innerHTML=attrs[k];
+    else if (k==='text') n.textContent=attrs[k];
+    else if (k==='style') n.setAttribute('style',attrs[k]);
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]);
+    else n.setAttribute(k, attrs[k]);
+  }
+  (kids||[]).forEach(c=> c && n.append(c.nodeType? c : document.createTextNode(String(c==null?'':c))));
+  return n;
+}
+function ext(name){ const m=/\.([A-Za-z0-9]+)$/.exec(name||''); return m? m[1].toLowerCase():''; }
+function fmtBytes(b){ if(b==null) return '—'; const u=['B','KB','MB','GB']; let i=0;
+  while(b>=1024&&i<u.length-1){b/=1024;i++;} return (i? b.toFixed(b<10?2:1):b)+' '+u[i]; }
+function fmtTime(s){ if(!isFinite(s)||s<0) s=0;
+  const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=Math.floor(s%60);
+  return (h? h+':'+String(m).padStart(2,'0') : m)+':'+String(x).padStart(2,'0'); }
+let toastTimer=null;
+function toast(msg, ms){
+  const t=$('#toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'), ms||2600);
+}
+function classify(entry){
+  const e=entry.ext;
+  if (CFG.MODEL_EXT.includes(e)) return 'model';
+  if (CFG.IMAGE_EXT.includes(e)) return 'image';
+  if (CFG.VIDEO_EXT.includes(e)) return 'video';
+  if (CFG.AUDIO_EXT.includes(e)) return 'audio';
+  if (entry.mime && entry.mime.startsWith('image/')) return 'image';
+  if (entry.mime && entry.mime.startsWith('video/')) return 'video';
+  if (entry.mime && entry.mime.startsWith('audio/')) return 'audio';
+  return 'other';
+}
+// Panorama heuristics: naming hints plus measured 2:1 aspect ratio.
+function isPanorama(entry){
+  if (!entry) return false;
+  if (entry.forcedPano) return true;
+  if (entry.kind==='image'){
+    if (CFG.PANO_HINT.test(entry.name)) return true;
+    const w=entry.naturalWidth,h=entry.naturalHeight;
+    return !!(w&&h&&Math.abs(w/h-2)<0.06);
+  }
+  if (entry.kind==='video'){
+    if (CFG.PANO_HINT.test(entry.name)) return true;
+    const w=entry.videoWidth,h=entry.videoHeight;
+    return !!(w&&h&&Math.abs(w/h-2)<0.05);
+  }
+  return false;
+}
+function detectStereoLayout(entry){
+  // Naming heuristic ONLY — used as a suggestion; stereo is never auto-forced.
+  const n=(entry&&entry.name||'').toLowerCase();
+  if (!CFG.STEREO_HINT.test(n)) return null;
+  if (/sbs|lr|side.?by.?side|\bhs\b/.test(n)) return 'sol';
+  if (/\brl\b/.test(n)) return 'sor';
+  if (/tb|ab|top.?and.?bottom|\bvs\b|\bou\b/.test(n)) return 'tol';
+  return null;
+}
+
+// Icon registry — Base64-embedded SVG assets injected at boot ({"UI":{"MENU":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","FILE":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","FOLDER":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","BROWSER":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","RECENT":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","PLAYLIST":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","SEARCH":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","PLUS":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","TRASH":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","GRIDVIEW":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","LISTVIEW":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","CLOSE":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","CHEVRON":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","STAR":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","PANO":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","RESETCAM":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","IMAGE":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","STEREO":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","SCREEN":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","SLIDERS":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","ZOOMIN":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","SETTINGS":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","TOUCH":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","DRAG":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","PERF":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","DIAG":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","INFO":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","AUDIO":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","BACK":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","FULLSCR":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","PLAY":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","PAUSE":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>"},"LOGO_B64":"PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjNWFjOGZhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYmY1YWYyIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3QgeD0iNSIgeT0iNSIgd2lkdGg9IjExOCIgaGVpZ2h0PSIxMTgiIHJ4PSIzMCIgZmlsbD0iIzExMTcyMiIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjUiLz48cGF0aCBkPSJNNDggMzR2NjBsNDctMzB6IiBmaWxsPSJ1cmwoI2cpIi8+PHBhdGggZD0iTTI2IDI2aDc2IiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuMiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="}).
+const ICONS = {"UI":{"MENU":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","FILE":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6M8 13h8M8 17h8\"/></svg>","FOLDER":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/></svg>","BROWSER":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 4h18v16H3z M3 9h18M7 6.5h.01M10 6.5h.01\"/></svg>","RECENT":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3a9 9 0 1 0 9 9 M12 7v5l3 2\"/></svg>","PLAYLIST":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h11M4 18h8m5-2 4 2-4 2\"/></svg>","SEARCH":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 11a7 7 0 1 0 0-14 7 7 0 0 0 0 14 M20 20l-4-4\"/></svg>","PLUS":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>","TRASH":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6\"/></svg>","GRIDVIEW":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z\"/></svg>","LISTVIEW":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01\"/></svg>","CLOSE":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m18 6-12 12M6 6l12 12\"/></svg>","CHEVRON":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9 18 6-6-6-6\"/></svg>","STAR":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1\"/></svg>","PANO":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 12h18M12 3a9 9 0 1 0 0 18 M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18\"/></svg>","RESETCAM":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5\"/></svg>","IMAGE":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 3h18v18H3z M8.5 8.5h.01M5 21l6-7 4 4 2-3 4 6\"/></svg>","STEREO":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 6h9v12H2zM13 6h9v12h-9zM6 12h1m9 0h1\"/></svg>","SCREEN":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 4h18v13H3zM8 21h8m-4-4v4\"/></svg>","SLIDERS":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6\"/></svg>","ZOOMIN":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10.5 3.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14M10.5 7v7m-3.5-3.5h7m3 3 5 5\"/></svg>","SETTINGS":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M19 13v-2l2-1-2-3-2 1-2-1-1-2h-4L9 7 7 8 5 7 3 10l2 1v2l-2 1 2 3 2-1 2 1 1 2h4l1-2 2-1 2 1 2-3z\"/></svg>","TOUCH":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 11V5a2 2 0 0 1 4 0v5-2a2 2 0 0 1 4 0v3-1a2 2 0 0 1 4 0v6a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-3l-3-4a2 2 0 0 1 3-2l2 2\"/></svg>","DRAG":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 4 4 8l4 4M16 4l4 4-4 4M4 8h16\"/></svg>","PERF":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 19V5m0 14h16M7 15l4-5 3 2 5-7\"/></svg>","DIAG":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6\"/></svg>","INFO":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 11v5m0-8h.01\"/></svg>","AUDIO":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 18V5l12-2v13 M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6\"/></svg>","BACK":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m15 18-6-6 6-6M9 12h12\"/></svg>","FULLSCR":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3\"/></svg>","PLAY":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m8 5 12 7-12 7z\"/></svg>","PAUSE":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 5h3v14H8zm5 0h3v14h-3z\"/></svg>"},"LOGO_B64":"PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjNWFjOGZhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYmY1YWYyIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3QgeD0iNSIgeT0iNSIgd2lkdGg9IjExOCIgaGVpZ2h0PSIxMTgiIHJ4PSIzMCIgZmlsbD0iIzExMTcyMiIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjUiLz48cGF0aCBkPSJNNDggMzR2NjBsNDctMzB6IiBmaWxsPSJ1cmwoI2cpIi8+PHBhdGggZD0iTTI2IDI2aDc2IiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuMiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="};
+function iconSVG(name){ return ICONS.UI[name] || ICONS.UI.FILE; }
+function hydrateIcons(root){
+  $$('[data-icon]', root||document).forEach(n=>{
+    if (n.dataset.iconDone) return;
+    n.innerHTML = iconSVG(n.dataset.icon);
+    n.dataset.iconDone='1';
+  });
+}
+
+/*@@DIAGNOSTICS@@*/
+const Diag = {
+  gpu:null, codecs:null, formats:null,
+  probe(){
+    const out={ webgl2:false, webgl1:false, renderer:'unknown', vendor:'unknown',
+                maxTexSize:0, anisotropy:1, floatLinear:false, failsafe:false };
+    try{
+      const c=document.createElement('canvas');
+      let gl=c.getContext('webgl2'); if(gl) out.webgl2=true;
+      else { gl=c.getContext('webgl')||c.getContext('experimental-webgl'); if(gl) out.webgl1=true; }
+      if (gl){
+        const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+        if (dbg){ out.renderer=String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)); out.vendor=String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL)); }
+        else out.renderer=String(gl.getParameter(gl.RENDERER));
+        out.maxTexSize=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+        const ae=gl.getExtension('EXT_texture_filter_anisotropic');
+        if (ae) out.anisotropy=gl.getParameter(ae.MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+        out.floatLinear=!!gl.getExtension('OES_texture_float_linear');
+        const lose=gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();  // free probe context
+      } else out.failsafe=true;
+    }catch(e){ out.failsafe=true; }
+    this.gpu=out; return out;
+  },
+  probeCodecs(){
+    const v=document.createElement('video'), a=new Audio();
+    const test=(tag,mime)=>{ try{ const r=tag.canPlayType(mime); return r==='probably'||r==='maybe'; }catch(e){ return false; } };
+    this.codecs={
+      'MP4 / H.264':test(v,'video/mp4; codecs="avc1.42E01E"'),
+      'MP4 / HEVC':test(v,'video/mp4; codecs="hvc1"'),
+      'WebM / VP8':test(v,'video/webm; codecs="vp8"'),
+      'WebM / VP9':test(v,'video/webm; codecs="vp9"'),
+      'WebM / AV1':test(v,'video/webm; codecs="av01.0.05M.08"'),
+      'Ogg / Theora':test(v,'video/ogg; codecs="theora"'),
+      'Ogg / Vorbis':test(a,'audio/ogg; codecs="vorbis"'),
+      'Ogg / Opus':test(a,'audio/ogg; codecs="opus"'),
+      'MP3':test(a,'audio/mpeg'), 'WAV':test(a,'audio/wav'),
+      'AAC':test(a,'audio/aac'), 'FLAC':test(a,'audio/flac')
+    };
+    return this.codecs;
+  },
+  probeImageFormats(){
+    // Decode tiny embedded samples to detect real support (never claim blindly).
+    const samples={
+      WebP:'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=',
+      AVIF:'AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRucQAAAAAAAHBoZHMAAAAAAgAIAAAAAAdtc3RyAAAAAAAAAAAAAAD/////AwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      GIF:'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+      PNG:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      JPEG:'/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q=='
+    };
+    const res={};
+    const jobs=Object.keys(samples).map(k=> new Promise(r=>{
+      const im=new Image();
+      im.onload=()=>{ res[k]=true; r(); };
+      im.onerror=()=>{ res[k]=false; r(); };
+      im.src='data:image/'+k.toLowerCase()+';base64,'+samples[k];
+    }));
+    return Promise.all(jobs).then(()=>{ res.SVG=true; res.BMP=true; this.formats=res; return res; });
+  },
+  memory(){ return (performance && performance.memory)
+      ? {used:performance.memory.usedJSHeapSize,total:performance.memory.totalJSHeapSize,limit:performance.memory.jsHeapSizeLimit}
+      : null; },
+  summary(){
+    const g=this.gpu||this.probe();
+    return {
+      webgl: g.webgl2?'WebGL 2':(g.webgl1?'WebGL 1':'None'),
+      gpu:g.renderer, maxTex:g.maxTexSize,
+      cores:navigator.hardwareConcurrency||'?', ram:navigator.deviceMemory?navigator.deviceMemory+' GB':'?',
+      secure:(location.protocol==='file:'?'file:// (some APIs restricted)':location.protocol),
+      dirPicker: typeof window.showDirectoryPicker==='function',
+      fsApi: typeof document.fullscreenEnabled!=='undefined' || typeof document.webkitFullscreenEnabled!=='undefined',
+      gyro: typeof DeviceOrientationEvent!=='undefined',
+      gyroPerm: typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function',
+      three: (window.THREE&&window.THREE.REVISION)||'not loaded'
+    };
+  }
+};
+
+/*@@LIBLOADER@@*/
+// Lazy loader for the neighbouring JS/ folder (Three.js core + UMD add-ons).
+const LibLoader = {
+  threePromise:null, umdPromises:{},
+  ensureThree(){
+    if (window.THREE){ State.libReady=true; return Promise.resolve(window.THREE); }
+    if (this.threePromise) return this.threePromise;
+    this.threePromise = new Promise((resolve,reject)=>{
+      const s=document.createElement('script');
+      s.src=CFG.LIB_BASE+CFG.THREE_MIN_BUILD;
+      s.onload=()=>{ window.THREE? (State.libReady=true, resolve(window.THREE)) : reject(new Error('THREE global missing after load')); };
+      s.onerror=()=>{ this.threePromise=null;
+        reject(new Error('Could not load '+CFG.LIB_BASE+CFG.THREE_MIN_BUILD+' — keep the JS folder next to the HTML file.')); };
+      document.head.appendChild(s);
+    }).catch(err=>{ State.libError=err.message; throw err; });
+    return this.threePromise;
+  },
+  ensureUMD(key){
+    if (window.THREE && window.THREE[key]) return Promise.resolve(window.THREE[key]);
+    if (this.umdPromises[key]) return this.umdPromises[key];
+    this.umdPromises[key]=this.ensureThree().then(()=> new Promise((resolve,reject)=>{
+      const s=document.createElement('script');
+      s.src=CFG.LIB_BASE+CFG.THREE_UMD[key];
+      s.onload=()=>{ window.THREE[key]? resolve(window.THREE[key])
+        : reject(new Error(key+' did not register on THREE (rebuild JS/three with build-umd.py)')); };
+      s.onerror=()=>{ delete this.umdPromises[key];
+        reject(new Error('Missing '+CFG.LIB_BASE+CFG.THREE_UMD[key])); };
+      document.head.appendChild(s);
+    }));
+    return this.umdPromises[key];
+  },
+  parserFor(ext){
+    return { glb:'GLTFLoader', gltf:'GLTFLoader', obj:'OBJLoader', stl:'STLLoader', ply:'PLYLoader', '3ds':'TDSLoader', lwo:'LWOLoader' }[ext]||null;
+  }
+};
+
+/*@@MEDIA_MODEL@@*/
+let ENTRY_SEQ=0;
+function makeEntry(file, pathHint){
+  const id='e'+(++ENTRY_SEQ)+'_'+Date.now().toString(36);
+  const entry={ id, name:file.name, size:file.size, lastModified:file.lastModified||null,
+    mime:file.type||'', ext:ext(file.name), file,
+    path:pathHint||file.webkitRelativePath||file.name,
+    kind:'', url:null, thumbUrl:null, thumbOwned:false, meta:{} };
+  entry.kind=classify(entry);
+  return entry;
+}
+function entryURL(entry){
+  if (!entry.url){ entry.url=URL.createObjectURL(entry.file); State.urlRegistry.set(entry.id, entry.url); }
+  return entry.url;
+}
+function releaseEntry(entry){           // disciplined object-URL lifecycle
+  if (entry.url){ URL.revokeObjectURL(entry.url); State.urlRegistry.delete(entry.id); entry.url=null; }
+  if (entry.thumbUrl && entry.thumbOwned){ URL.revokeObjectURL(entry.thumbUrl); }
+  entry.thumbUrl=null;
+}
+function addToLibrary(files, pathHints){
+  const added=[];
+  Array.from(files).forEach((f,i)=>{
+    const e=makeEntry(f, pathHints?pathHints[i]:null);
+    if (e.kind==='other' && !f.type) return;   // skip clearly non-media files from folder scans
+    State.library.push(e); added.push(e);
+  });
+  renderBrowser(); renderHomeExtras();
+  return added;
+}
+function findEntry(id){ return State.library.find(e=>e.id===id); }
+function sameFile(a,b){ return a&&b&&a.name===b.name&&a.size===b.size&&(a.lastModified||0)===(b.lastModified||0); }
+function pushRecent(entry){
+  const r=State.settings.recent.filter(x=> !(x.name===entry.name&&x.size===entry.size));
+  r.unshift({ name:entry.name, size:entry.size, kind:entry.kind, ext:entry.ext, ts:Date.now(), path:entry.path });
+  State.settings.recent=r.slice(0,CFG.MAX_RECENT);
+  saveSettings(); renderRecentLists();
+}
+function findLiveEntry(rec){ return State.library.find(e=>sameFile(e,rec)); }
+
+/*@@THUMBNAILS@@*/
+const ThumbQ={ queue:[], running:0 };
+function requestThumb(entry){
+  if (entry.thumbUrl || entry.thumbRequested || !['image','video'].includes(entry.kind)) return;
+  entry.thumbRequested=true; ThumbQ.queue.push(entry); pumpThumbs();
+}
+function pumpThumbs(){
+  while (ThumbQ.running<CFG.THUMB_QUEUE && ThumbQ.queue.length){
+    const e=ThumbQ.queue.shift(); ThumbQ.running++;
+    makeThumb(e).finally(()=>{ ThumbQ.running--; pumpThumbs(); updateCardDom(e); });
+  }
+}
+function fitCanvas(imgOrVideo,w,h,max){
+  const sc=Math.min(1, max/Math.max(w,h));
+  const c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(w*sc)); c.height=Math.max(1,Math.round(h*sc));
+  c.getContext('2d').drawImage(imgOrVideo,0,0,c.width,c.height);
+  return c;
+}
+function makeThumb(entry){
+  return new Promise(resolve=>{
+    const url=entryURL(entry);
+    const finish=(canvas)=>{
+      if (!canvas) return resolve();
+      try{ canvas.toBlob(b=>{ if(b){ entry.thumbUrl=URL.createObjectURL(b); entry.thumbOwned=true; } resolve(); },'image/jpeg',.72); }
+      catch(e){ resolve(); }
+    };
+    if (entry.kind==='image'){
+      const im=new Image();
+      im.onload=()=>{
+        entry.naturalWidth=im.naturalWidth; entry.naturalHeight=im.naturalHeight;
+        readExifOrientation(entry).then(o=>{ entry.meta.orientation=o;
+          finish(fitCanvas(im, im.naturalWidth, im.naturalHeight, 256)); });
+      };
+      im.onerror=()=>{ entry.decodeFailed=true; resolve(); };
+      im.src=url;
+    } else if (entry.kind==='video'){
+      const v=document.createElement('video'); v.muted=true; v.preload='metadata'; v.playsInline=true;
+      let settled=false;
+      const grab=()=>{ if(settled)return; settled=true;
+        entry.videoWidth=v.videoWidth; entry.videoHeight=v.videoHeight;
+        finish(v.videoWidth? fitCanvas(v,v.videoWidth,v.videoHeight,256):null);
+        v.removeAttribute('src'); try{v.load();}catch(e){} };
+      v.addEventListener('loadeddata',()=>{ try{ v.currentTime=Math.min(1.2,(v.duration||2)/3);}catch(e){ grab(); }});
+      v.addEventListener('seeked',grab); v.addEventListener('error',grab);
+      setTimeout(grab,4500);
+      v.src=url;
+    } else resolve();
+  });
+}
+async function readExifOrientation(entry){
+  // Minimal EXIF IFD0 orientation reader for JPEGs (EXIF-256 safe thumbnails ignored).
+  try{
+    const head=await entry.file.slice(0,65536).arrayBuffer();
+    const dv=new DataView(head);
+    if (dv.byteLength<4 || dv.getUint16(0)!==0xFFD8) return 1;
+    let off=2;
+    while (off+4<dv.byteLength){
+      const m=dv.getUint16(off); off+=2;
+      if (m===0xFFE1){
+        if (dv.getUint32(off+4)!==0x45786966) return 1;   // "Exif"
+        const t=off+10, big=dv.getUint16(t)===0x4D4D;
+        if (dv.getUint16(t+2,!big)!==0x002A) return 1;
+        const ifd=t+dv.getUint32(t+4,!big);
+        const cnt=dv.getUint16(ifd,!big);
+        for(let i=0;i<cnt;i++){
+          const e0=ifd+2+i*12;
+          if (e0+10>dv.byteLength) break;
+          if (dv.getUint16(e0,!big)===0x0112) return dv.getUint16(e0+8,!big);
+        }
+        return 1;
+      } else if ((m&0xFF00)===0xFF00){ off+=dv.getUint16(off); }
+      else break;
+    }
+  }catch(e){}
+  return 1;
+}
+function updateCardDom(entry){
+  if (!entry.thumbUrl) return;
+  $$('#mediaGrid .mcard[data-entry-id="'+entry.id+'"] .thumb img[data-thumb]').forEach(img=>{
+    img.src=entry.thumbUrl; img.style.opacity=1;
+    const ph=img.parentElement.querySelector('.icn'); if(ph) ph.remove();
+  });
+}
+
+/*@@BROWSER_UI@@*/
+function visibleEntries(){
+  const q=($('#searchInput').value||'').trim().toLowerCase();
+  let list=State.library.filter(e=> !q || e.name.toLowerCase().includes(q) || e.kind.includes(q) || e.ext.includes(q));
+  const s=State.settings.sort, neg=s.startsWith('-'), key=neg?s.slice(1):s;
+  list.sort((a,b)=>{
+    let r=0;
+    if (key==='name') r=a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'});
+    else if (key==='size') r=(a.size||0)-(b.size||0);
+    else if (key==='date') r=(a.lastModified||0)-(b.lastModified||0);
+    else if (key==='type') r=(a.kind+a.ext).localeCompare(b.kind+b.ext)||a.name.localeCompare(b.name);
+    return neg? -r:r;
+  });
+  return list;
+}
+function kindIcon(e){ return { image:'IMAGE', video:'VIDEO', audio:'AUDIO', model:'MODEL3D', other:'FILE' }[e.kind]||'FILE'; }
+function renderBrowser(){
+  const grid=$('#mediaGrid'); grid.innerHTML='';
+  grid.classList.toggle('list', State.settings.view==='list');
+  $('#btnGridView').classList.toggle('on', State.settings.view==='grid');
+  $('#btnListView').classList.toggle('on', State.settings.view==='list');
+  const list=visibleEntries();
+  $('#browserEmpty').classList.toggle('hidden', list.length>0);
+  $('#browserCount').textContent=list.length? list.length+' item'+(list.length>1?'s':''):'';
+  const cur=State.library[State.currentIndex];
+  list.forEach(e=>{
+    requestThumb(e);
+    const thumb=el('div',{class:'thumb'});
+    thumb.append(el('span',{class:'icn','data-icon':kindIcon(e)}));
+    if (e.thumbUrl){ const im=el('img',{alt:'',src:e.thumbUrl,data:{thumb:true}}); im.style.opacity=1; thumb.prepend(im); }
+    else thumb.append(el('img',{alt:'',src:'',data:{thumb:true},style:'display:none'}));
+    if (e.kind==='video') thumb.append(el('span',{class:'badge',text:'▶'}));
+    if (isPanorama(e)) thumb.append(el('span',{class:'badge alt',text:'360'}));
+    if (e.kind==='model') thumb.append(el('span',{class:'badge alt',text:e.ext.toUpperCase()}));
+    const card=el('button',{class:'mcard'+(cur===e?' active':''),title:e.path,
+      onclick:()=>openFromLibrary(e)},[
+      thumb,
+      el('div',{class:'meta'},[
+        el('div',{class:'name',text:e.name}),
+        el('div',{class:'sub',text:(FORMAT_LABEL[e.kind]||e.kind)+' · '+fmtBytes(e.size)+
+          (e.naturalWidth? ' · '+e.naturalWidth+'×'+e.naturalHeight : (e.videoWidth? ' · '+e.videoWidth+'×'+e.videoHeight:''))})
+      ])
+    ]);
+    card.dataset.entryId=e.id;
+    grid.append(card);
+  });
+  hydrateIcons(grid);
+}
+function switchHome(view){
+  $('#hero').classList.toggle('hidden', view!=='home');
+  $('#browserView').classList.toggle('hidden', view!=='browser');
+  if (view==='browser') renderBrowser();
+}
+function renderRecentLists(){
+  const rl=$('#recentList'); if(!rl) return; rl.innerHTML='';
+  const rs=State.settings.recent;
+  if (!rs.length) rl.append(el('div',{class:'subnote',text:'No recent items yet.'}));
+  rs.forEach(r=>{
+    const live=findLiveEntry(r);
+    rl.append(el('button',{class:'mi',onclick:()=>{
+      if (live) openFromLibrary(live);
+      else toast('Re-open the file — browsers cannot silently reopen disk paths across sessions.',3600);
+    }},[ el('span',{class:'icn','data-icon':kindIcon(r)}), el('span',{class:'nm',text:r.name}) ]));
+  });
+  hydrateIcons(rl);
+  const strip=$('#heroRecentStrip'); strip.innerHTML='';
+  rs.slice(0,10).forEach(r=>{
+    const live=findLiveEntry(r);
+    const th=el('div',{class:'thumb'});
+    if (live&&live.thumbUrl) th.append(el('img',{alt:'',src:live.thumbUrl}));
+    else th.append(el('span',{class:'icn','data-icon':kindIcon(r)}));
+    strip.append(el('button',{class:'miniCard',onclick:()=>{
+      if (live) openFromLibrary(live);
+      else toast('“'+r.name+'” is from a previous session — re-open it via “Open media”.',3600);
+    }},[th, el('div',{class:'lbl',text:r.name})]));
+    if (live) requestThumb(live);
+  });
+  $('#heroRecent').classList.toggle('hidden', !rs.length);
+  hydrateIcons($('#heroRecent'));
+}
+function renderPlaylists(){
+  const pl=$('#playlistList'); if(!pl) return; pl.innerHTML='';
+  const names=Object.keys(State.settings.playlists||{});
+  if (!names.length) pl.append(el('div',{class:'subnote',text:'No playlists yet. Create one, then add the current media to it.'}));
+  names.forEach(n=>{
+    const ids=State.settings.playlists[n]||[];
+    pl.append(el('div',{class:'mi plItem'},[
+      el('span',{class:'icn','data-icon':'PLAYLIST'}),
+      el('button',{class:'nm',text:n+' ('+ids.length+')',onclick:()=>openPlaylist(n)}),
+      el('button',{class:'iconBtn',style:'width:1.9em;height:1.9em',title:'Delete playlist',
+        onclick:ev=>{ ev.stopPropagation(); delete State.settings.playlists[n]; saveSettings(); renderPlaylists(); renderHomeExtras(); }},
+        [el('span',{class:'icn','data-icon':'TRASH'})])
+    ]));
+  });
+  hydrateIcons(pl);
+}
+function openPlaylist(name){
+  const ids=State.settings.playlists[name]||[];
+  const entries=ids.map(findEntry).filter(Boolean);
+  if (!entries.length){ toast('Playlist “'+name+'” has no playable items in this session — re-open its files first.',3600); return; }
+  setQueue(entries,0);
+}
+function renderHomeExtras(){
+  renderRecentLists();
+  const strip=$('#heroPlaylistStrip'); strip.innerHTML='';
+  Object.keys(State.settings.playlists||{}).forEach(n=>{
+    strip.append(el('button',{class:'miniCard',onclick:()=>openPlaylist(n)},[
+      el('div',{class:'thumb'},[el('span',{class:'icn','data-icon':'PLAYLIST'})]),
+      el('div',{class:'lbl',text:n+' ('+(State.settings.playlists[n]||[]).length+')'})
+    ]));
+  });
+  $('#heroPlaylists').classList.toggle('hidden', !Object.keys(State.settings.playlists||{}).length);
+  hydrateIcons($('#heroPlaylists'));
+}
+
+/*@@MENU@@*/
+function openMenu(){ $('#menuDrawer').classList.add('open'); $('#menuScrim').classList.add('show');
+  renderRecentLists(); renderPlaylists(); }
+function closeMenu(){ $('#menuDrawer').classList.remove('open'); $('#menuScrim').classList.remove('show'); }
+function wireMenu(){
+  $('#btnMenu').addEventListener('click', openMenu);
+  $('#btnMenuClose').addEventListener('click', closeMenu);
+  $('#menuScrim').addEventListener('click', closeMenu);
+  $$('.secHead').forEach(h=> h.addEventListener('click',()=> h.parentElement.classList.toggle('open')));
+  $('#menuScroll').addEventListener('click',(ev)=>{
+    const mi=ev.target.closest('.mi'); if(!mi||!mi.dataset.act) return;
+    const act=mi.dataset.act;
+    MenuActions[act] && MenuActions[act]();
+    if (!['newPlaylist','addCurrentToPlaylist','vmStereo'].includes(act)) closeMenu();
+  });
+  const s=Diag.summary();
+  $('#folderSupportNote').textContent = s.dirPicker
+    ? 'Native folder picker supported — recursive scan available.'
+    : 'Native folder picker unavailable here; “Open folder” falls back to multi-file selection.';
+}
+const MenuActions = {
+  openFiles:()=>$('#filePicker').click(),
+  openFolder:()=>{ Diag.summary().dirPicker? showDirectoryPickerFlow() : $('#folderPicker').click(); },
+  browser:()=>{ closeMenu(); switchHome('browser'); },
+  clearRecent:()=>{ State.settings.recent=[]; saveSettings(); renderRecentLists(); },
+  newPlaylist:()=>Dialogs.newPlaylist(),
+  addCurrentToPlaylist:()=>Dialogs.addCurrentToPlaylist(),
+  vmAuto:()=>{ State.forceMode=null; toast('Viewing mode: automatic per media type'); if(State.reviewing) reapplyViewerForCurrent(); },
+  vmStandard:()=>{ State.forceMode='standard'; toast('Viewing mode: standard'); if(State.reviewing) reapplyViewerForCurrent(); },
+  vm360:()=>{ State.forceMode='pano'; toast('Viewing mode: 360° for photo/video'); if(State.reviewing) reapplyViewerForCurrent(); },
+  vmStereo:()=>Dialogs.stereo(),
+  dlgDisplay:()=>Dialogs.display(),
+  dlgUiScale:()=>Dialogs.uiScale(),
+  dlgInterface:()=>Dialogs.interface(),
+  dlgGestures:()=>Dialogs.gestures(),
+  dlgPerf:()=>Dialogs.performance(),
+  dlgDiag:()=>Dialogs.diagnostics(),
+  dlgAbout:()=>Dialogs.about()
+};
+async function showDirectoryPickerFlow(){
+  try{
+    const dir=await window.showDirectoryPicker();
+    const files=[], paths=[];
+    async function walk(d,prefix){
+      for await (const [name,h] of d.entries()){
+        if (h.kind==='file'){ try{ files.push(await h.getFile()); paths.push(prefix+name); }catch(e){} }
+        else if (h.kind==='directory' && !name.startsWith('.')){ await walk(h, prefix+name+'/'); }
+      }
+    }
+    await walk(dir, dir.name+'/');
+    const added=addToLibrary(files,paths);
+    toast('Folder scanned — '+added.length+' media item'+(added.length===1?'':'s'));
+    if (added.length){ switchHome('browser'); openFromLibrary(added[0]); }
+  }catch(err){
+    if (err && (err.name==='AbortError')) return;
+    $('#folderPicker').click();
+  }
+}
+
+/*@@UISCALE@@*/
+// Interface scaling engine. One CSS custom property (--ump-ui → root font-size)
+// drives every EM dimension: text, icons, menus, playback controls, dialogs,
+// touch targets, floating panels and tooltips. Canvas stages are sized in px/%
+// only, so the viewing canvas is unaffected by UI scale.
+const UIScale = {
+  min:70, max:160, base:16,
+  apply(pct, persist){
+    pct=Math.max(this.min, Math.min(this.max, Math.round(+pct||100)));
+    State.settings.uiScale=pct;
+    const px=(this.base*pct/100);
+    document.documentElement.style.setProperty('--ump-ui', px.toFixed(2)+'px');
+    document.documentElement.style.setProperty('--ump-min-touch', Math.max(40, Math.round(px*2.0))+'px');
+    if (persist!==false) saveSettings();
+    const ind=$('#uiScalePctVal'); if(ind) ind.textContent=pct+'%';
+    const sl=$('#uiScaleSlider'); if(sl){ sl.value=pct; paintSlider(sl); }
+    $$('.scalePill').forEach(p=> p.classList.toggle('on', +p.dataset.pct===pct));
+  },
+  reset(){ this.apply(100); }
+};
+function paintSlider(s){
+  const min=+s.min||0, max=+s.max||100, v=+s.value;
+  s.style.setProperty('--fill', ((v-min)/(max-min)*100)+'%');
+}
+
+/*@@GESTURES@@*/
+// Configurable gesture engine. Bindings come from settings.gestures[mode];
+// behaviour adapts to the active viewer through its ctx control surface.
+const Gesture = {
+  bind(target, modeGetter, ctxGetter){
+    let down=false, sx=0, sy=0, lx=0, ly=0, t0=0, moved=0, lpFired=false, lpTimer=null;
+    let lastTap=0, pdx=0, pdy=0;
+    const pointers=new Map();
+    let pinchD0=0, pinchFov0=0, pinchZoom0=0;
+    const cfg=()=> State.settings.gestures[modeGetter()] || {};
+    const emit=(a,x,y)=>{ const ctx=ctxGetter(); if(ctx) Gesture.run(a,ctx,x,y); };
+    target.addEventListener('pointerdown',(e)=>{
+      pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if (pointers.size===2){
+        const p=[...pointers.values()];
+        pinchD0=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
+        const ctx=ctxGetter();
+        pinchFov0 = ctx&&ctx.getFov? ctx.getFov():75;
+        pinchZoom0= ctx&&ctx.getZoom? ctx.getZoom():1;
+        clearTimeout(lpTimer);
+      }
+      down=true; moved=0; lpFired=false; sx=lx=e.clientX; sy=ly=e.clientY; t0=performance.now(); pdx=e.clientX; pdy=e.clientY;
+      try{ target.setPointerCapture(e.pointerId); }catch(_){}
+      clearTimeout(lpTimer);
+      lpTimer=setTimeout(()=>{ const c=cfg();
+        if (c.longPress && c.longPress!=='none'){ lpFired=true; emit(c.longPress,e.clientX,e.clientY); } }, 520);
+    });
+    target.addEventListener('pointermove',(e)=>{
+      if(!down) return;
+      pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      const dx=e.clientX-lx, dy=e.clientY-ly;
+      lx=e.clientX; ly=e.clientY; moved+=Math.abs(dx)+Math.abs(dy);
+      const ctx=ctxGetter(); if(!ctx) return;
+      const c=cfg();
+      if (pointers.size>=2){
+        const p=[...pointers.values()];
+        const d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
+        if (c.pinch==='zoom'&&ctx.zoomBy) ctx.zoomBy((d-pinchD0)*0.004, true);
+        if (c.pinch==='fov'&&ctx.setFov) ctx.setFov(Math.max(20,Math.min(110, pinchFov0*(pinchD0/Math.max(1,d)))));
+        if (c.twoFinger==='pan'&&ctx.panBy) ctx.panBy(e.clientX-pdx, e.clientY-pdy);
+        pdx=e.clientX; pdy=e.clientY;
+        return;
+      }
+      if (moved>8) clearTimeout(lpTimer);
+      if (c.hswipe==='rotate'&&ctx.rotateBy) ctx.rotateBy(dx*-0.0045, dy*-0.0045);
+      else if (c.hswipe==='orbit'&&ctx.orbitBy) ctx.orbitBy(dx,dy);
+      else if (c.hswipe==='pan'&&ctx.panBy) ctx.panBy(dx,dy);
+      else if (c.hswipe==='prevNext'&&ctx.swipeThreshold) ctx.swipeThreshold(dx);
+    });
+    const up=(e)=>{
+      pointers.delete(e.pointerId);
+      if (!down) return; down=false; clearTimeout(lpTimer);
+      if (pointers.size===0){ pinchD0=0; }
+      const dt=performance.now()-t0, dx=e.clientX-sx, dy=e.clientY-sy;
+      const c=cfg();
+      if (lpFired){ const ctx=ctxGetter(); if(ctx&&ctx.endSpeedBoost) ctx.endSpeedBoost(); lpFired=false; return; }
+      if (dt<280 && Math.abs(dx)<14 && Math.abs(dy)<14){          // TAP / DOUBLE-TAP
+        const now=performance.now();
+        if (now-lastTap<320){ lastTap=0; if(c.doubleTap&&c.doubleTap!=='none') emit(c.doubleTap,e.clientX,e.clientY); }
+        else { lastTap=now; const tt=now;
+          setTimeout(()=>{ if(lastTap===tt){ lastTap=0; if(c.tap&&c.tap!=='none') emit(c.tap,0,0); } },330); }
+        return;
+      }
+      const horiz=Math.abs(dx)>64 && Math.abs(dx)>Math.abs(dy)*1.5;
+      if (horiz){
+        const a=c.hswipe;
+        if (a==='seek'){ const ctx=ctxGetter(); if(ctx&&ctx.seekBy) ctx.seekBy(dx>0?10:-10); }
+        else if (a==='prevNext'){ stepMedia(dx<0?1:-1); }
+        // rotate/orbit handled continuously during move
+      }
+    };
+    target.addEventListener('pointerup',up);
+    target.addEventListener('pointercancel',(e)=>{ pointers.delete(e.pointerId); down=false; clearTimeout(lpTimer); });
+    target.addEventListener('wheel',(e)=>{                    // mouse wheel zoom / FOV
+      const ctx=ctxGetter(); if(!ctx) return;
+      if (ctx.zoomBy && modeGetter()!=='pano'){ e.preventDefault(); ctx.zoomBy(-e.deltaY*0.0016); }
+      else if (ctx.setFov && ctx.getFov){ e.preventDefault(); ctx.setFov(Math.max(20,Math.min(110,ctx.getFov()+e.deltaY*0.05))); }
+    },{passive:false});
+  },
+  run(action, ctx, x, y){
+    switch(action){
+      case 'toggleControls': Chrome.toggle(); break;
+      case 'playPause':      ctx.togglePlay && ctx.togglePlay(); break;
+      case 'actualSize':     ctx.actualSize && ctx.actualSize(); break;
+      case 'fitScreen':      ctx.fit && ctx.fit(); break;
+      case 'resetCamera':    ctx.resetCamera && ctx.resetCamera(); break;
+      case 'next':           stepMedia(1); break;
+      case 'prev':           stepMedia(-1); break;
+      case 'fullscreen':     Fullscreen.toggle(); break;
+      case 'speedBoost':     ctx.speedBoost && ctx.speedBoost(); break;
+      case 'none': default: break;
+    }
+  }
+};
+
+/*@@VIEWER_BASE@@*/
+// Review-layer lifecycle, auto-hiding chrome, fullscreen, shared plumbing.
+const Chrome = {
+  idleTimer:null, visible:true,
+  show(){ this.visible=true;
+    $('#controller').classList.remove('autohide');
+    $('#reviewTop').style.opacity='1'; $('#reviewTop').style.pointerEvents='auto';
+    this.arm();
+  },
+  hide(){ this.visible=false;
+    $('#controller').classList.add('autohide');
+    $('#reviewTop').style.opacity='0'; $('#reviewTop').style.pointerEvents='none';
+  },
+  toggle(){ this.visible? this.hide() : this.show(); },
+  arm(){ clearTimeout(this.idleTimer);
+    if (State.settings.controllerAutohide && State.reviewing)
+      this.idleTimer=setTimeout(()=>this.hide(), CFG.CONTROLLER_IDLE_MS);
+  }
+};
+const Fullscreen = {
+  el(){ return document.fullscreenElement||document.webkitFullscreenElement||null; },
+  toggle(){
+    if (this.el()){ const ex=document.exitFullscreen||document.webkitExitFullscreen; ex && ex.call(document); return; }
+    const t=$('#reviewLayer');
+    const rq=t.requestFullscreen||t.webkitRequestFullscreen;
+    if (rq) { try{ const p=rq.call(t); p&&p.catch&&p.catch(e=>toast('Fullscreen blocked: '+e.message)); }catch(e){ toast('Fullscreen failed: '+e.message); } }
+    else toast('Fullscreen API not available in this browser.');
+  }
+};
+const Viewers = {};   // each viewer registers mount/unmount/ctx below
+
+function pickViewerFor(entry){
+  if (!entry) return 'image';
+  if (entry.kind==='model') return 'model';
+  if (State.forceMode==='pano' && ['image','video'].includes(entry.kind)) return 'pano';
+  if (State.forceMode==='standard') return entry.kind;
+  if (isPanorama(entry)) return 'pano';
+  return entry.kind;
+}
+function openFromLibrary(entry){
+  const idx=State.library.indexOf(entry);
+  if (idx>=0){ State.currentIndex=idx; openCurrent(); }
+}
+function setQueue(entries,index){
+  entries.forEach(e=>{ if(!State.library.includes(e)) State.library.push(e); });
+  State.navQueue=entries;
+  State.currentIndex=State.library.indexOf(entries[Math.max(0,Math.min(index,entries.length-1))]);
+  openCurrent();
+}
+function openCurrent(){
+  const entry=State.library[State.currentIndex];
+  if (!entry) return;
+  if (entry.kind==='other'){ toast('Unsupported file type: '+(entry.ext||entry.mime||'unknown')+' — no decoder/parser available.'); return; }
+  const want=pickViewerFor(entry);
+  startReview(entry, want);
+  pushRecent(entry);
+  $('#nowPlaying').textContent=entry.name;
+  renderBrowser();
+}
+function startReview(entry, viewerName){
+  const prev=State.activeViewer;
+  if (prev && prev!==viewerName && Viewers[prev] && Viewers[prev].unmount) Viewers[prev].unmount();
+  State.reviewing=true; State.activeViewer=viewerName;
+  $('#reviewLayer').classList.add('active');
+  $$('.stage').forEach(s=>s.classList.add('hidden'));
+  $('#stereoIframe').classList.add('hidden'); Stereo.close();
+  $('#reviewTitle').textContent=entry.name;
+  $('#reviewMeta').textContent=(FORMAT_LABEL[entry.kind]||entry.kind)+' · '+fmtBytes(entry.size);
+  $('#btnStereo').classList.toggle('hidden', viewerName!=='pano');
+  SidePanel.hide();
+  setLoading(true);
+  const V=Viewers[viewerName];
+  Promise.resolve(V.mount(entry))
+    .then(()=>{ setLoading(false); Chrome.show(); buildController(entry,viewerName); })
+    .catch(err=>{ setLoading(false); console.error(err);
+      toast('Could not open “'+entry.name+'”: '+((err&&err.message)||err), 4600);
+      SidePanel.show([['File',entry.name],['Type',(FORMAT_LABEL[entry.kind]||entry.kind)],['Status',((err&&err.message)||String(err))]],'Problem');
+    });
+}
+function exitReview(){
+  if (!State.reviewing) return;
+  const V=Viewers[State.activeViewer]; if (V&&V.unmount) V.unmount();
+  Stereo.close();
+  State.reviewing=false; State.activeViewer=null;
+  $('#reviewLayer').classList.remove('active');
+  $$('.stage').forEach(s=>s.classList.add('hidden'));
+  $('#stereoIframe').classList.add('hidden');
+  SidePanel.hide();
+  $('#nowPlaying').textContent='';
+  if (Fullscreen.el()){ const ex=document.exitFullscreen||document.webkitExitFullscreen; ex&&ex.call(document); }
+}
+function setLoading(on){ $('#loadingOverlay').classList.toggle('active',!!on); }
+function reapplyViewerForCurrent(){ if(State.library[State.currentIndex]) openCurrent(); }
+function stepMedia(dir){
+  const q=State.navQueue&&State.navQueue.length? State.navQueue.filter(e=>State.library.includes(e)) : State.library;
+  if (!q.length) return;
+  const cur=State.library[State.currentIndex];
+  let i=q.indexOf(cur); if(i<0)i=0;
+  let guard=0;
+  do { i=(i+dir+q.length)%q.length; guard++; }
+  while (guard<q.length && State.settings.skipIncompatible && q[i].kind==='other');
+  State.currentIndex=State.library.indexOf(q[i]);
+  openCurrent();
+}
+
+/*@@CONTROLLER_BUILD@@*/
+function cBtn(icon,title,onclick,on){
+  const b=el('button',{class:'cBtn'+(on?' on':''),title:title,onclick:onclick});
+  b.append(el('span',{class:'icn','data-icon':icon})); return b;
+}
+function buildController(entry, viewer){
+  const main=$('#ctrlMain'), opts=$('#ctrlOpts');
+  main.innerHTML=''; opts.innerHTML='';
+  const ctx=(Viewers[viewer]&&Viewers[viewer].ctx)||{};
+  if (viewer==='video'||viewer==='audio'){
+    const play=cBtn('PLAY','Play/Pause (Space)',()=>ctx.togglePlay()); play.id='btnPlay'; play.classList.add('play'); main.append(play);
+    main.append(cBtn('PREV','Previous media',()=>stepMedia(-1)));
+    main.append(cBtn('NEXT','Next media',()=>stepMedia(1)));
+    main.append(el('span',{class:'timeLbl',id:'tCur',text:'0:00'}));
+    const tl=el('input',{type:'range',class:'slider',id:'timeline',min:0,max:1000,value:0,title:'Timeline'});
+    tl.addEventListener('input',()=>{ ctx.seekTo(+tl.value/1000); paintSlider(tl); Chrome.arm(); });
+    main.append(tl, el('span',{class:'timeLbl',id:'tDur',text:'0:00'}));
+    const vol=cBtn('VOLHI','Mute/Unmute',()=>ctx.toggleMute()); vol.id='btnVol';
+    const vs=el('input',{type:'range',class:'slider vol',id:'volSlider',min:0,max:100,
+      value:Math.round((ctx.getVolume?ctx.getVolume():1)*100),title:'Volume'});
+    vs.addEventListener('input',()=>{ ctx.setVolume(+vs.value/100); paintSlider(vs); Chrome.arm(); });
+    paintSlider(vs);
+    main.append(vol,vs);
+    const spd=el('div',{class:'seg',id:'speedSeg'});
+    [0.5,1,1.5,2].forEach(r=>{
+      const b=el('button',{text:'×'+r,onclick:()=>{ ctx.setRate(r); markSpeed(r); }});
+      b.dataset.val=r; if(r===(ctx.getRate?ctx.getRate():1)) b.classList.add('on'); spd.append(b);
+    });
+    main.append(spd);
+    main.append(el('div',{class:'spacer'}));
+    main.append(cBtn('FULLSCR','Fullscreen (F)',()=>Fullscreen.toggle()));
+    opts.append(el('span',{class:'cLabel',text:'Timeline seek · double-tap play/pause · long-press ×2 boost'}));
+  }
+  else if (viewer==='image'){
+    main.append(cBtn('PREV','Previous image',()=>stepMedia(-1)));
+    const zs=el('input',{type:'range',class:'slider',id:'zoomSlider',min:10,max:800,value:100,title:'Zoom %'});
+    zs.addEventListener('input',()=>{ ctx.setZoom(+zs.value/100); paintSlider(zs); });
+    main.append(el('span',{class:'icn','data-icon':'ZOOMOUT'}),zs,el('span',{class:'icn','data-icon':'ZOOMIN'}));
+    main.append(cBtn('NEXT','Next image',()=>stepMedia(1)));
+    main.append(el('span',{class:'timeLbl',id:'zoomPct',text:'100%'}));
+    main.append(el('div',{class:'spacer'}));
+    main.append(cBtn('FULLSCR','Fullscreen (F)',()=>Fullscreen.toggle()));
+    opts.append(cBtn('FIT','Fit to screen',()=>ctx.fit()));
+    opts.append(cBtn('ACTUAL','Actual size (100%)',()=>ctx.actualSize()));
+    opts.append(cBtn('ROTATE','Rotate 90°',()=>ctx.rotate90()));
+    opts.append(cBtn('RESETCAM','Reset view',()=>ctx.resetCamera()));
+    if (!isPanorama(entry)) opts.append(cBtn('PANO','Try as 360° panorama',()=>{ entry.forcedPano=true; reapplyViewerForCurrent(); }));
+    else opts.append(cBtn('IMAGE','Standard image view',()=>{ entry.forcedPano=false; State.forceMode='standard'; reapplyViewerForCurrent(); State.forceMode=null; }));
+    opts.append(el('div',{class:'spacer'}));
+    opts.append(el('span',{class:'cLabel',text:'Drag pan · pinch zoom · swipe next/prev'}));
+  }
+  else if (viewer==='pano'){
+    if (entry.kind==='video'){
+      const play=cBtn('PLAY','Play/Pause',()=>ctx.togglePlay()); play.id='btnPlay'; play.classList.add('play'); main.append(play);
+      main.append(el('span',{class:'timeLbl',id:'tCur',text:'0:00'}));
+      const tl=el('input',{type:'range',class:'slider',id:'timeline',min:0,max:1000,value:0});
+      tl.addEventListener('input',()=>{ ctx.seekTo(+tl.value/1000); paintSlider(tl); Chrome.arm(); });
+      main.append(tl, el('span',{class:'timeLbl',id:'tDur',text:'0:00'}));
+    }
+    main.append(cBtn('PREV','Previous',()=>stepMedia(-1)));
+    const fov=el('input',{type:'range',class:'slider',id:'fovSlider',min:20,max:110,
+      value:Math.round(ctx.getFov?ctx.getFov():State.settings.fovDefault),title:'Field of view'});
+    fov.addEventListener('input',()=>{ ctx.setFov(+fov.value); paintSlider(fov); const v=$('#fovVal'); if(v)v.textContent=Math.round(+fov.value)+'°'; });
+    paintSlider(fov);
+    main.append(el('span',{class:'cLabel',text:'FOV'}),fov,el('span',{class:'timeLbl',id:'fovVal',text:Math.round(fov.value)+'°'}));
+    main.append(cBtn('NEXT','Next',()=>stepMedia(1)));
+    main.append(el('div',{class:'spacer'}));
+    main.append(cBtn('FULLSCR','Fullscreen (F)',()=>Fullscreen.toggle()));
+    opts.append(cBtn('RESETCAM','Reset orientation',()=>ctx.resetCamera()));
+    const hz=cBtn('HORIZON','Horizon lock',()=>{ const on=ctx.toggleHorizon(); hz.classList.toggle('on',on); });
+    hz.classList.toggle('on', State.settings.horizonLock); opts.append(hz);
+    const gy=cBtn('GYRO','Gyroscope navigation',()=>ctx.toggleGyro().then(ok=>{ gy.classList.toggle('on',ok===true); toast(ok===true?'Gyroscope enabled':(ok===false?'Gyroscope unavailable / denied':'Gyroscope off')); }));
+    opts.append(gy);
+    const pj=cBtn('PROJ','Cycle projection',()=>{ const p=ctx.cycleProjection(); pj.title='Projection: '+p; pj.classList.toggle('on',p!=='rectilinear'); });
+    opts.append(pj);
+    opts.append(cBtn('STEREO','Stereoscopic mode (optional)',()=>Dialogs.stereo()));
+    opts.append(el('div',{class:'spacer'}));
+    opts.append(el('span',{class:'cLabel',text:'Drag look · pinch FOV · two-finger pan'}));
+  }
+  else if (viewer==='model'){
+    main.append(cBtn('RESETCAM','Reset camera & frame model',()=>ctx.resetCamera()));
+    main.append(el('span',{class:'cLabel',text:'Drag orbit · right-drag / two-finger pan · wheel / pinch zoom'}));
+    main.append(el('div',{class:'spacer'}));
+    main.append(cBtn('PREV','Previous',()=>stepMedia(-1)));
+    main.append(cBtn('NEXT','Next',()=>stepMedia(1)));
+    main.append(cBtn('FULLSCR','Fullscreen (F)',()=>Fullscreen.toggle()));
+    const shade=el('div',{class:'seg',id:'shadeSeg'});
+    [['TEXTURE','Textured'],['SOLID','Solid shading'],['WIREFRAME','Wireframe']].forEach(([ic,lbl],ix)=>{
+      const b=cBtn(ic,lbl,()=>{ ctx.setShading(ix); $$('#shadeSeg .cBtn').forEach((x,j)=>x.classList.toggle('on',j===ix)); });
+      if(ix===0)b.classList.add('on'); shade.append(b);
+    });
+    opts.append(shade);
+    const gd=cBtn('GRID','Toggle ground grid',()=>{ const on=ctx.toggleGrid(); gd.classList.toggle('on',on); });
+    if (ctx.gridOn&&ctx.gridOn()) gd.classList.add('on');
+    opts.append(gd);
+    const sp=cBtn('SPHERE','Auto-rotate model',()=>{ const on=ctx.toggleSpin(); sp.classList.toggle('on',on); });
+    opts.append(sp);
+    const bg=el('input',{type:'color',value:State.settings.bgModel,title:'Background colour',
+      style:'width:2.2em;height:2.2em;border:1px solid var(--line);background:none;border-radius:.5em;cursor:pointer;padding:0',
+      oninput:ev=>ctx.setBackground(ev.target.value)});
+    opts.append(bg);
+    opts.append(cBtn('INFO','Model information',()=>SidePanel.show(ctx.info(), 'Model info')));
+    opts.append(el('div',{class:'spacer'}));
+    opts.append(el('span',{class:'cLabel',text:'Shading · grid · spin · bg'}));
+  }
+  hydrateIcons(main); hydrateIcons(opts);
+  const info=$('#ctrlInfo');
+  info.textContent = (FORMAT_LABEL[entry.kind]||entry.kind)+' · '+entry.ext.toUpperCase()+
+    (entry.naturalWidth? ' · '+entry.naturalWidth+'×'+entry.naturalHeight:'')+
+    (entry.videoWidth? ' · '+entry.videoWidth+'×'+entry.videoHeight:'')+
+    (isPanorama(entry)? ' · panoramic':'');
+  Chrome.arm();
+}
+function markSpeed(r){ $$('#speedSeg button').forEach(b=>b.classList.toggle('on',+b.dataset.val===+r)); }
+function setPlayIcon(playing){
+  const b=$('#btnPlay'); if(!b) return;
+  b.innerHTML=''; b.append(el('span',{class:'icn',html: playing? iconSVG('PAUSE'):iconSVG('PLAY')}));
+  b.dataset.iconDone='1';
+}
+
+/*@@SIDE_PANEL@@*/
+const SidePanel = {
+  show(rows,title){
+    $('#spTitle').textContent=title||'Information';
+    const b=$('#spBody'); b.innerHTML='';
+    rows.forEach(([k,v])=> b.append(el('div',{class:'kv'},[el('b',{text:k}),el('span',{text:String(v==null?'—':v)})])));
+    $('#sidePanel').classList.add('open'); Chrome.arm();
+  },
+  hide(){ $('#sidePanel').classList.remove('open'); }
+};
+
+/*@@VIEWER_IMAGE@@*/
+// Pan / zoom / rotate image viewer with EXIF orientation correction.
+Viewers.image = {
+  ctx:null, bound:false, cleanup:null,
+  mount(entry){
+    return new Promise((resolve,reject)=>{
+      const stage=$('#imgStage'), holder=$('#imgHolder'), img=$('#imgEl');
+      stage.classList.remove('hidden');
+      if (!this.bound){ this.bindStage(stage); this.bound=true; }
+      const url=entryURL(entry);
+      const prev=this.ctx;
+      const view={ scale:1, x:0, y:0, rot:(entry.meta.orientation>=5?90:0) };
+      let natW=0, natH=0, fitScale=1;
+      const apply=()=>{
+        holder.style.transform='translate('+view.x+'px,'+view.y+'px) scale('+view.scale+') rotate('+view.rot+'deg)';
+        const zp=$('#zoomPct'), zs=$('#zoomSlider');
+        if (zp) zp.textContent=Math.round(view.scale*100)+'%';
+        if (zs){ zs.value=Math.max(10,Math.min(800, Math.round(view.scale*100))); paintSlider(zs); }
+      };
+      const measure=()=>{ // effective footprint after rotation
+        const r=view.rot*Math.PI/180, c=Math.abs(Math.cos(r)), s=Math.abs(Math.sin(r));
+        return { w:natW*c+natH*s, h:natW*s+natH*c };
+      };
+      const fit=()=>{ const m=measure();
+        fitScale=Math.min(1,(stage.clientWidth-32)/m.w,(stage.clientHeight-160)/m.h);
+        view.scale=fitScale; view.x=0; view.y=0; apply(); };
+      const ready=new Promise((res,rej)=>{
+        img.onload=res; img.onerror=()=>rej(new Error('Image decoder rejected this file ('+(entry.mime||entry.ext)+').'));
+      });
+      img.src=url;
+      ready.then(()=>{
+        natW=img.naturalWidth; natH=img.naturalHeight;
+        entry.naturalWidth=natW; entry.naturalHeight=natH;
+        img.alt=entry.name;
+        fit();
+        this.ctx={
+          mode:'image',
+          getZoom:()=>view.scale,
+          setZoom(z){ view.scale=Math.max(.05,Math.min(8,z)); apply(); Chrome.arm(); },
+          zoomBy(d){ this.setZoom(view.scale*(1+d)); },
+          panBy(dx,dy){ view.x+=dx; view.y+=dy; apply(); },
+          rotateBy(){},
+          rotate90(){ view.rot=(view.rot+90)%360; fit(); },
+          fit(){ fit(); },
+          actualSize(){ view.scale=1; view.x=0; view.y=0; apply(); },
+          resetCamera(){ view.rot=(entry.meta.orientation>=5?90:0); fit(); },
+          togglePlay(){}, step(dir){ stepMedia(dir); },
+          info(){ return [['Name',entry.name],['Kind','Image'],
+            ['Dimensions',natW+' × '+natH],['Aspect',(natW/natH).toFixed(3)],
+            ['Bytes',fmtBytes(entry.size)],['Type',entry.mime||entry.ext.toUpperCase()],
+            ['EXIF orientation',entry.meta.orientation||1],
+            ['Panorama hint',isPanorama(entry)?'yes (2:1 or name)':'no']]; }
+        };
+        if ($('#ctrlInfo')) buildController(entry,'image');
+        resolve();
+      }).catch(rej);
+    });
+  },
+  unmount(){
+    if (this.cleanup){ this.cleanup(); this.cleanup=null; }
+    $('#imgStage').classList.add('hidden');
+    $('#imgEl').removeAttribute('src');
+    this.ctx=null;
+  },
+  bindStage(stage){
+    // Gesture engine bindings come from settings.gestures.image
+    Gesture.bind(stage, ()=> 'image', ()=> Viewers.image.ctx);
+    // Mouse drag pan (independent of touch config, for desktop convenience)
+    let dragging=false,lx=0,ly=0;
+    stage.addEventListener('pointerdown',e=>{ if(e.pointerType==='mouse'&&e.button===0){ dragging=true; lx=e.clientX; ly=e.clientY; stage.classList.add('dragging'); }});
+    window.addEventListener('pointermove',e=>{ if(dragging&&Viewers.image.ctx) Viewers.image.ctx.panBy(e.clientX-lx,e.clientY-ly), lx=e.clientX, ly=e.clientY; });
+    window.addEventListener('pointerup',()=>{ dragging=false; stage.classList.remove('dragging'); });
+    this.cleanup=()=>{};
+  }
+};
+
+/*@@VIEWER_AV@@*/
+// Conventional video + audio playback (browser-native decoders only —
+// codec availability is probed and reported, never assumed).
+Viewers.video = {
+  v:null, raf:null, cleanupFns:[],
+  mount(entry){
+    const stage=$('#vidStage'), v=$('#videoEl');
+    stage.classList.remove('hidden');
+    this.v=v;
+    v.src=entryURL(entry);
+    v.volume=State.settings.defaultVolume; v.playbackRate=1;
+    entry.videoWidth=v.videoWidth; entry.videoHeight=v.videoHeight;
+    const self=this;
+    const on=(t,ev,fn)=>{ t.addEventListener(ev,fn); this.cleanupFns.push(()=>t.removeEventListener(ev,fn)); };
+    return new Promise((resolve,reject)=>{
+      const ok=()=>{
+        entry.videoWidth=v.videoWidth; entry.videoHeight=v.videoHeight;
+        $('#reviewMeta').textContent='Video · '+fmtBytes(entry.size)+' · '+(v.videoWidth||'?')+'×'+(v.videoHeight||'?');
+        self.buildCtx(entry);
+        resolve();
+      };
+      on(v,'loadedmetadata',ok);
+      on(v,'error',()=>reject(new Error(self.decodeErrorText(v,entry))));
+      setTimeout(()=>{ if(!self.ctx) reject(new Error(self.decodeErrorText(v,entry))); }, 8000);
+      v.load();
+    });
+  },
+  decodeErrorText(v,entry){
+    const ms=v.error && MediaError[v.error.code];
+    const codecProbe = Diag.codecs || Diag.probeCodecs();
+    const guess={ mp4:codecProbe['MP4 / H.264'], webm:codecProbe['WebM / VP9']||codecProbe['WebM / VP8'],
+                  ogg:codecProbe['Ogg / Theora'], mov:codecProbe['MP4 / H.264'], mkv:codecProbe['MP4 / H.264'] }[entry.ext];
+    return 'Browser cannot decode this container/codec ('+(ms||'unknown error')+'). Codec probe: '+
+      (guess?'container family appears supported — the inner codec may not be.':'container not supported by this browser.')+
+      ' Try MP4/H.264, WebM/VP9 or Ogg/Theora.';
+  },
+  buildCtx(entry){
+    const v=this.v, self=this;
+    let boostTimer=null, savedRate=1;
+    this.ctx={
+      mode:'video',
+      togglePlay(){ v.paused? v.play().catch(()=>{}) : v.pause(); },
+      seekTo(frac){ if(isFinite(v.duration)) v.currentTime=frac*v.duration; },
+      seekBy(sec){ v.currentTime=Math.max(0,Math.min(v.duration||0,v.currentTime+sec)); flashOSD((sec>0?'+':'')+sec+'s'); },
+      getVolume:()=>v.muted?0:v.volume,
+      setVolume(vol){ v.volume=Math.max(0,Math.min(1,vol)); v.muted=vol<=0; State.settings.defaultVolume=vol||State.settings.defaultVolume; saveSettings(); updateVolUI(); },
+      toggleMute(){ v.muted=!v.muted; updateVolUI(); },
+      setRate(r){ savedRate=r; v.playbackRate=r; markSpeed(r); },
+      getRate:()=>v.playbackRate,
+      speedBoost(){ const cur=v.playbackRate; $('#speedPopup').classList.add('show');
+        if(cur<2){ v.playbackRate=2; $('#speedPopup').textContent='×2 (hold)'; }
+        boostTimer=setTimeout(()=>{},50); },
+      endSpeedBoost(){ v.playbackRate=savedRate||1; $('#speedPopup').classList.remove('show'); clearTimeout(boostTimer); },
+      step(dir){ stepMedia(dir); },
+      zoomBy(d){ v.style.transform='scale('+(Math.max(1,Math.min(6,(parseFloat(v.dataset.z)||1)*(1+d))))+')'; v.dataset.z=v.style.match(/scale\(([\d.]+)\)/)?.[1]||1; },
+      info(){ return [['Name',entry.name],['Kind','Video'],['Resolution',(v.videoWidth||'?')+' × '+(v.videoHeight||'?')],
+        ['Duration',fmtTime(v.duration)],['Volume',Math.round(v.volume*100)+'%'],['Playback rate','×'+v.playbackRate.toFixed(2)],
+        ['Network state',['empty','idle','loading','no source','busy'][v.networkStatus]||v.networkStatus],
+        ['Ready state',['nothing','metadata','current data','enough future data'][v.readyState]||v.readyState]]; }
+    };
+    const tick=()=>{
+      const dur=v.duration||0, cur=v.currentTime||0;
+      const tl=$('#timeline'); if(tl){ tl.value=dur?cur/dur*1000:0; paintSlider(tl); }
+      const tc=$('#tCur'); if(tc) tc.textContent=fmtTime(cur);
+      const td=$('#tDur'); if(td) td.textContent=fmtTime(dur);
+      setPlayIcon(!v.paused && !v.ended);
+      self.raf=requestAnimationFrame(tick);
+    };
+    tick();
+    const on=(ev,fn)=>{ v.addEventListener(ev,fn); this.cleanupFns.push(()=>v.removeEventListener(ev,fn)); };
+    on('play',()=>setPlayIcon(true)); on('pause',()=>setPlayIcon(false));
+    on('volumechange',updateVolUI);
+    function updateVolUI(){
+      const b=$('#btnVol'); if(b) b.innerHTML='<span class="icn">'+iconSVG(v.muted||v.volume===0?'VOLMUTE':'VOLHI')+'</span>';
+      const s=$('#volSlider'); if(s){ s.value=Math.round((v.muted?0:v.volume)*100); paintSlider(s); }
+    }
+    updateVolUI();
+    if (State.settings.rememberPosition!==false){}
+    Chrome.arm();
+  },
+  unmount(){
+    cancelAnimationFrame(this.raf); this.raf=null;
+    this.cleanupFns.forEach(f=>f()); this.cleanupFns=[];
+    const v=$('#videoEl'); try{ v.pause(); v.removeAttribute('src'); v.load(); }catch(e){}
+    v.style.transform=''; delete v.dataset.z;
+    this.ctx=null; this.v=null;
+    $('#vidStage').classList.add('hidden');
+  }
+};
+Viewers.audio = {
+  a:null, actx:null, analyser:null, raf:null, srcNode:null, cleanupFns:[],
+  mount(entry){
+    const stage=$('#audStage'); stage.classList.remove('hidden');
+    $('#audName').textContent=entry.name;
+    const a=document.createElement('audio');
+    a.src=entryURL(entry); a.volume=State.settings.defaultVolume;
+    this.a=a; stage.insertBefore(a, stage.firstChild);
+    const self=this;
+    return new Promise((resolve,reject)=>{
+      const ok=()=>{ self.setupGraph(entry); self.buildCtx(entry); resolve(); };
+      a.addEventListener('loadedmetadata',ok,{once:true});
+      a.addEventListener('error',()=>reject(new Error('Audio decoder could not open this file ('+(entry.mime||entry.ext)+').')), {once:true});
+      setTimeout(()=>{ if(!self.ctx) reject(new Error('Audio load timed out — format likely unsupported by this browser.')); },8000);
+      a.load();
+    });
+  },
+  setupGraph(entry){
+    // WebAudio graph powers the visualiser; created lazily on first play to respect autoplay policies.
+    this._graphPending=true;
+  },
+  ensureGraph(){
+    if (!this._graphPending || this.actx) return;
+    this._graphPending=false;
+    try{
+      const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+      this.actx=new AC();
+      this.srcNode=this.actx.createMediaElementSource(this.a);
+      this.analyser=this.actx.createAnalyser(); this.analyser.fftSize=256;
+      this.srcNode.connect(this.analyser); this.analyser.connect(this.actx.destination);
+    }catch(e){ console.warn('WebAudio graph unavailable:',e); }
+  },
+  drawWave(){
+    const c=$('#audioWave'); if(!c) return;
+    const g=c.getContext('2d');
+    const loop=()=>{
+      g.clearRect(0,0,c.width,c.height);
+      if (this.analyser){
+        const n=this.analyser.frequencyBinCount, d=new Uint8Array(n);
+        this.analyser.getByteFrequencyData(d);
+        g.fillStyle='#5ac8fa';
+        for(let i=0;i<n;i++){ const h=d[i]/255*c.height*.92;
+          g.fillRect(i/n*c.width, c.height-h, Math.max(1,c.width/n-1), h); }
+      } else { g.strokeStyle='#1e2532'; g.beginPath(); g.moveTo(0,c.height/2); g.lineTo(c.width,c.height/2); g.stroke(); }
+      this.raf=requestAnimationFrame(loop);
+    };
+    loop();
+  },
+  buildCtx(entry){
+    const a=this.a, self=this; let savedRate=1;
+    this.drawWave();
+    this.ctx={
+      mode:'audio',
+      togglePlay(){ self.ensureGraph(); if(self.actx&&self.actx.state==='suspended') self.actx.resume();
+        a.paused? a.play().catch(()=>{}) : a.pause(); },
+      seekTo(f){ if(isFinite(a.duration)) a.currentTime=f*a.duration; },
+      seekBy(s){ a.currentTime=Math.max(0,Math.min(a.duration||0,a.currentTime+s)); flashOSD((s>0?'+':'')+s+'s'); },
+      getVolume:()=>a.muted?0:a.volume,
+      setVolume(v){ a.volume=Math.max(0,Math.min(1,v)); a.muted=v<=0; updateVol(); },
+      toggleMute(){ a.muted=!a.muted; updateVol(); },
+      setRate(r){ savedRate=r; a.playbackRate=r; markSpeed(r); },
+      getRate:()=>a.playbackRate,
+      speedBoost(){ $('#speedPopup').classList.add('show'); $('#speedPopup').textContent='×2 (hold)'; if(a.playbackRate<2)a.playbackRate=2; },
+      endSpeedBoost(){ a.playbackRate=savedRate||1; $('#speedPopup').classList.remove('show'); },
+      step(dir){ stepMedia(dir); },
+      info(){ return [['Name',entry.name],['Kind','Audio'],['Duration',fmtTime(a.duration)],
+        ['Sample-rate context',self.actx? self.actx.sampleRate+' Hz':'on resume'],['Volume',Math.round(a.volume*100)+'%']]; }
+    };
+    const tick=()=>{ const dur=a.duration||0,cur=a.currentTime||0;
+      const tl=$('#timeline'); if(tl){ tl.value=dur?cur/dur*1000:0; paintSlider(tl);}
+      const tc=$('#tCur'); if(tc)tc.textContent=fmtTime(cur);
+      const td=$('#tDur'); if(td)td.textContent=fmtTime(dur);
+      setPlayIcon(!a.paused&&!a.ended);
+      $('#audArt').classList.toggle('playing',!a.paused&&!a.ended);
+    };
+    const iv=setInterval(tick,250); this.cleanupFns.push(()=>clearInterval(iv)); tick();
+    const on=(ev,fn)=>{ a.addEventListener(ev,fn); this.cleanupFns.push(()=>a.removeEventListener(ev,fn)); };
+    on('play',()=>{ self.ensureGraph(); setPlayIcon(true); }); on('pause',()=>setPlayIcon(false));
+    function updateVol(){ const b=$('#btnVol'); if(b)b.innerHTML='<span class="icn">'+iconSVG(a.muted||a.volume===0?'VOLMUTE':'VOLHI')+'</span>';
+      const s=$('#volSlider'); if(s){ s.value=Math.round((a.muted?0:a.volume)*100); paintSlider(s);} }
+    updateVol();
+    Chrome.arm();
+  },
+  unmount(){
+    cancelAnimationFrame(this.raf); this.raf=null;
+    this.cleanupFns.forEach(f=>f()); this.cleanupFns=[];
+    if (this.a){ try{ this.a.pause(); this.a.removeAttribute('src'); this.a.load(); }catch(e){} this.a.remove(); }
+    if (this.actx){ try{ this.actx.close(); }catch(e){} this.actx=null; this.analyser=null; this.srcNode=null; }
+    this.ctx=null; this.a=null; this._graphPending=false;
+    $('#audStage').classList.add('hidden');
+  }
+};
+let osdTimer=null;
+function flashOSD(text){
+  const p=$('#speedPopup'); p.textContent=text; p.classList.add('show');
+  clearTimeout(osdTimer); osdTimer=setTimeout(()=>p.classList.remove('show'),900);
+}
+
+/*__END_PART2__*/
+/*@@VIEWER_PANO@@*/
+// WebGL equirectangular 360°/180° panorama viewer (Three.js, local JS/ folder).
+// Rectilinear + Little-Planet projections, horizon lock, gyroscope option,
+// optional stereoscopic output handled by the Stereo module.
+Viewers.pano = {
+  renderer:null, scene:null, camera:null, mesh:null, video:null, tex:null,
+  raf:null, yaw:0, pitch:0, fov:75, bound:false, cleanupFns:[], gyroOn:false, gyroHandler:null,
+  mount(entry){
+    const canvas=$('#panoCanvas');
+    canvas.classList.remove('hidden');
+    const self=this;
+    return LibLoader.ensureThree().then(THREE=>{
+      self.initGL(THREE,canvas);
+      if (entry.kind==='video') return self.attachVideo(THREE,entry);
+      return self.attachImage(THREE,entry);
+    }).then(()=>{
+      self.buildCtx(entry);
+      if ($('#ctrlInfo')) buildController(entry,'pano');
+      self.startLoop();
+    });
+  },
+  initGL(THREE,canvas){
+    if (this.renderer) return;
+    const s=State.settings;
+    this.renderer=new THREE.WebGLRenderer({ canvas, antialias:s.antialias!==false,
+      powerPreference:s.powerPreference||'high-performance', alpha:false });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, s.lowPower?1:(s.pixelRatioCap||2)));
+    this.scene=new THREE.Scene();
+    this.camera=new THREE.PerspectiveCamera(s.fovDefault||75, 1, .1, 1100);
+    this.camera.position.set(0,0,.01);
+    const geo=new THREE.SphereGeometry(500, 96, 64); geo.scale(-1,1,1);   // inside-out sphere
+    this.mesh=new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color:0x111111 }));
+    this.scene.add(this.mesh);
+    this.THREE=THREE;
+    const resize=()=>{
+      const w=canvas.clientWidth||window.innerWidth, h=canvas.clientHeight||window.innerHeight;
+      this.renderer.setSize(w,h,false);
+      this.camera.aspect=w/h; this.camera.updateProjectionMatrix();
+    };
+    window.addEventListener('resize',resize); this.cleanupFns.push(()=>window.removeEventListener('resize',resize));
+    resize();
+    if (!this.bound){ Gesture.bind(canvas, ()=> 'pano', ()=> Viewers.pano.ctx); this.bound=true; }
+  },
+  applyTexFilters(tex){
+    const THREE=this.THREE;
+    tex.generateMipmaps=false; tex.minFilter=THREE.LinearFilter; tex.magFilter=THREE.LinearFilter;
+    tex.wrapS=THREE.ClampToEdgeWrapping; tex.wrapT=THREE.ClampToEdgeWrapping;
+  },
+  attachImage(THREE,entry){
+    return new Promise((resolve,reject)=>{
+      const url=entryURL(entry);
+      // Memory-conscious: downscale oversized panoramas to maxTextureDim via offscreen canvas.
+      const im=new Image();
+      im.onload=()=>{
+        entry.naturalWidth=im.naturalWidth; entry.naturalHeight=im.naturalHeight;
+        let source=im;
+        const cap=Math.min(State.settings.maxTextureDim||4096, Viewers.pano.renderer.capabilities.maxTextureSize);
+        if (Math.max(im.naturalWidth,im.naturalHeight)>cap){
+          const sc=cap/Math.max(im.naturalWidth,im.naturalHeight);
+          const c=document.createElement('canvas');
+          c.width=Math.round(im.naturalWidth*sc); c.height=Math.round(im.naturalHeight*sc);
+          c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+          source=c; entry.meta.downscaled=c.width+'×'+c.height;
+        }
+        const tex=new THREE.CanvasTexture(source);
+        Viewers.pano.applyTexFilters(tex);
+        Viewers.pano.setSource(tex, im.naturalWidth/im.naturalHeight);
+        resolve();
+      };
+      im.onerror=()=>reject(new Error('Panorama image could not be decoded ('+(entry.mime||entry.ext)+').'));
+      im.src=url;
+    });
+  },
+  attachVideo(THREE,entry){
+    return new Promise((resolve,reject)=>{
+      const v=document.createElement('video');
+      v.loop=true; v.muted=false; v.playsInline=true; v.crossOrigin='anonymous';
+      v.preload='auto';
+      Viewers.pano.video=v;
+      const url=entryURL(entry);
+      v.src=url;
+      const on=(ev,fn)=>{ v.addEventListener(ev,fn); Viewers.pano.cleanupFns.push(()=>v.removeEventListener(ev,fn)); };
+      on('error',()=>reject(new Error('Panorama video codec unsupported in this browser.')));
+      v.addEventListener('loadeddata',()=>{
+        entry.videoWidth=v.videoWidth; entry.videoHeight=v.videoHeight;
+        const tex=new THREE.VideoTexture(v);
+        Viewers.pano.applyTexFilters(tex);
+        Viewers.pano.setSource(tex, v.videoWidth/v.videoHeight);
+        resolve();
+      },{once:true});
+      setTimeout(()=>{ if(!Viewers.pano.tex) reject(new Error('Panorama video load timed out — format likely unsupported.')); },9000);
+      v.load();
+    });
+  },
+  setSource(tex, aspect){
+    this.tex=tex;
+    this.stereoSourceAspect=aspect;
+    this.mesh.material.map=tex; this.mesh.material.color.setHex(0xffffff);
+    this.mesh.material.needsUpdate=true;
+    this.reproject();
+  },
+  reproject(){
+    // Adjust UVs for 180° media and stereo half-sources so the geometry maps correctly.
+    const THREE=this.THREE, entry=State.library[State.currentIndex];
+    const g=this.mesh.geometry;
+    const uv=g.attributes.uv.clone ? g.attributes.uv.clone() : g.attributes.uv;
+    const base=this.baseUV||(this.baseUV=g.attributes.uv.array.slice());
+    const arr=uv.array.length? uv.array: g.attributes.uv.array;
+    const is180 = entry && /180|half[_-]?sphere/i.test(entry.name);
+    const stereoMode = State.settings.stereoMode;
+    let sx=1, sy=1, ox=0, oy=0;
+    if (is180){ sx=.5; }                                  // half-width equirect mapping
+    if (stereoMode==='sbs'||stereoMode==='lefteye'||stereoMode==='righteye'){ sx=.5; ox=stereoMode==='righteye'||stereoMode==='sor'? .5:0; }
+    else if (stereoMode==='tb'||stereoMode==='anaglyph'){ sy=.5; oy=stereoMode==='tol'||stereoMode==='righteye'? 0:.5; }
+    const src=g.attributes.uv.array;
+    for(let i=0;i<src.length;i+=2){
+      arr[i]  = ox + (base[i]  % 1) * sx;
+      arr[i+1]= oy + (base[i+1]% 1) * sy;
+    }
+    g.attributes.uv.needsUpdate=true;
+  },
+  startLoop(){
+    cancelAnimationFrame(this.raf);
+    const loop=()=>{
+      const q=new this.THREE.Quaternion();
+      const e=new this.THREE.Euler(this.pitch,this.yaw,0,'YXZ');
+      this.camera.quaternion.setFromEuler(e);
+      if (this.video && this.tex) this.tex.needsUpdate=true;
+      this.renderer.render(this.scene,this.camera);
+      this.raf=requestAnimationFrame(loop);
+    };
+    loop();
+  },
+  buildCtx(entry){
+    const self=this;
+    this.ctx={
+      mode:'pano',
+      getFov:()=>self.fov,
+      setFov(f){ self.fov=Math.max(20,Math.min(110,f)); self.camera.fov=self.fov; self.camera.updateProjectionMatrix();
+        const s=$('#fovSlider'); if(s){ s.value=Math.round(self.fov); paintSlider(s);} const v=$('#fovVal'); if(v)v.textContent=Math.round(self.fov)+'°'; Chrome.arm(); },
+      rotateBy(dx,dy){ self.applyLook(dx,dy); },
+      orbitBy(dx,dy){ self.applyLook(dx*-0.0045,dy*-0.0045); },
+      panBy(dx,dy){ self.applyLook(dx*.004,dy*.004); },
+      zoomBy(d){ self.setFov(self.fov-d*8); },
+      resetCamera(){ self.yaw=0; self.pitch=0; self.setFov(State.settings.fovDefault||75); },
+      toggleHorizon(){ State.settings.horizonLock=!State.settings.horizonLock; saveSettings(); return State.settings.horizonLock; },
+      cycleProjection(){
+        const order=['rectilinear','littleplanet'];
+        const cur=State.settings.panoProjection||'rectilinear';
+        const next=order[(order.indexOf(cur)+1)%order.length];
+        State.settings.panoProjection=next; saveSettings(); self.applyProjection(); return next;
+      },
+      togglePlay(){ if(!self.video) return; self.video.paused? self.video.play().catch(()=>{}) : self.video.pause(); setPlayIcon(!self.video.paused); },
+      seekTo(f){ if(self.video&&isFinite(self.video.duration)) self.video.currentTime=f*self.video.duration; },
+      seekBy(s){ if(self.video) self.video.currentTime=Math.max(0,self.video.currentTime+s); flashOSD((s>0?'+':'')+s+'s'); },
+      step(dir){ stepMedia(dir); },
+      toggleGyro(){ return self.enableGyro(); },
+      info(){ return [['Name',entry.name],['Kind',entry.kind==='video'?'360° Video':'360° Photo'],
+        ['Source size',(entry.naturalWidth||entry.videoWidth||'?')+' × '+(entry.naturalHeight||entry.videoHeight||'?')],
+        ['Layout',isPanorama(entry)?(/180/i.test(entry.name)?'180° hemisphere hint':'equirectangular 2:1'):'forced'],
+        ['Stereo layout hint',detectStereoLayout(entry)||'none (mono assumed)'],
+        ['Projection',State.settings.panoProjection],['FOV',Math.round(self.fov)+'°'],
+        ['Renderer','WebGL '+(Diag.gpu&&Diag.gpu.webgl2?'2':'1')],['Texture',entry.meta.downscaled?('downscaled '+entry.meta.downscaled):'native']]; }
+    };
+    if (entry.kind==='video'){
+      const tick=()=>{ if(!self.video)return;
+        const dur=self.video.duration||0,cur=self.video.currentTime||0;
+        const tl=$('#timeline'); if(tl){ tl.value=dur?cur/dur*1000:0; paintSlider(tl);}
+        const tc=$('#tCur'); if(tc)tc.textContent=fmtTime(cur);
+        const td=$('#tDur'); if(td)td.textContent=fmtTime(dur);
+      };
+      const iv=setInterval(tick,300); this.cleanupFns.push(()=>clearInterval(iv));
+      self.video.addEventListener('play',()=>setPlayIcon(true));
+      self.video.addEventListener('pause',()=>setPlayIcon(false));
+    }
+    this.applyProjection();
+    Chrome.arm();
+  },
+  applyLook(dx,dy){
+    // dx,dy are already radian-ish deltas from gesture engine (rotateBy passes raw px*factor)
+    if (typeof dx!=='number') return;
+    this.yaw-=dx; this.pitch-=dy;
+    if (State.settings.horizonLock) this.pitch=Math.max(-Math.PI/2+.01,Math.min(Math.PI/2-.01,this.pitch));
+    else this.pitch=Math.max(-Math.PI/2+.01,Math.min(Math.PI/2-.01,this.pitch));
+  },
+  applyProjection(){
+    // Little Planet: roll the texture V-mapping around the pole & widen FOV feel by scaling sphere UVs.
+    const p=State.settings.panoProjection||'rectilinear';
+    if (p==='littleplanet'){
+      this.mesh.rotation.z=0;
+      const g=this.mesh.geometry, uv=g.attributes.uv;
+      const base=this.baseUV||(this.baseUV=g.attributes.uv.array.slice());
+      for(let i=0;i<base.length;i+=2){
+        uv.array[i]=base[i];
+        uv.array[i+1]=Math.pow(base[i+1],0.55);   // stretch zenith -> planet look
+      }
+      uv.needsUpdate=true; this.camera.fov=Math.max(this.fov,95); this.camera.updateProjectionMatrix();
+    } else {
+      const g=this.mesh.geometry, uv=g.attributes.uv;
+      const base=this.baseUV;
+      if (base){ for(let i=0;i<base.length;i++) uv.array[i]=base[i]; uv.needsUpdate=true; }
+      this.camera.fov=this.fov; this.camera.updateProjectionMatrix();
+      this.reproject();
+    }
+  },
+  enableGyro(){
+    const self=this;
+    if (this.gyroOn){ window.removeEventListener('deviceorientation',this.gyroHandler); this.gyroOn=false; this.gyroHandler=null; return Promise.resolve(false); }
+    if (typeof DeviceOrientationEvent==='undefined') return Promise.resolve(false);
+    const start=()=>{
+      self.gyroHandler=(ev)=>{
+        if (ev.alpha==null) return;
+        const a=THREE_EULER_FROM_GYRO(ev);
+        self.yaw=a.yaw; self.pitch=a.pitch;
+      };
+      window.addEventListener('deviceorientation',self.gyroHandler);
+      self.gyroOn=true; return true;
+    };
+    function THREE_EULER_FROM_GYRO(ev){
+      const orient=screen.orientation? (screen.orientation.angle||0) : (window.orientation||0);
+      let alpha=ev.alpha||0, beta=ev.beta||0, gamma=ev.gamma||0;
+      const deg2rad=Math.PI/180;
+      if (orient===90){ const t=beta; beta=-gamma; gamma=t; }
+      else if (orient===-90||orient===270){ const t=beta; beta=gamma; gamma=-t; }
+      else if (orient===180){ beta=-beta; gamma=-gamma; }
+      return { yaw:(alpha)*deg2rad, pitch:Math.max(-1.5,Math.min(1.5,(beta-45)*deg2rad)) };
+    }
+    if (typeof DeviceOrientationEvent.requestPermission==='function'){
+      return DeviceOrientationEvent.requestPermission().then(st=> st==='granted'? Promise.resolve(start()) : Promise.resolve(false)).catch(()=>Promise.resolve(false));
+    }
+    return Promise.resolve(start());
+  },
+  unmount(){
+    cancelAnimationFrame(this.raf); this.raf=null;
+    if (this.gyroHandler){ window.removeEventListener('deviceorientation',this.gyroHandler); this.gyroHandler=null; this.gyroOn=false; }
+    this.cleanupFns.forEach(f=>f()); this.cleanupFns=[];
+    if (this.video){ try{ this.video.pause(); this.video.removeAttribute('src'); this.video.load(); }catch(e){} this.video=null; }
+    if (this.tex){ this.tex.dispose(); this.tex=null; }
+    if (this.mesh){ this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+    if (this.renderer){ this.renderer.dispose(); }
+    this.renderer=null; this.scene=null; this.camera=null; this.mesh=null; this.ctx=null;
+    this.baseUV=null; this.yaw=0; this.pitch=0; this.fov=State.settings.fovDefault||75;
+    $('#panoCanvas').classList.add('hidden');
+  }
+};
+
+/*@@VIEWER_MODEL@@*/
+// Three.js model viewer: GLB/glTF/OBJ/STL/PLY/3DS/LWO via locally stored UMD loaders.
+// FBX/USDZ and less common formats still need additional parsers.
+Viewers.model = {
+  renderer:null, scene:null, camera:null, controls:null, grid:null, root:null,
+  raf:null, origMats:new Map(), shading:0, bound:false, cleanupFns:[], spin:false,
+  mount(entry){
+    const canvas=$('#modelCanvas'); canvas.classList.remove('hidden');
+    const parserKey=LibLoader.parserFor(entry.ext);
+    if (!parserKey){
+      const alt={ fbx:'FBXLoader (not bundled locally)', usdz:'USDZ loader (needs a separate archive/QuickLook pipeline, not bundled)',
+        dae:'Collada loader (not bundled)', amf:'AMF loader (not bundled)', '3dm':'Rhino 3DM loader (not bundled)' }[entry.ext];
+      return Promise.reject(new Error('No parser available for .'+entry.ext+' files in this build'+(alt?' — would need '+alt+'.':'')+'. Supported now: GLB, glTF, OBJ, STL, PLY, 3DS, LWO.'));
+    }
+    const self=this;
+    return LibLoader.ensureUMD(parserKey).then(LoaderClass=>{
+      self.initGL(canvas);
+      const url=entryURL(entry);
+      if (entry.ext==='3ds'){
+        return new Promise((res,rej)=>new LoaderClass().load(url, group=>res(group), undefined, e=>rej(new Error('3DS parse failed: '+((e&&e.message)||'invalid 3DS data'))))).then(group=>{ group.name=entry.name; return self.place(group); });
+      }
+      if (entry.ext==='lwo'){
+        return new Promise((res,rej)=>new LoaderClass().load(url, data=>{ const group=new self.THREE.Group(); group.name=entry.name; (data&&Array.isArray(data.meshes)?data.meshes:[]).forEach(mesh=>group.add(mesh)); if(!group.children.length) return rej(new Error('LWO parsed but contained no displayable mesh layers.')); res(group); }, undefined, e=>rej(new Error('LWO parse failed: '+((e&&e.message)||'invalid LightWave object'))))).then(group=>self.place(group));
+      }
+      if (entry.ext==='obj'){
+        return self.loadOBJ(url,entry).then(obj=>self.place(obj));
+      }
+      if (entry.ext==='stl'){
+        return new Promise((res,rej)=>{
+          new LoaderClass().load(url, geo=>{ const m=new self.THREE.Mesh(geo, new self.THREE.MeshStandardMaterial({ color:0xb8c4dd, metalness:.15, roughness:.65 })); res(m); }, undefined,
+            e=>rej(new Error('STL parse failed: '+((e&&e.message)||'read error'))));
+        }).then(m=>self.place(m));
+      }
+      if (entry.ext==='ply'){
+        return new Promise((res,rej)=>{
+          new LoaderClass().load(url, geo=>{
+            geo.computeVertexNormals();
+            const hasCol=!!geo.attributes.color;
+            const mat=new self.THREE.MeshStandardMaterial({ vertexColors:hasCol, color:hasCol?0xffffff:0xb8c4dd, metalness:.1, roughness:.7 });
+            res(new self.THREE.Mesh(geo,mat));
+          }, undefined, e=>rej(new Error('PLY parse failed: '+((e&&e.message)||'read error'))));
+        }).then(m=>self.place(m));
+      }
+      // GLB / glTF
+      return new Promise((res,rej)=>{
+        const L=new LoaderClass();
+        L.load(url, gltf=>res(gltf.scene), undefined, e=>rej(new Error('glTF/GLB parse failed: '+((e&&e.message)||'read error — embedded buffers only; external .bin/.png sidecars need same-folder access.'))));
+      }).then(scene=>self.place(scene));
+    }).then(()=>{
+      self.collectInfo(entry);
+      self.buildCtx(entry);
+      buildController(entry,'model');
+      self.startLoop();
+    });
+  },
+  initGL(canvas){
+    if (this.renderer) return;
+    const THREE=window.THREE; this.THREE=THREE;
+    const s=State.settings;
+    this.renderer=new THREE.WebGLRenderer({ canvas, antialias:s.antialias!==false, powerPreference:s.powerPreference||'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, s.lowPower?1:(s.pixelRatioCap||2)));
+    this.renderer.outputEncoding=THREE.sRGBEncoding;
+    this.scene=new THREE.Scene();
+    this.scene.background=new THREE.Color(s.bgModel||'#141925');
+    this.camera=new THREE.PerspectiveCamera(50,1,.01,4000);
+    this.camera.position.set(3,2,5);
+    const hemi=new THREE.HemisphereLight(0xffffff,0x334455,.9); this.scene.add(hemi);
+    const key=new THREE.DirectionalLight(0xffffff,.9); key.position.set(4,8,6); this.scene.add(key);
+    const fill=new THREE.DirectionalLight(0x88aaff,.35); fill.position.set(-6,-2,-4); this.scene.add(fill);
+    this.grid=new THREE.GridHelper(10,20,0x2a3344,0x1c2330); this.scene.add(this.grid);
+    LibLoader.ensureUMD('OrbitControls').then(OC=>{
+      this.controls=new OC(this.camera,canvas);
+      this.controls.enableDamping=true; this.controls.dampingFactor=.08;
+      this.controls.mouseButtons={ LEFT:THREE.MOUSE.ROTATE, MIDDLE:THREE.MOUSE.DOLLY, RIGHT:THREE.MOUSE.PAN };
+      this.controls.touches={ ONE:THREE.TOUCH.ROTATE, TWO:THREE.TOUCH.DOLLY_PAN };
+    });
+    const resize=()=>{ const w=canvas.clientWidth||innerWidth,h=canvas.clientHeight||innerHeight;
+      this.renderer.setSize(w,h,false); this.camera.aspect=w/h; this.camera.updateProjectionMatrix(); };
+    addEventListener('resize',resize); this.cleanupFns.push(()=>removeEventListener('resize',resize));
+    resize();
+    if (!this.bound){ Gesture.bind(canvas, ()=> 'model', ()=> Viewers.model.fallbackCtx()); this.bound=true; }
+  },
+  loadOBJ(url,entry){
+    // Inline MTL parsing when the material file was included in the same selection/folder scan.
+    const THREE=this.THREE;
+    const mtlEntry=State.library.find(e=>e.ext==='mtl' && e.path.lastIndexOf('/')===entry.path.lastIndexOf('/') &&
+      entry.path.slice(0,entry.path.lastIndexOf('.')) === e.path.slice(0,e.path.lastIndexOf('.')));
+    const loader=new THREE.OBJLoader();
+    return new Promise((res,rej)=>{
+      loader.load(url, obj=>{
+        if (mtlEntry){
+          try{
+            const mtllib=new THREE.MTLLoader();
+            const mats=mtllib.parse(URL.createObjectURL(mtlEntry.file) /* unused path */, '');
+            // Lightweight fallback: assign standard material with map attempt skipped (no sidecar fetch under file://).
+          }catch(e){}
+        }
+        obj.traverse(o=>{ if(o.isMesh && !o.material.map){ o.material=new THREE.MeshStandardMaterial({ color:0xc7d2e8, roughness:.7, metalness:.08, side:THREE.DoubleSide }); }});
+        res(obj);
+      }, undefined, e=>rej(new Error('OBJ parse failed: '+((e&&e.message)||'read error'))));
+    });
+  },
+  place(obj){
+    const THREE=this.THREE;
+    if (this.root){ this.scene.remove(this.root); disposeTree(this.root); }
+    this.root=obj;
+    const box=new THREE.Box3().setFromObject(obj);
+    const size=box.getSize(new THREE.Vector3());
+    const center=box.getCenter(new THREE.Vector3());
+    const maxDim=Math.max(size.x,size.y,size.z)||1;
+    const scale=2.5/maxDim;                        // normalise to ~2.5 units, preserving proportions
+    obj.scale.setScalar(scale);
+    obj.position.sub(center.multiplyScalar(scale));
+    const box2=new THREE.Box3().setFromObject(obj);
+    const h=box2.max.y-box2.min.y;
+    obj.position.y-=box2.min.y;                    // sit on grid
+    this.grid.scale.setScalar(Math.max(1,(Math.max(size.x,size.z)*scale)/10*2));
+    this.scene.add(obj);
+    this.modelBox=box2; this.modelSize=size; this.modelScale=scale;
+    this.frameCamera();
+  },
+  frameCamera(){
+    const d=3.4;
+    this.camera.position.set(d*.7,d*.55,d);
+    if (this.controls){ this.controls.target.set(0,((this.modelBox.max.y-this.modelBox.min.y)/2)||0,0); this.controls.update(); }
+  },
+  collectInfo(entry){
+    const THREE=this.THREE;
+    let meshes=0,tris=0,verts=0,mats=new Set(),textures=new Set();
+    this.root.traverse(o=>{
+      if (o.isMesh){ meshes++;
+        const g=o.geometry; verts+=g.attributes.position?g.attributes.position.count:0;
+        tris+= g.index? g.index.count/3 : (g.attributes.position?g.attributes.position.count/3:0);
+        const ms=Array.isArray(o.material)?o.material:[o.material];
+        ms.forEach(m=>{ mats.add(m.uuid); if(m.map) textures.add((m.map.source&&m.map.source.uuid)||m.map.uuid); });
+      }
+    });
+    this.infoRows=[['Name',entry.name],['Format',entry.ext.toUpperCase()],['Meshes',meshes],
+      ['Triangles',Math.round(tris).toLocaleString()],['Vertices',verts.toLocaleString()],
+      ['Materials',mats.size],['Textures',textures.size],
+      ['Size (units)',this.modelSize? this.modelSize.x.toFixed(2)+' × '+this.modelSize.y.toFixed(2)+' × '+this.modelSize.z.toFixed(2):'?'],
+      ['Auto-scale',this.modelScale? this.modelScale.toFixed(4):'?'],['File',fmtBytes(entry.size)]];
+  },
+  buildCtx(entry){
+    const self=this;
+    this.ctx={
+      mode:'model',
+      resetCamera(){ self.frameCamera(); },
+      setShading(i){ self.shading=i;
+        self.root.traverse(o=>{ if(!o.isMesh)return;
+          const ms=Array.isArray(o.material)?o.material:[o.material];
+          if (i===0){ ms.forEach((m,j)=>{ if(self.origMats.has(o.uuid+m.uuid)){ Object.assign(m,self.origMats.get(o.uuid+m.uuid)); m.wireframe=false; } }); }
+          else if (i===1){ ms.forEach(m=>{ m.wireframe=false; if('_umpSolid' in m){ m.color.copy(m._umpSolid);} else { m._umpSolid=m.color.clone(); m.color.setHex(0xb8c4dd);} m.roughness=.55; m.metalness=.2; m.needsUpdate=true; }); }
+          else { ms.forEach(m=>{ m.wireframe=true; }); }
+          if (i===0) ms.forEach(m=>{ m.wireframe=false; m.needsUpdate=true; });
+        });
+      },
+      toggleGrid(){ self.grid.visible=!self.grid.visible; return self.grid.visible; },
+      gridOn:()=>self.grid.visible,
+      toggleSpin(){ self.spin=!self.spin; return self.spin; },
+      spinning:()=>self.spin,
+      setBackground(c){ State.settings.bgModel=c; saveSettings(); self.scene.background.set(c); },
+      zoomBy(d){ const dir=self.camera.position.clone().sub(self.controls?self.controls.target:new self.THREE.Vector3());
+        dir.multiplyScalar(1-Math.max(-.5,Math.min(.5,d))); self.camera.position.copy((self.controls?self.controls.target:new self.THREE.Vector3()).add(dir)); },
+      info(){ return self.infoRows||[]; },
+      step(dir){ stepMedia(dir); }
+    };
+    // capture originals for textured mode restore
+    self.origMats.clear();
+    self.root.traverse(o=>{ if(o.isMesh){ const ms=Array.isArray(o.material)?o.material:[o.material];
+      ms.forEach(m=>self.origMats.set(o.uuid+m.uuid,{color:m.color.clone(),wireframe:m.wireframe,roughness:m.roughness,metalness:m.metalness,map:m.map})); }});
+    Chrome.arm();
+  },
+  fallbackCtx(){
+    // Gesture engine uses OrbitControls natively; provide minimal ctx for taps.
+    const self=this;
+    return { resetCamera(){ self.ctx&&self.ctx.resetCamera(); }, zoomBy(d){ self.ctx&&self.ctx.zoomBy(d); },
+             panBy(){}, rotateBy(){}, orbitBy(){}, getFov:null };
+  },
+  startLoop(){
+    cancelAnimationFrame(this.raf);
+    const loop=()=>{
+      if (this.controls) this.controls.update();
+      if (this.spin && this.root) this.root.rotation.y+=0.005;
+      this.renderer.render(this.scene,this.camera);
+      this.raf=requestAnimationFrame(loop);
+    };
+    loop();
+  },
+  unmount(){
+    cancelAnimationFrame(this.raf); this.raf=null;
+    this.cleanupFns.forEach(f=>f()); this.cleanupFns=[];
+    if (this.controls){ this.controls.dispose(); this.controls=null; }
+    if (this.root){ disposeTree(this.root); this.root=null; }
+    if (this.grid){ this.grid.geometry.dispose(); this.grid.material.dispose(); this.grid=null; }
+    if (this.renderer){ this.renderer.dispose(); this.renderer=null; }
+    this.scene=null; this.camera=null; this.ctx=null; this.infoRows=null; this.origMats=new Map(); this.shading=0; this.spin=false;
+    $('#modelCanvas').classList.add('hidden');
+  }
+};
+function disposeTree(root){
+  root.traverse(o=>{
+    if (o.geometry) o.geometry.dispose();
+    const ms=o.material? (Array.isArray(o.material)?o.material:[o.material]) : [];
+    ms.forEach(m=>{ for(const k in m){ const v=m[k]; if(v&&v.isTexture) v.dispose(); } m.dispose(); });
+  });
+}
+
+/*@@STEREO@@*/
+// Optional stereoscopic pipeline for panoramic media. NEVER auto-enabled —
+// user chooses SBS / TAB / single-eye / anaglyph from the dialog or button.
+const Stereo = {
+  iframe:null, timer:null,
+  open(mode){
+    State.settings.stereoMode=mode; saveSettings();
+    const entry=State.library[State.currentIndex];
+    if (!entry || !(State.activeViewer==='pano')) { toast('Stereoscopic mode applies to 360° media.'); return; }
+    const src=Viewers.pano.tex && Viewers.pano.tex.image;
+    if (!src){ toast('Panorama source not ready.'); return; }
+    if (mode==='off'){ this.close(); Viewers.pano.reproject(); return; }
+    if (mode==='anaglyph'){ this.anaglyph(src,entry); return; }
+    this.close();
+    Viewers.pano.reproject();
+    if (mode==='lefteye'||mode==='righteye'||mode==='sbs'||mode==='tb'){
+      toast('Stereo view: '+mode.toUpperCase()+' — crop applied to panorama texture mapping.');
+    }
+  },
+  anaglyph(src,entry){
+    // Render red/cyan composite into an iframe canvas (static images; video falls back to crop).
+    const f=$('#stereoIframe');
+    f.classList.remove('hidden');
+    const html='<!DOCTYPE html><html><body style="margin:0;background:#000;display:grid;place-items:center;height:100vh">'+
+      '<canvas id="c" style="max-width:100%;max-height:100%"></canvas></body></html>';
+    f.srcdoc=html;
+    f.onload=()=>{
+      try{
+        const doc=f.contentDocument, c=doc.getElementById('c');
+        const w=Math.min(src.videoWidth||src.width||1280, 2048), h=Math.min(src.videoHeight||src.height||768,1024);
+        c.width=w; c.height=h;
+        const g=c.getContext('2d');
+        g.drawImage(src,0,0,w,h);
+        const img=g.getImageData(0,0,w,h), d=img.data;
+        const sep=Math.round(w*0.01);
+        const out=g.createImageData(w,h), o=out.data;
+        for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+          const i=(y*w+x)*4;
+          const xl=Math.max(0,x-sep), xr=Math.min(w-1,x+sep);
+          o[i]  = d[(y*w+xl)*4];       // red from left eye
+          o[i+1]= d[i+1]*0.15;         // dim native green
+          o[i+2]= d[(y*w+xr)*4+2];     // blue from right eye
+          o[i+3]=255;
+        }
+        g.putImageData(out,0,0);
+      }catch(e){ toast('Anaglyph render blocked: '+e.message); }
+    };
+  },
+  close(){
+    const f=$('#stereoIframe');
+    if (!f.classList.contains('hidden')){ f.classList.add('hidden'); f.removeAttribute('srcdoc'); }
+    clearInterval(this.timer);
+  }
+};
+
+/*__END_PART3__*/
+/*@@PLAYER_CORE@@*/
+// Open / navigate orchestration shared by pickers, drag&drop and keyboard.
+const PlayerCore = {
+  openFiles(files){
+    const added=addToLibrary(files);
+    if (!added.length){ toast('No supported media found in that selection.'); return; }
+    switchHome('browser');
+    setQueue(State.library.slice(), State.library.indexOf(added[0]));
+  },
+  togglePlayCurrent(){
+    const ctx=Viewers[State.activeViewer] && Viewers[State.activeViewer].ctx;
+    if (ctx && ctx.togglePlay) ctx.togglePlay();
+  },
+  seekBy(sec){
+    const ctx=Viewers[State.activeViewer] && Viewers[State.activeViewer].ctx;
+    if (ctx && ctx.seekBy) ctx.seekBy(sec);
+  },
+  currentEntry(){ return State.library[State.currentIndex]; }
+};
+
+/*@@DIALOGS@@*/
+const Dialogs = {
+  open(title, bodyNode, footNodes){
+    const box=$('#dialogBox'); box.innerHTML='';
+    const head=el('div',{class:'dlgHead'},[ el('span',{class:'icn','data-icon':'SETTINGS'}), el('h2',{text:title}) ]);
+    const x=el('button',{class:'iconBtn',title:'Close',onclick:()=>Dialogs.close()},[el('span',{class:'icn','data-icon':'CLOSE'})]);
+    head.append(x);
+    box.append(head, el('div',{class:'dlgBody'},[bodyNode]), footNodes? el('div',{class:'dlgFoot'},footNodes):'');
+    $('#dialogLayer').classList.add('active');
+    hydrateIcons(box);
+    this._onClose=null;
+  },
+  close(){ $('#dialogLayer').classList.remove('active'); $('#dialogBox').innerHTML=''; if(this._onClose)this._onClose(); },
+  field(labelText, control, hint){
+    return el('div',{class:'fld'},[ el('label',{text:labelText}), control, hint?el('div',{class:'hintLine',text:hint}):'' ]);
+  },
+  switchCtl(key, onchange){
+    const w=el('label',{class:'switch'});
+    const i=el('input',{type:'checkbox'}); i.checked=!!State.settings[key];
+    i.addEventListener('change',()=>{ State.settings[key]=i.checked; saveSettings(); onchange&&onchange(i.checked); });
+    w.append(i, el('span',{class:'track'}), el('span',{class:'knob'}));
+    return w;
+  },
+
+  uiScale(){
+    const b=el('div');
+    const val=el('span',{id:'uiScalePctVal',text:State.settings.uiScale+'%'});
+    const sl=el('input',{type:'range',class:'slider',id:'uiScaleSlider',min:UIScale.min,max:UIScale.max,step:1,value:State.settings.uiScale});
+    sl.addEventListener('input',()=>UIScale.apply(+sl.value,true)); // live preview + persist
+    paintSlider(sl);
+    b.append(
+      el('div',{class:'fld'},[ el('label',{text:'Interface scale — live preview applied immediately'}),
+        el('div',{class:'inline'},[ el('span',{class:'tiny',text:UIScale.min+'%'}), sl, el('span',{class:'tiny',text:UIScale.max+'%'}), val ]) ]),
+      el('div',{class:'fld'},[ el('label',{text:'Presets'}),
+        (()=>{ const row=el('div',{class:'pillRow'});
+          [80,90,100,110,125,140].forEach(p=>{
+            const pill=el('button',{class:'pill scalePill'+(State.settings.uiScale===p?' on':''),text:p+'%',
+              onclick:()=>UIScale.apply(p,true)}); pill.dataset.pct=p; row.append(pill); });
+          return row; })() ]),
+      el('div',{class:'hintLine',text:'Scaling affects text, icons, menu dimensions, playback controls, dialogs, touch targets, floating panels and tooltips (all EM-based). The viewing canvas is deliberately independent of interface scaling. Touch targets keep a 40px floor even at small scales.'})
+    );
+    this.open('UI Scale', b, [ el('button',{class:'btn',text:'Reset to default',onclick:()=>UIScale.reset()}),
+      el('button',{class:'btn primary',text:'Done',onclick:()=>Dialogs.close()}) ]);
+  },
+
+  interface(){
+    const b=el('div');
+    b.append(
+      el('div',{class:'gestureRow'},[ el('span',{class:'gn',text:'Auto-hide lower-third controller'}), this.switchCtl('controllerAutohide',v=>{ v?Chrome.arm():Chrome.show(); }) ]),
+      el('div',{class:'gestureRow'},[ el('span',{class:'gn',text:'Skip unsupported items when navigating'}), this.switchCtl('skipIncompatible') ]),
+      this.field('Default volume',(()=>{ const s=el('input',{type:'range',class:'slider',min:0,max:100,value:Math.round((State.settings.defaultVolume||1)*100)});
+        s.addEventListener('input',()=>{ State.settings.defaultVolume=+s.value/100; saveSettings(); paintSlider(s); }); paintSlider(s); return s; })()),
+      el('div',{class:'hintLine',text:'Persisted settings are stored locally via localStorage only — media files and object URLs are never persisted or uploaded.'})
+    );
+    this.open('Interface Settings', b, [ el('button',{class:'btn primary',text:'Close',onclick:()=>Dialogs.close()}) ]);
+  },
+
+  display(){
+    const b=el('div');
+    b.append(
+      this.field('3D viewer background colour',(()=>{ const c=el('input',{type:'color',value:State.settings.bgModel,style:'width:4em;height:2.4em;border:none;background:none;cursor:pointer'});
+        c.addEventListener('input',()=>{ State.settings.bgModel=c.value; saveSettings();
+          if(Viewers.model.scene) Viewers.model.scene.background.set(c.value); }); return c; })()),
+      this.field('Panorama sphere colour',(()=>{ const c=el('input',{type:'color',value:'#000000',style:'width:4em;height:2.4em;border:none;background:none;cursor:pointer'});
+        c.addEventListener('input',()=>{ if(Viewers.pano.mesh) Viewers.pano.mesh.material.color.set(c.value); }); return c; })()),
+      el('div',{class:'gestureRow'},[ el('span',{class:'gn',text:'Anti-aliasing (applies to new viewer sessions)'}), this.switchCtl('antialias') ]),
+      this.field('Default panorama field of view',(()=>{ const s=el('input',{type:'range',class:'slider',min:30,max:110,value:State.settings.fovDefault});
+        const t=el('span',{class:'timeLbl',text:State.settings.fovDefault+'°'});
+        s.addEventListener('input',()=>{ State.settings.fovDefault=+s.value; t.textContent=s.value+'°'; saveSettings(); paintSlider(s); }); paintSlider(s);
+        return el('div',{class:'inline'},[s,t]); })())
+    );
+    this.open('Display Settings', b, [ el('button',{class:'btn primary',text:'Close',onclick:()=>Dialogs.close()}) ]);
+  },
+
+  gestures(){
+    const b=el('div');
+    const modes=[['video','Video'],['image','Images'],['pano','360° / panoramic'],['model','3D models']];
+    const actions={ hswipe:['seek|Seek ±10s','rotate|Rotate look','orbit|Orbit camera','prevNext|Prev/next media','pan|Pan view','none|Disabled'],
+      pinch:['zoom|Zoom','fov|Field of view','none|Disabled'], twoFinger:['pan|Pan','none|Disabled'],
+      tap:['toggleControls|Show/hide controls','playPause|Play/pause','none|Disabled'],
+      doubleTap:['playPause|Play/pause','actualSize|Actual size','resetCamera|Reset camera','fitScreen|Fit screen','none|Disabled'],
+      longPress:['speedBoost|Temporary ×2 speed','none|Disabled'] };
+    modes.forEach(([m,label])=>{
+      b.append(el('div',{class:'rowTitle',text:label}));
+      Object.keys(actions).forEach(gk=>{
+        const sel=el('select');
+        actions[gk].forEach(opt=>{ const [v,l]=opt.split('|'); const o=el('option',{value:v,text:l});
+          if ((State.settings.gestures[m][gk]||'none')===v) o.selected=true; sel.append(o); });
+        sel.addEventListener('change',()=>{ State.settings.gestures[m][gk]=sel.value; saveSettings(); toast(label+' · '+gk+' → '+sel.value); });
+        b.append(el('div',{class:'gestureRow'},[ el('span',{class:'gn',text:gLabel(gk)}), sel ]));
+      });
+    });
+    function gLabel(k){ return { hswipe:'Horizontal swipe/drag', pinch:'Pinch', twoFinger:'Two-finger drag', tap:'Single tap', doubleTap:'Double tap', longPress:'Long press' }[k]; }
+    b.append(el('div',{class:'hintLine',text:'Gesture behaviour adapts to the active viewer; each media class is configured independently and persisted locally.'}));
+    this.open('Touch & Gesture Settings', b, [ el('button',{class:'btn primary',text:'Close',onclick:()=>Dialogs.close()}) ]);
+  },
+
+  stereo(){
+    const entry=PlayerCore.currentEntry();
+    const b=el('div');
+    const hint=detectStereoLayout(entry||{});
+    b.append(el('div',{class:'hintLine',text:'Stereoscopic viewing is optional and never automatic.'+(hint?(' A “'+hint+'” layout was guessed from the filename.'):' No stereo layout detected in the filename — mono is assumed.')}));
+    const row=el('div',{class:'pillRow'});
+    [['off','Mono (default)'],['sbs','Side-by-side'],['tb','Top-and-bottom'],['lefteye','Left eye only'],['righteye','Right eye only'],['anaglyph','Anaglyph red/cyan']]
+      .forEach(([m,l])=>{
+        row.append(el('button',{class:'pill'+(State.settings.stereoMode===m?' on':''),text:l,onclick:(ev)=>{
+          Stereo.open(m); $('#dialogBox .pill').forEach(p=>p.classList.remove('on')); ev.currentTarget.classList.add('on');
+          buildController(PlayerCore.currentEntry(), State.activeViewer);
+        }}));
+      });
+    b.append(row);
+    b.append(el('div',{class:'hintLine',text:'SBS/TAB/single-eye crop the equirectangular source mapping in the WebGL panorama. Anaglyph composites a red/cyan pair for passive glasses. Full VR headset output requires WebXR, listed as an outstanding feature.'}));
+    this.open('Stereoscopic Viewing (optional)', b, [ el('button',{class:'btn primary',text:'Close',onclick:()=>Dialogs.close()}) ]);
+  },
+
+  performance(){
+    const b=el('div');
+    b.append(
+      el('div',{class:'gestureRow'},[ el('span',{class:'gn',text:'Low-power mode (pixel ratio 1, smaller textures)'}), this.switchCtl('lowPower',()=>toast('Applies to next viewer session.')) ]),
+      el('div',{class:'gestureRow'},[ el('span',{class:'gn',text:'Adaptive rendering quality'}), this.switchCtl('adaptiveQuality') ]),
+      this.field('Maximum texture dimension',(()=>{ const s=el('select',{class:'ddl'});
+        [2048,4096,8192].forEach(v=>{ const o=el('option',{value:v,text:v+' px'}); if(State.settings.maxTextureDim===v)o.selected=true; s.append(o); });
+        s.addEventListener('change',()=>{ State.settings.maxTextureDim=+s.value; saveSettings(); }); return s; })()),
+      this.field('GPU pixel-ratio cap',(()=>{ const s=el('select',{class:'ddl'});
+        [1,1.5,2,3].forEach(v=>{ const o=el('option',{value:v,text:'×'+v}); if((State.settings.pixelRatioCap||2)===v)o.selected=true; s.append(o); });
+        s.addEventListener('change',()=>{ State.settings.pixelRatioCap=+s.value; saveSettings(); toast('Applies to next viewer session.'); }); return s; })()),
+      (()=>{ const m=Diag.memory();
+        return el('div',{class:'hintLine',text:'JS heap: '+(m? fmtBytes(m.used)+' / '+fmtBytes(m.total)+' (limit '+fmtBytes(m.limit)+')':'not reported by this browser')+
+          '. Active object URLs: '+State.urlRegistry.size+'. WebGL contexts are disposed on every viewer exit.'}); })()
+    );
+    this.open('Performance Settings', b, [ el('button',{class:'btn primary',text:'Close',onclick:()=>Dialogs.close()}) ]);
+  },
+
+  diagnostics(){
+    Diag.probeCodecs();
+    const s=Diag.summary(), c=Diag.codecs, f=Diag.formats||{};
+    const rows=[
+      ['Application','Universal Media Player (Replay) v'+VERSION],
+      ['Protocol',s.secure],
+      ['WebGL', s.webgl + (s.webgl==='None'?' — 3D/360 disabled':'')],
+      ['GPU renderer',s.gpu],
+      ['Max texture size',s.maxTexSize?s.maxTexSize.toLocaleString()+' px':'?'],
+      ['Three.js',s.three],
+      ['CPU cores',s.cores],['Device memory',s.ram],
+      ['Folder picker (FS Access API)',s.dirPicker?'supported':'fallback multi-file'],
+      ['Fullscreen API',s.fsApi?'supported':'limited'],
+      ['Device orientation',s.gyro?(s.gyroPerm?'available (iOS permission flow)':'available'):'not available'],
+      ['Media codecs…','']
+    ].concat(Object.keys(c).map(k=>['· '+k, c[k]?'✓ decodable':'✗ not decodable']));
+    const t=el('table',{class:'diagTable'});
+    rows.forEach(([k,v])=> t.append(el('tr',{},[el('td',{text:k}), el('td',{class:/^✓/.test(v)?'okTxt':(/^✗/.test(v)?'noTxt':''), text:v})])));
+    const tf=el('table',{class:'diagTable'});
+    tf.append(el('tr',{},[el('td',{text:'Image format probes'}),el('td',{text:Object.keys(f).map(k=>k+(f[k]?' ✓':' ✗')).join(' · ')})]));
+    this.open('Browser Diagnostics', el('div',{},[t,tf,
+      el('div',{class:'hintLine',text:'Unsupported files are reported with the exact failing layer (container, codec, decoder or parser) instead of being silently mis-rendered.'})]),
+      [ el('button',{class:'btn',text:'Copy report',onclick:()=>{ try{ navigator.clipboard.writeText(JSON.stringify({summary:s,codecs:c,formats:f},null,2)); toast('Report copied'); }catch(e){ toast('Clipboard blocked by browser'); } }}),
+        el('button',{class:'btn primary',text:'Close',onclick:()=>Dialogs.close()}) ]);
+  },
+
+  about(){
+    const b=el('div');
+    b.append(
+      el('div',{style:'display:flex;gap:1em;align-items:center'},[
+        el('img',{alt:'',src:'data:image/svg+xml;base64,'+ICONS.LOGO_B64,style:'width:3.4em;height:3.4em'}),
+        el('div',{},[ el('b',{text:'Universal Media Player “Replay”'}), el('div',{class:'tiny',text:'Version '+VERSION+' · '+BUILD_DATE+' · single-file HTML5 app'}) ]) ]),
+      el('div',{class:'hintLine',text:'A local-first universal viewer: images, video, audio, 360°/180° equirectangular media (mono & stereo) and 3D models. Built as one HTML file with third-party libraries (Three.js r149 UMD builds) loaded from the neighbouring JS folder. No media ever leaves the device.'}),
+      el('div',{class:'hintLine',text:'Format support is honest: browser decoders handle image/video/audio containers; bundled parsers cover GLB/glTF/OBJ/STL/PLY/3DS/LWO. FBX and USDZ need optional parsers (see docs/AGENTIC_HANDOVER.md).'}),
+      el('div',{class:'hintLine',text:'Documentation: docs/README.md · IMPLEMENTATION.md · CODE_BOOKMARKS.md · CHANGELOG.md · AGENTIC_HANDOVER.md'})
+    );
+    this.open('About', b, [ el('button',{class:'btn primary',text:'Close',onclick:()=>Dialogs.close()}) ]);
+  },
+
+  newPlaylist(){
+    const inp=el('input',{type:'text',placeholder:'Playlist name',id:'plNameInput'});
+    this.open('New Playlist', el('div',{class:'fld'},[el('label',{text:'Name'}),inp]),
+      [ el('button',{class:'btn',text:'Cancel',onclick:()=>Dialogs.close()}),
+        el('button',{class:'btn primary',text:'Create',onclick:()=>{
+          const n=(inp.value||'').trim(); if(!n) return;
+          State.settings.playlists[n]=State.settings.playlists[n]||[]; saveSettings(); renderPlaylists(); renderHomeExtras();
+          Dialogs.close(); toast('Playlist “'+n+'” created'); } }) ]);
+    setTimeout(()=>inp.focus(),50);
+  },
+  addCurrentToPlaylist(){
+    const entry=PlayerCore.currentEntry();
+    if (!entry){ toast('Open some media first.'); return; }
+    const names=Object.keys(State.settings.playlists||{});
+    if (!names.length){ this.newPlaylist(); this._afterPlaylist=(n)=>{ State.settings.playlists[n].push(entry.id); saveSettings(); toast('Added to “'+n+'”'); }; return; }
+    const list=el('div');
+    names.forEach(n=> list.append(el('button',{class:'mi',onclick:()=>{
+      if(!State.settings.playlists[n].includes(entry.id)){ State.settings.playlists[n].push(entry.id); saveSettings(); toast('Added “'+entry.name+'” to “'+n+'”'); }
+      else toast('Already in “'+n+'”.'); renderPlaylists(); Dialogs.close(); }},
+      [ el('span',{class:'icn','data-icon':'PLAYLIST'}), el('span',{class:'nm',text:n}) ])));
+    this.open('Add “'+entry.name+'” to playlist', list, [ el('button',{class:'btn',text:'Cancel',onclick:()=>Dialogs.close()}) ]);
+    hydrateIcons(list);
+  }
+};
+
+/*@@BOOT@@*/
+function wireGlobalEvents(){
+  // File pickers
+  $('#filePicker').addEventListener('change',e=>{ PlayerCore.openFiles(e.target.files); e.target.value=''; });
+  $('#folderPicker').addEventListener('change',e=>{
+    const files=e.target.files, paths=[]; Array.from(files).forEach(f=>paths.push(f.webkitRelativePath||f.name));
+    const added=addToLibrary(files,paths);
+    if (added.length){ switchHome('browser'); openFromLibrary(added[0]); toast('Folder loaded: '+added.length+' media items'); }
+    e.target.value='';
+  });
+  // Hero buttons
+  $('#heroOpenFiles').addEventListener('click',()=>$('#filePicker').click());
+  $('#heroOpenFolder').addEventListener('click',()=>MenuActions.openFolder());
+  $('#heroBrowser').addEventListener('click',()=>switchHome('browser'));
+  // Browser toolbar
+  $('#searchInput').addEventListener('input',debounce(renderBrowser,160));
+  $('#sortSel').addEventListener('change',e=>{ State.settings.sort=e.target.value; saveSettings(); renderBrowser(); });
+  $('#btnGridView').addEventListener('click',()=>{ State.settings.view='grid'; saveSettings(); renderBrowser(); });
+  $('#btnListView').addEventListener('click',()=>{ State.settings.view='list'; saveSettings(); renderBrowser(); });
+  $('#btnAddFiles').addEventListener('click',()=>$('#filePicker').click());
+  $('#btnAddFolder').addEventListener('click',()=>MenuActions.openFolder());
+  $('#btnClearAll').addEventListener('click',()=>{
+    if (State.reviewing) exitReview();
+    State.library.forEach(releaseEntry);
+    State.library=[]; State.currentIndex=-1; State.navQueue=null;
+    renderBrowser(); renderHomeExtras();
+  });
+  // Review chrome
+  $('#btnBack').addEventListener('click',exitReview);
+  $('#btnFullscreen').addEventListener('click',Fullscreen.toggle);
+  $('#btnInfo').addEventListener('click',()=>{
+    const e=PlayerCore.currentEntry(); if(!e) return;
+    const V=Viewers[State.activeViewer];
+    const rows=(V&&V.ctx&&V.ctx.info)? V.ctx.info() :
+      [['Name',e.name],['Kind',FORMAT_LABEL[e.kind]],['Size',fmtBytes(e.size)],['Type',e.mime||e.ext.toUpperCase()],
+       ['Path',e.path],['Modified',e.lastModified?new Date(e.lastModified).toLocaleString():'?']];
+    SidePanel.show(rows,'Media info');
+  });
+  $('#btnSpClose').addEventListener('click',SidePanel.hide);
+  $('#btnStereo').addEventListener('click',Dialogs.stereo);
+  // Keep chrome visible while interacting with it
+  ['#controller','#reviewTop'].forEach(sel=> $(sel).addEventListener('pointerenter',Chrome.arm));
+  $('#controller').addEventListener('pointerdown',Chrome.arm);
+  // Keyboard shortcuts
+  window.addEventListener('keydown',e=>{
+    if ($('#dialogLayer').classList.contains('active')){ if(e.key==='Escape') Dialogs.close(); return; }
+    if (e.ctrlKey||e.metaKey){
+      if (e.key.toLowerCase()==='o'){ e.preventDefault(); e.shiftKey? MenuActions.openFolder() : $('#filePicker').click(); }
+      return;
+    }
+    if (!State.reviewing){ return; }
+    switch(e.key){
+      case 'Escape': exitReview(); break;
+      case ' ': e.preventDefault(); PlayerCore.togglePlayCurrent(); break;
+      case 'ArrowRight': PlayerCore.seekBy(5); break;
+      case 'ArrowLeft': PlayerCore.seekBy(-5); break;
+      case 'PageDown': stepMedia(1); break;
+      case 'PageUp': stepMedia(-1); break;
+      case 'f': case 'F': Fullscreen.toggle(); break;
+      case 'i': case 'I': $('#btnInfo').click(); break;
+      case 'm': case 'M': { const ctx=Viewers[State.activeViewer]&&Viewers[State.activeViewer].ctx; ctx&&ctx.toggleMute&&ctx.toggleMute(); break; }
+    }
+  });
+  // Drag & drop anywhere
+  let dragDepth=0;
+  window.addEventListener('dragover',e=>{ e.preventDefault(); });
+  window.addEventListener('dragenter',e=>{ e.preventDefault(); if(++dragDepth===1) $('#dropHint').classList.add('show'); });
+  window.addEventListener('dragleave',()=>{ if(--dragDepth<=0){ dragDepth=0; $('#dropHint').classList.remove('show'); } });
+  window.addEventListener('drop',e=>{
+    e.preventDefault(); dragDepth=0; $('#dropHint').classList.remove('show');
+    const dt=e.dataTransfer; if(!dt) return;
+    if (dt.items && dt.items.length && dt.items[0].webkitGetAsEntry){
+      const roots=[]; for(const it of dt.items){ const en=it.webkitGetAsEntry&&it.webkitGetAsEntry(); if(en) roots.push(en); }
+      scanEntries(roots).then(({files,paths})=>{ if(files.length) PlayerCore.openFiles(zip(files,paths)); else toast('No files found in drop.'); });
+      return;
+    }
+    if (dt.files.length) PlayerCore.openFiles(dt.files);
+  });
+  function zip(files,paths){ const holder={length:files.length}; for(let i=0;i<files.length;i++){ holder[i]=files[i]; }
+    holder.__paths=paths; return holder; }
+  async function scanEntries(entries){
+    const files=[],paths=[];
+    async function walkDir(dirHandle,prefix){
+      const rd=dirHandle.createReader();
+      let batch; do { batch=await new Promise(r=>rd.readEntries(r,()=>r([]))); 
+        for(const en of batch){ if(en.isFile){ const f=await new Promise(r=>en.file(r,()=>r(null))); if(f){files.push(f);paths.push(prefix+en.name);} }
+          else if (en.isDirectory) await walkDir(en, prefix+en.name+'/'); }
+      } while(batch.length);
+    }
+    for(const en of entries){
+      if (en.isFile){ const f=await new Promise(r=>en.file(r,()=>r(null))); if(f){files.push(f);paths.push(f.name);} }
+      else if (en.isDirectory) await walkDir(en, en.name+'/');
+    }
+    return {files,paths};
+  }
+  // Patch addToLibrary to honour dropped relative paths
+  const _add=addToLibrary;
+  window.addToLibraryPatched=_add;
+  // Visibility: pause heavy loops when tab hidden (memory/CPU conscious)
+  document.addEventListener('visibilitychange',()=>{
+    if (document.hidden){
+      if (Viewers.pano.raf){ cancelAnimationFrame(Viewers.pano.raf); Viewers.pano.raf=null; }
+      if (Viewers.model.raf){ cancelAnimationFrame(Viewers.model.raf); Viewers.model.raf=null; }
+    } else {
+      if (State.activeViewer==='pano'&&Viewers.pano.renderer) Viewers.pano.startLoop();
+      if (State.activeViewer==='model'&&Viewers.model.renderer) Viewers.model.startLoop();
+    }
+  });
+  window.addEventListener('beforeunload',()=>{ State.library.forEach(releaseEntry); });
+}
+
+function boot(){
+  loadSettings();
+  Diag.probe();
+  UIScale.apply(State.settings.uiScale,false);
+  $('#sortSel').value=State.settings.sort;
+  $('#searchInput').value='';
+  hydrateIcons(document);
+  wireMenu();
+  wireGlobalEvents();
+  renderRecentLists(); renderPlaylists(); renderHomeExtras(); renderBrowser();
+  Diag.probeCodecs();
+  Diag.probeImageFormats().then(f=>{
+    const bad=['AVIF','WebP'].filter(k=>f[k]===false);
+    if (bad.length) console.warn('Image formats without browser decoder:',bad.join(', '));
+  });
+  // Pre-warm nothing: Three.js stays lazy-loaded until 360/model media is opened.
+  console.log('%cUniversal Media Player (Replay) v'+VERSION+' ready','color:#5ac8fa;font-weight:bold');
+}
+document.addEventListener('DOMContentLoaded',boot);
+if (document.readyState!=='loading') boot();
+
+/*__END_PART4__*/
+
+</script>
+</body>
+</html>
