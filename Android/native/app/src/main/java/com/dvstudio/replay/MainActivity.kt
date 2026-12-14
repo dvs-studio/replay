@@ -179,6 +179,7 @@ class MainActivity : Activity() {
     private fun resolveDocument(relativePath: String): DocumentFile? {
         var current = rootDocument()?.takeIf { it.canRead() } ?: return null
         if (relativePath.contains('\\') || relativePath.contains('\u0000')) return null
+        if (relativePath.isEmpty()) return current
         val segments = relativePath.split('/')
         if (segments.any { it == "." || it == ".." || it.isEmpty() }) return null
         for (segment in segments) current = current.findFile(segment) ?: return null
