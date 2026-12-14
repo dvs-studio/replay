@@ -131,7 +131,7 @@ class MainActivity : Activity() {
                 runCatching {
                     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQUEST_DIRECTORY)
                 }.onFailure {
-                    finishFolderRequest(null)
+                    finishFolderRequest(null, 0)
                 }
             }
             return
@@ -253,14 +253,12 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun finishFolderRequest(uri: Uri?) {
+    private fun finishFolderRequest(uri: Uri?, resultFlags: Int) {
         if (uri != null) {
-            runCatching {
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-            }
+            val persistFlags = resultFlags and (
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+            runCatching { contentResolver.takePersistableUriPermission(uri, persistFlags) }
             preferences.edit().putString(DIRECTORY_KEY, uri.toString()).apply()
         }
         val id = pendingFolderMessageId
@@ -284,7 +282,7 @@ class MainActivity : Activity() {
         }
         if (requestCode == REQUEST_DIRECTORY) {
             val uri = if (resultCode == RESULT_OK) data?.data else null
-            finishFolderRequest(uri)
+            finishFolderRequest(uri, data?.flags ?: 0)
         }
     }
 

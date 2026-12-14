@@ -3808,7 +3808,7 @@ Viewers.html={
     const value=String(raw||'').trim();
     if(!value||value[0]==='#')return null;
     if(/^(?:data:|blob:)/i.test(value))return {external:value};
-    if(/^(?:https?:|\\/\\/|javascript:|mailto:|tel:)/i.test(value))return null;
+    if(/^(?:https?:|\/\/|javascript:|mailto:|tel:)/i.test(value))return null;
     const relative=value.split(/[?#]/)[0].replace(/\\/g,'/');
     const base=String(currentPath||'').split('/');
     base.pop();
@@ -3822,7 +3822,7 @@ Viewers.html={
     };
     const exact=value.startsWith('/')?build([],relative):build(base,relative);
     let found=this.pathMap.get(this.normalise(exact));
-    if(!found&&value.startsWith('/')&&this.rootPrefix)found=this.pathMap.get(this.normalise(this.rootPrefix+'/'+relative.replace(/^\\/+/,'')));
+    if(!found&&value.startsWith('/')&&this.rootPrefix)found=this.pathMap.get(this.normalise(this.rootPrefix+'/'+relative.replace(/^\/+/,'')));
     return found||null;
   },
   async localURL(entry){
@@ -3837,7 +3837,7 @@ Viewers.html={
     return url;
   },
   async rewriteCss(css,currentPath){
-    const matches=Array.from(String(css||'').matchAll(/url\\(\\s*(['"]?)(.*?)\\1\\s*\\)/gi));
+    const matches=Array.from(String(css||'').matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/gi));
     for(const match of matches){
       const local=this.resolve(match[2],currentPath);
       if(local&&local.file){
@@ -3887,7 +3887,7 @@ Viewers.html={
     }
     for(const node of Array.from(parsed.querySelectorAll('link[href]'))){
       const value=node.getAttribute('href')||'';
-      if(node.rel&&node.rel.toLowerCase().split(/\\s+/).includes('stylesheet'))continue;
+      if(node.rel&&node.rel.toLowerCase().split(/\s+/).includes('stylesheet'))continue;
       if(value[0]==='#')continue;
       const asset=this.resolve(value,entry.path||entry.name);
       if(asset&&asset.file)node.setAttribute('href',await this.localURL(asset));
@@ -3923,7 +3923,7 @@ Viewers.html={
     bridge.textContent="document.addEventListener('click',function(event){var link=event.target.closest('a[data-replay-html-path]');if(!link)return;event.preventDefault();parent.postMessage({type:'replay-open-html',path:link.dataset.replayHtmlPath},'*');});";
     parsed.body.append(bridge);
     frame.setAttribute('sandbox','allow-scripts');
-    frame.srcdoc='<!doctype html>\\n'+parsed.documentElement.outerHTML;
+    frame.srcdoc='<!doctype html>\n'+parsed.documentElement.outerHTML;
     $('#htmlPreviewBar').textContent='Offline HTML preview · '+entry.name+' · network requests blocked';
     this.ctx={mode:'html',info:()=>[['Name',entry.name],['Kind','HTML page'],['Size',fmtBytes(entry.size)],['Local files indexed',this.pathMap.size],['Security','Sandboxed; external network blocked']]};
   },
