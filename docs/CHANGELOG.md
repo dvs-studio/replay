@@ -1,14 +1,17 @@
 # Changelog
 
-## 1.0.1 — 2026-12-14
-- Assembled Qwen source parts into one first-party HTML application.
-- Fixed Base64 logo injection colliding with the icon registry property.
-- Fixed malformed unsupported-model error syntax.
-- Fixed stereo selection to use the explicit click event parameter.
-- Added 3DS and LWO model-loader dispatch and mount branches.
-- Added pinned Three.js r149 vendor workflow and UMD builder.
-- Preserved optional stereoscopic viewing as off by default.
-- Added agentic handover, implementation and code bookmark documents.
+## 1.1.0 — 2026-12-14
+- Fixed browser/library scroll containers with constrained flex sizing and touch-safe vertical scrolling.
+- Added FBX and BVH loaders and integrated FBX/glTF animation clips plus BVH skeleton/motion preview.
+- Added animation clip selection, playback, timeline seek and speed control.
+- Added turntable rotation speed, direction and reset controls.
+- Added presentation from cameras embedded in imported model scenes.
+- Improved GLB/glTF/3D material fallback to preserve base colour and available textures for unsupported shader materials.
+- Improved model auto-centering, bounding-sphere camera framing and geometry-less skeleton framing.
+- Replaced placeholder icon glyphs with the MIT Bootstrap Icons font embedded in CSS.
+- Added a Base64-inert vendor-block standalone HTML build and CI validation.
 
-## 1.0.0 — Qwen handoff snapshot
-- Local-first image, native audio/video, panorama, optional stereo and initial model viewer foundation.
+## 1.0.1 — Qwen reconstruction
+- Assembled the split Qwen source into a single first-party HTML app.
+- Repaired logo injection, model error syntax and stereo selection.
+- Added 3DS/LWO parsers, the Three.js vendor workflow and agentic documentation.

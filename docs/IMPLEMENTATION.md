@@ -1,34 +1,49 @@
 # Implementation Notes
 
-## Runtime
-Universal-Media-Player.html is the only first-party application runtime: document markup, full CSS, app JavaScript and embedded UI image assets. JS/ contains third-party dependencies only. Three.js r149 is lazy-loaded when 3D/panorama functions need it. Add-on wrappers register constructors/helpers on global THREE for script-tag loading without ESM imports.
+## Runtime files
+- Universal-Media-Player.html: main app; all first-party HTML, CSS and JavaScript are embedded.
+- Universal-Media-Player-Standalone.html: generated one-file build. Third-party scripts are Base64-inert blocks injected on demand.
+- JS/: pinned open-source dependencies, source modules, generated UMD wrappers and notices.
+- tools/embed_icons.py: embeds Bootstrap Icons font/CSS into the app and updates the icon map.
+- tools/build_standalone.py: embeds runtime/parser JS blocks into the standalone HTML.
+- JS/three/build-animation-loaders.py: bundles official FBXLoader and BVHLoader ESM modules with esbuild and a global THREE shim.
 
-## Subsystems
+## App subsystems
 | Symbols | Responsibility |
 |---|---|
-| VERSION, CFG, DEFAULTS | Version, supported extensions, dependency paths and defaults |
-| State, loadSettings, saveSettings | Media/session settings |
-| classify, isPanorama, detectStereoLayout | Media classification |
-| Diag | Browser APIs, GPU and codec diagnostics |
-| LibLoader | Three.js and model add-on loading |
-| makeEntry, entryURL, releaseEntry | Local file records and object URL lifecycle |
-| Viewers.image | Image fit/pan/zoom/rotate |
-| Viewers.video | Native audio/video playback |
-| Viewers.pano | Equirectangular sphere and camera |
-| Viewers.model | Parser, WebGL scene and camera controls |
-| Stereo | Optional stereo preview |
-| UIScale, Dialogs.uiScale | UI scale/presets/persistence |
-| buildController, Dialogs, Chrome | Lower-third controls and settings |
-| wireGlobalEvents, boot | Input and startup |
+| CFG, DEFAULTS | Extensions, local library paths and settings |
+| State, loadSettings, saveSettings | Library/session/settings |
+| LibLoader.ensureThree, ensureUMD | Lazy load from JS/ or embedded standalone blocks |
+| Gesture | Viewer-specific pointer/touch gestures |
+| Viewers.image, Viewers.video, Viewers.pano | Image, native AV and 360 viewers |
+| Viewers.model.mount | GLB, OBJ, STL, PLY, 3DS, LWO, FBX and BVH dispatch |
+| Viewers.model.prepareMaterials | Retain normal materials or convert difficult shader materials to base-material fallbacks |
+| Viewers.model.place, frameCamera | Auto-center, normalise scale and frame scene/skeleton |
+| Viewers.model.installAnimations | Clip discovery and AnimationMixer setup |
+| Viewers.model.setAnimationClip, toggleAnimation, seekAnimation | Animation selection, playback and timeline |
+| Viewers.model.setPresentationCamera | Switch to an embedded model camera or orbit camera |
+| Viewers.model.startLoop | Orbit controls, animation mixer, skeleton helper, turntable and render |
+| buildController | Lower-third controls for current media type |
+| UIScale, Dialogs | UI scale and application settings |
 
-## Model loader mapping
-GLB/glTF: GLTFLoader; OBJ: OBJLoader; STL: STLLoader; PLY: PLYLoader; 3DS: TDSLoader; LWO: LWOLoader with IFFParser inlined. Vendor workflow pins Three.js r149 / npm 0.149.0 and generates classic scripts. Confirm generated outputs and sample-file loading before claiming production verification of 3DS/LWO.
+## Model handling
+The model root is inspected with Box3 bounds. It is scaled proportionally, centered at its bounds midpoint, then framed using a bounding sphere and the view camera FOV. If imported content has no mesh geometry (BVH), the code builds bounds from its bone world positions.
 
-## Local media lifecycle
-Selected File objects become lightweight entries. Object URLs are created on open and revoked on clear/replacement. Image and native audio/video decoding is delegated to the browser; probe codec support instead of inferring it from extensions.
+Normal MeshStandard/Physical/Phong/Lambert/Basic materials are kept. Unknown or shader-based material types are converted to MeshStandardMaterial using the material's base colour, base-colour map, alpha map, transparency, roughness/metalness where available and vertex colours. This preserves a useful base appearance, not every specialised shader effect.
 
-## Controls and settings
-Viewer context supplies mode-specific actions to the lower-third controller. Gesture preferences are per viewing mode. Stereo defaults off. The --ump-ui root CSS variable scales interface dimensions; the media canvas is separately sized.
+Cameras are collected by traversing the imported scene. The camera dropdown switches the renderer to a selected scene camera and disables orbit controls until the user selects Orbit camera again.
 
-## Browser caveats
-Codecs, folder access, persistent handles, orientation and fullscreen vary by browser and permissions. Blob URLs do not create directory paths for model sidecars; embedded resources are more reliable. WebXR and casting are not guaranteed complete.
+## Animation
+FBX and glTF scenes expose their animations array; BVH produces a bone hierarchy and motion clip. The viewer creates an AnimationMixer, an AnimationAction for the selected clip, updates it in the render loop, and exposes play/pause, timeline seek, speed and clip selection in the controller.
+
+## Turntable
+Turntable motion is delta-time based rather than frame-count based. Speed is adjustable, direction can be reversed and the model's turntable angle can be reset.
+
+## Scrolling
+The page shell remains viewport-fixed. Scrolling is assigned to explicit inner containers with flex growth, min-height: 0, overflow-y: auto, touch scrolling and overscroll containment. Media canvas gestures are bound only to the media canvas.
+
+## Icons
+Bootstrap Icons 1.11.3 (MIT) replaces the custom placeholder SVG paths. The pinned official CSS and WOFF2 font are converted to a data-URI font-face block and inserted into the embedded app stylesheet. No remote font or stylesheet request is required.
+
+## Browser limitations
+Codecs, folder access, persistent handles, orientation and fullscreen vary by browser and permissions. Blob URLs do not provide directory paths for arbitrary model sidecars; embedded model resources are more reliable. WebXR and casting are not guaranteed complete.

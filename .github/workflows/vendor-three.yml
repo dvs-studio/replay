@@ -6,6 +6,8 @@ on:
     paths:
       - 'Universal-Media-Player.html'
       - 'JS/three/build-umd.py'
+      - 'JS/three/build-animation-loaders.py'
+      - 'tools/**'
       - '.github/workflows/vendor-three.yml'
 
 permissions:
@@ -28,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           ROOT='JS/three'
-          mkdir -p "$ROOT/loaders/lwo" "$ROOT/utils"
+          mkdir -p "$ROOT/loaders/lwo" "$ROOT/utils" "$ROOT/curves" "$ROOT/libs" JS/fonts
           curl -fsSL --retry 3 https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js -o JS/three.min.js
           curl -fsSL --retry 3 https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/controls/OrbitControls.js -o "$ROOT/OrbitControls.js"
           for loader in GLTFLoader OBJLoader STLLoader PLYLoader TDSLoader LWOLoader; do
@@ -36,8 +38,31 @@ jobs:
           done
           curl -fsSL --retry 3 https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/loaders/lwo/IFFParser.js -o "$ROOT/loaders/lwo/IFFParser.js"
           curl -fsSL --retry 3 https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/utils/BufferGeometryUtils.js -o "$ROOT/utils/BufferGeometryUtils.js"
+          for loader in FBXLoader BVHLoader; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/loaders/$loader.js" -o "$ROOT/loaders/$loader.js"
+          done
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/curves/NURBSCurve.js -o "$ROOT/curves/NURBSCurve.js"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/curves/NURBSUtils.js -o "$ROOT/curves/NURBSUtils.js"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/libs/fflate.module.js -o "$ROOT/libs/fflate.module.js"
+          curl -fsSL --retry 3 https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css -o JS/bootstrap-icons.css
+          curl -fsSL --retry 3 'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/fonts/bootstrap-icons.woff2?dd67030699838ea613ee6dbda90effa6' -o JS/fonts/bootstrap-icons.woff2
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/twbs/icons/v1.11.3/LICENSE -o JS/BOOTSTRAP_ICONS_LICENSE.txt
+      - name: Set up Node.js for bundling and syntax validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Build classic-script add-ons
         run: python JS/three/build-umd.py
+
+      - name: Build FBX and BVH animation loaders
+        run: python JS/three/build-animation-loaders.py
+
+      - name: Embed the Bootstrap Icons open-source font
+        run: python tools/embed_icons.py --app Universal-Media-Player.html --css JS/bootstrap-icons.css --font JS/fonts/bootstrap-icons.woff2
+
+      - name: Build the fully self-contained standalone HTML
+        run: python tools/build_standalone.py
 
       - name: Set up Node.js for syntax validation
         uses: actions/setup-node@v4
@@ -53,6 +78,7 @@ jobs:
           from pathlib import Path
           import subprocess
           import tempfile
+          import re
 
           class Validator(HTMLParser):
               def __init__(self):
@@ -67,7 +93,10 @@ jobs:
                   if tag == "script":
                       if attrs.get("src"):
                           raise SystemExit("Unexpected external script reference: " + attrs["src"])
-                      self.current = []
+                      if attrs.get("type") == "application/x-replay-vendor":
+                          self.current = None
+                      else:
+                          self.current = []
               def handle_data(self, data):
                   if self.current is not None:
                       self.current.append(data)
@@ -76,20 +105,32 @@ jobs:
                       self.scripts.append("".join(self.current))
                       self.current = None
 
-          app = Path("Universal-Media-Player.html").read_text(encoding="utf-8")
-          parser = Validator()
-          parser.feed(app)
-          if not parser.scripts:
-              raise SystemExit("No embedded application script was found.")
-          if parser.style_count < 1:
-              raise SystemExit("No embedded application stylesheet was found.")
-          with tempfile.TemporaryDirectory() as temp:
-              for index, source in enumerate(parser.scripts):
-                  target = Path(temp) / ("inline-%d.js" % index)
-                  target.write_text(source, encoding="utf-8")
-                  subprocess.run(["node", "--check", str(target)], check=True)
-          print("Validated %d embedded script block(s) and %d stylesheet block(s)." %
-                (len(parser.scripts), parser.style_count))
+          def validate_html(filename):
+              app = Path(filename).read_text(encoding="utf-8")
+              parser = Validator()
+              parser.feed(app)
+              if not parser.scripts:
+                  raise SystemExit(filename + ": no executable embedded application script.")
+              if parser.style_count < 1:
+                  raise SystemExit(filename + ": no embedded stylesheet.")
+              with tempfile.TemporaryDirectory() as temp:
+                  for index, source in enumerate(parser.scripts):
+                      target = Path(temp) / ("inline-%d.js" % index)
+                      target.write_text(source, encoding="utf-8")
+                      subprocess.run(["node", "--check", str(target)], check=True)
+              if re.search(r'<script[^>]+src=', app, re.I):
+                  raise SystemExit(filename + ": unexpected external script URL.")
+              return len(parser.scripts), parser.style_count
+
+          main_counts = validate_html("Universal-Media-Player.html")
+          standalone_counts = validate_html("Universal-Media-Player-Standalone.html")
+          standalone = Path("Universal-Media-Player-Standalone.html").read_text(encoding="utf-8")
+          embedded_ids = re.findall(r'id="vendor-[^"]+"', standalone)
+          if len(embedded_ids) != 10:
+              raise SystemExit("Standalone vendor bundle should contain 10 inert dependency blocks; found %d." % len(embedded_ids))
+          print("Main HTML: %d embedded script(s), %d style block(s)." % main_counts)
+          print("Standalone: %d app script(s), %d style block(s), %d embedded vendor libraries." %
+                (standalone_counts[0], standalone_counts[1], len(embedded_ids)))
           PY
           for source in JS/three/three.umd.*.js; do
             test -s "$source"
@@ -98,25 +139,28 @@ jobs:
           grep -q 'THREE.TDSLoader = TDSLoader' JS/three/three.umd.TDSLoader.js
           grep -q 'THREE.LWOLoader = LWOLoader' JS/three/three.umd.LWOLoader.js
           grep -q 'THREE.IFFParser = IFFParser' JS/three/three.umd.LWOLoader.js
-          echo 'Embedded app and local model-loader syntax checks passed.'
+          grep -q 'globalThis.THREE.FBXLoader' JS/three/three.umd.FBXLoader.js
+          grep -q 'globalThis.THREE.BVHLoader' JS/three/three.umd.BVHLoader.js
+          echo 'Embedded app, standalone, and all local model/animation loader syntax checks passed.'
       - name: Add upstream licence notice
         shell: bash
         run: |
           cat > JS/THIRD_PARTY_NOTICES.md <<'EOF'
           # Third-party JavaScript notices
-          Three.js r149 / npm 0.149.0 and official example add-ons are distributed under the MIT License.
-          Source: https://github.com/mrdoob/three.js/tree/r149
+          Three.js r149 / npm 0.149.0 and its official example add-ons are distributed under the MIT License.
+          Bootstrap Icons 1.11.3 is distributed under the MIT License; its CSS and WOFF2 font are embedded in the app.
+          fflate is distributed under the MIT License and is bundled into the FBX loader output.
+          Sources: https://github.com/mrdoob/three.js/tree/r149 and https://github.com/twbs/icons/tree/v1.11.3
           Runtime: https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js
-          The ESM sources are retained under JS/three and classic scripts are generated by JS/three/build-umd.py.
-          Copyright 2010-2023 Three.js Authors. SPDX-License-Identifier: MIT.
+          The ESM sources and icon font are retained under JS/; the app and standalone HTML embed the required UI assets.
           EOF
       - name: Commit local runtime copies
         shell: bash
         run: |
           set -euo pipefail
-          git add JS
+          git add JS Universal-Media-Player.html Universal-Media-Player-Standalone.html
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Vendor Three.js r149 and 3DS/LWO loaders'
+          git commit -m 'Build Replay vendor libraries, animation loaders and standalone app'
           git push
