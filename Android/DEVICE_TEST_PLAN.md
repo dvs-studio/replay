@@ -1,6 +1,6 @@
 # Android Device Test Plan
 
-Status: implementation committed for CI and device verification; no physical Android test has been completed by the coding agent.
+Status: automated CI passed on 2026-12-14 (Android HTML JavaScript syntax check and native debug APK compile). No physical Android device or builder test has been completed. The manual signed release workflow has not yet been dispatched.
 
 ## Install and launch
 - Install the signed APK produced by Actions.

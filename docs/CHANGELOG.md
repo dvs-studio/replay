@@ -24,3 +24,5 @@
 - Added WebToApp folder-bridge support and a native SAF-backed folder bridge for the included Kotlin WebView shell.
 - Added native WebView file selection, Android Gradle project, random/stored signing workflow and GitHub Pages publishing workflow.
 - Fixed image viewer error handling: .catch(rej) referenced a Promise executor variable outside its scope; it now uses the in-scope reject callback.
+
+- Automated Android CI passed on 2026-12-14: Android HTML JavaScript syntax validation and native debug APK compilation. The signed release workflow and physical-device tests remain pending.
