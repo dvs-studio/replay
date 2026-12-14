@@ -38,6 +38,67 @@ jobs:
           curl -fsSL --retry 3 https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/utils/BufferGeometryUtils.js -o "$ROOT/utils/BufferGeometryUtils.js"
       - name: Build classic-script add-ons
         run: python JS/three/build-umd.py
+
+      - name: Set up Node.js for syntax validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate embedded application and vendor JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import subprocess
+          import tempfile
+
+          class Validator(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.scripts = []
+                  self.current = None
+                  self.style_count = 0
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == "style":
+                      self.style_count += 1
+                  if tag == "script":
+                      if attrs.get("src"):
+                          raise SystemExit("Unexpected external script reference: " + attrs["src"])
+                      self.current = []
+              def handle_data(self, data):
+                  if self.current is not None:
+                      self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag == "script" and self.current is not None:
+                      self.scripts.append("".join(self.current))
+                      self.current = None
+
+          app = Path("Universal-Media-Player.html").read_text(encoding="utf-8")
+          parser = Validator()
+          parser.feed(app)
+          if not parser.scripts:
+              raise SystemExit("No embedded application script was found.")
+          if parser.style_count < 1:
+              raise SystemExit("No embedded application stylesheet was found.")
+          with tempfile.TemporaryDirectory() as temp:
+              for index, source in enumerate(parser.scripts):
+                  target = Path(temp) / ("inline-%d.js" % index)
+                  target.write_text(source, encoding="utf-8")
+                  subprocess.run(["node", "--check", str(target)], check=True)
+          print("Validated %d embedded script block(s) and %d stylesheet block(s)." %
+                (len(parser.scripts), parser.style_count))
+          PY
+          for source in JS/three/three.umd.*.js; do
+            test -s "$source"
+            node --check "$source"
+          done
+          grep -q 'THREE.TDSLoader = TDSLoader' JS/three/three.umd.TDSLoader.js
+          grep -q 'THREE.LWOLoader = LWOLoader' JS/three/three.umd.LWOLoader.js
+          grep -q 'THREE.IFFParser = IFFParser' JS/three/three.umd.LWOLoader.js
+          echo 'Embedded app and local model-loader syntax checks passed.'
       - name: Add upstream licence notice
         shell: bash
         run: |
