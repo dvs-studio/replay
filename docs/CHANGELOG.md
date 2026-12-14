@@ -15,3 +15,12 @@
 - Assembled the split Qwen source into a single first-party HTML app.
 - Repaired logo injection, model error syntax and stereo selection.
 - Added 3DS/LWO parsers, the Three.js vendor workflow and agentic documentation.
+
+
+## 1.2.0-android — 2026-12-14
+
+- Added an Android-specific copy of the media player with local Three.js runtime dependencies.
+- Added sandboxed offline HTML preview with relative file resolution and local navigation.
+- Added WebToApp folder-bridge support and a native SAF-backed folder bridge for the included Kotlin WebView shell.
+- Added native WebView file selection, Android Gradle project, random/stored signing workflow and GitHub Pages publishing workflow.
+- Fixed image viewer error handling: .catch(rej) referenced a Promise executor variable outside its scope; it now uses the in-scope reject callback.

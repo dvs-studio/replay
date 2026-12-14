@@ -75,3 +75,29 @@ FBX and BVH add-on wrappers are generated from official Three.js r149 modules by
 - Test difficult material files with custom shaders, vertex colours, transparency and base-colour textures.
 - Test 3DS, LWO and self-contained GLB sample files.
 - Repeat model switches to check resource disposal and memory use.
+
+
+## Android edition
+
+The Android project is isolated under Android/. Its web client is Android/site/index.html with local runtime dependencies under Android/site/JS/. The root desktop app remains the source reference.
+
+The Android edition adds:
+- HTML/HTM/XHTML classification and a dedicated offline page viewer.
+- Relative asset resolution for HTML/CSS/JavaScript/image/audio/video assets selected from the same directory.
+- Sandboxed HTML preview with CSP that blocks external network access, embedded objects, forms and remote navigations.
+- WebToApp folder access through WtaDirectory when its Folder capability is explicitly enabled on System WebView.
+- ReplayBridge folder access in the included native Kotlin shell; the bridge is read-only and uses an origin-restricted WebMessageListener.
+- Native Android file chooser support through WebChromeClient.onShowFileChooser.
+- Image viewer remains the default for image files; 3D model formats route to the existing 3D viewer.
+
+Do not merge the Android clone back into the desktop root. Keep Android/site assets local and in sync with JS/ when vendor dependencies change. The Android HTML viewer is a static offline interpreter, not a local web server: JS module imports, WASM, service workers, runtime fetch/XHR and applications requiring a real origin need WebToApp LOCAL_HTTP or further work.
+
+## Android signing and publishing
+
+- .github/workflows/build-android.yml validates the Android project on pushes/PRs. Its manual dispatch builds and signs a release APK with a fresh random key by default; stored mode requires the documented ANDROID_KEYSTORE_* secrets.
+- .github/workflows/publish-android-site.yml publishes Android/site for the devilAPI web2apk URL workflow and browser testing. GitHub Pages must be enabled with GitHub Actions as the source.
+- Random-key APKs are not update-compatible with a subsequent random run. Use the stored key for stable updates and back it up securely off-repository.
+
+## Android validation still required
+
+See Android/DEVICE_TEST_PLAN.md. CI compilation is not proof of correct runtime behavior on a physical Android device. Test the file picker, tree-grant persistence, offline HTML assets, codec support and WebGL model viewer using both System WebView and the target APK builder.

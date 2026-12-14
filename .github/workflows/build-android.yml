@@ -1,0 +1,127 @@
+name: Build Replay Android
+on:
+  workflow_dispatch:
+    inputs:
+      signing_mode:
+        description: Create a fresh random signing key, or use repository signing secrets
+        required: true
+        type: choice
+        options: [random, stored]
+        default: random
+  push:
+    branches: [main]
+    paths: ['Android/**', '.github/workflows/build-android.yml']
+  pull_request:
+    paths: ['Android/**', '.github/workflows/build-android.yml']
+permissions:
+  contents: read
+concurrency:
+  group: replay-android-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Validate Android HTML script syntax
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import subprocess
+          import tempfile
+
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.current = None
+                  self.blocks = []
+              def handle_starttag(self, tag, attrs):
+                  if tag == "script":
+                      attrs = dict(attrs)
+                      self.current = [] if not attrs.get("src") else None
+              def handle_data(self, data):
+                  if self.current is not None:
+                      self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag == "script" and self.current is not None:
+                      self.blocks.append("".join(self.current))
+                      self.current = None
+
+          source = Path("Android/site/index.html").read_text(encoding="utf-8")
+          if ".catch(rej);" in source or "Viewers.html=" not in source:
+              raise SystemExit("HTML viewer or Promise rejection repair is missing.")
+          parser = Scripts()
+          parser.feed(source)
+          with tempfile.TemporaryDirectory() as directory:
+              for index, script in enumerate(parser.blocks):
+                  file = Path(directory) / f"script-{index}.js"
+                  file.write_text(script, encoding="utf-8")
+                  subprocess.run(["node", "--check", str(file)], check=True)
+          print(f"Validated {len(parser.blocks)} inline application script(s).")
+          PY
+      - name: Compile debug APK
+        if: github.event_name != 'workflow_dispatch'
+        run: gradle --no-daemon -p Android/native :app:assembleDebug
+      - name: Compile release APK
+        if: github.event_name == 'workflow_dispatch'
+        run: gradle --no-daemon -p Android/native :app:assembleRelease
+      - name: Sign release APK and verify certificate
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SIGNING_MODE: ${{ inputs.signing_mode }}
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          UNSIGNED="Android/native/app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -s "$UNSIGNED"
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          KEYSTORE="$RUNNER_TEMP/replay-signing.jks"
+          if [[ "$SIGNING_MODE" == "stored" ]]; then
+            test -n "$ANDROID_KEYSTORE_B64" || { echo "ANDROID_KEYSTORE_B64 secret is required for stored signing."; exit 1; }
+            test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "ANDROID_KEYSTORE_PASSWORD secret is required for stored signing."; exit 1; }
+            test -n "$ANDROID_KEY_ALIAS" || { echo "ANDROID_KEY_ALIAS secret is required for stored signing."; exit 1; }
+            printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
+            STORE_PASS="$ANDROID_KEYSTORE_PASSWORD"
+            KEY_ALIAS="$ANDROID_KEY_ALIAS"
+            KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          else
+            STORE_PASS="$(openssl rand -hex 24)"
+            KEY_PASS="$(openssl rand -hex 24)"
+            KEY_ALIAS="replay"
+            keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storepass "$STORE_PASS" \
+              -alias "$KEY_ALIAS" -keypass "$KEY_PASS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=DV Studio Replay, OU=Android, O=DV Studio, L=Local, ST=None, C=US"
+          fi
+          "$TOOLS/zipalign" -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/replay-aligned.apk"
+          "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" \
+            --out "$RUNNER_TEMP/Replay-Android-signed.apk" "$RUNNER_TEMP/replay-aligned.apk"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/Replay-Android-signed.apk"
+          sha256sum "$RUNNER_TEMP/Replay-Android-signed.apk" > "$RUNNER_TEMP/SHA256SUMS.txt"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: replay-android-signed-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/Replay-Android-signed.apk
+            ${{ runner.temp }}/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30

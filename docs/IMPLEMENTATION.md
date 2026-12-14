@@ -47,3 +47,16 @@ Bootstrap Icons 1.11.3 (MIT) replaces the custom placeholder SVG paths. The pinn
 
 ## Browser limitations
 Codecs, folder access, persistent handles, orientation and fullscreen vary by browser and permissions. Blob URLs do not provide directory paths for arbitrary model sidecars; embedded model resources are more reliable. WebXR and casting are not guaranteed complete.
+
+
+## Android edition
+
+- Android/site/index.html is the mobile package target derived from the desktop app. Local runtime dependencies are copied under Android/site/JS/.
+- Viewers.html parses an HTML document, resolves relative assets from the imported library, rewrites selected assets to Blob URLs, and presents the result inside a sandboxed iframe with a restrictive Content Security Policy.
+- HTML anchors to other selected local HTML files return to the parent app and open the next file in the same viewer.
+- Folder access prefers File System Access API, then WebToApp's WtaDirectory, then the native ReplayBridge adapter, then the browser directory input.
+- MainActivity hosts Android/site with WebViewAssetLoader, opens the SAF file picker via WebChromeClient.onShowFileChooser, and offers a read-only SAF folder bridge.
+- The native bridge uses WebViewCompat.addWebMessageListener with an origin allow-list and rejects non-main-frame messages so sandboxed preview scripts cannot invoke filesystem calls.
+- The application shell is Kotlin; the media interface remains HTML/CSS/JavaScript.
+
+The HTML preview blocks external network requests and disables forms and embedded objects. It supports ordinary static HTML pages with local assets; it is not a general server origin. Dynamic fetch/XHR, service workers, WASM and module dependency graphs require a true local HTTP origin.
