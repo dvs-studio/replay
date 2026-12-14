@@ -22,6 +22,7 @@ Production app code is in Universal-Media-Player.html. The standalone app is gen
 - Viewers.model.startLoop — animation mixer, turntable and render loop.
 - buildController — context-aware lower-third control builder.
 - UIScale, Dialogs.uiScale — UI scaling.
+- TempGalleryStore — temporary IndexedDB gallery cache (`ump_replay_temp_gallery`) for mobile browser persistence.
 
 ## Build bookmarks
 - JS/three/build-umd.py — classic Three.js r149 loaders.

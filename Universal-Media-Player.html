@@ -2944,16 +2944,254 @@ function releaseEntry(entry){           // disciplined object-URL lifecycle
   if (entry.thumbUrl && entry.thumbOwned){ URL.revokeObjectURL(entry.thumbUrl); }
   entry.thumbUrl=null;
 }
-function addToLibrary(files, pathHints){
-  const added=[];
-  Array.from(files).forEach((f,i)=>{
-    const e=makeEntry(f, pathHints?pathHints[i]:null);
+function addToLibrary(files, pathHints, opts){
+  const candidates=[];
+  Array.from(files||[]).forEach((f,i)=>{
+    const path=pathHints?pathHints[i]:null;
+    const e=makeEntry(f, path);
     if (e.kind==='other' && !f.type) return;   // skip clearly non-media files from folder scans
+    candidates.push(e);
+  });
+  if (!candidates.length) return [];
+
+  if (opts && opts.replaceSession){
+    if (State.reviewing) exitReview();
+    State.library.forEach(releaseEntry);
+    State.library=[]; State.currentIndex=-1; State.navQueue=null;
+  }
+
+  const added=[];
+  candidates.forEach(e=>{
+    if (opts && opts.fromCache){
+      e.cachedTemp=true;
+      if (State.library.some(x=> sameFile(x,e) && x.path===e.path)) return;
+    } else {
+      const existing=State.library.findIndex(x=> sameFile(x,e) && x.path===e.path);
+      if (existing>=0){
+        releaseEntry(State.library[existing]);
+        State.library.splice(existing,1);
+      }
+      if (e.size > TempGalleryStore.MAX_FILE_BYTES) e.largeDirect=true;
+    }
     State.library.push(e); added.push(e);
   });
   renderBrowser(); renderHomeExtras();
+  if ((!opts || !opts.fromCache) && added.length){
+    if (opts && opts.replaceSession) TempGalleryStore.replaceSession(added);
+    else TempGalleryStore.saveEntries(added);
+    const largeCount=added.filter(e=>e.largeDirect).length;
+    if (largeCount){
+      toast('Previewing '+largeCount+' large file'+(largeCount===1?'':'s')+' (>64 MB) directly without caching', 3600);
+    }
+  }
   return added;
 }
+
+/*@@TEMP_GALLERY_CACHE@@*/
+// Temporary IndexedDB cache for picked gallery/media files.
+// Helps mobile/Android browser users keep picked files previewable across
+// tab discards, reloads, and temporary content-URI picker grants.
+const TempGalleryStore = {
+  DB_NAME: 'ump_replay_temp_gallery',
+  STORE: 'items',
+  VERSION: 1,
+  MAX_BYTES: 180 * 1024 * 1024,      // 180 MB cap across temporary items
+  MAX_FILE_BYTES: 64 * 1024 * 1024,  // skip files > 64 MB to protect mobile quota
+  MAX_ITEMS: 120,
+  TTL_MS: 24 * 60 * 60 * 1000,       // 24h temporary retention
+  _dbPromise: null,
+  supported(){
+    try{ return typeof window.indexedDB !== 'undefined'; }catch(e){ return false; }
+  },
+  open(){
+    if (!this.supported()) return Promise.resolve(null);
+    if (this._dbPromise) return this._dbPromise;
+    this._dbPromise = new Promise(resolve=>{
+      try{
+        const req = indexedDB.open(this.DB_NAME, this.VERSION);
+        req.onupgradeneeded = ()=>{
+          const db = req.result;
+          if (!db.objectStoreNames.contains(this.STORE)){
+            const st = db.createObjectStore(this.STORE, { keyPath:'key' });
+            st.createIndex('savedAt', 'savedAt', { unique:false });
+          }
+        };
+        req.onsuccess = ()=> resolve(req.result);
+        req.onerror = ()=>{ this._dbPromise=null; resolve(null); };
+        req.onblocked = ()=> resolve(null);
+      }catch(e){ this._dbPromise=null; resolve(null); }
+    });
+    return this._dbPromise;
+  },
+  keyFor(entry){
+    return (entry.path||entry.name)+'|'+(entry.size||0)+'|'+(entry.lastModified||0);
+  },
+  async readAllRaw(db){
+    return new Promise(resolve=>{
+      try{
+        const tx = db.transaction(this.STORE, 'readonly');
+        const st = tx.objectStore(this.STORE);
+        const req = st.getAll();
+        req.onsuccess = ()=> resolve(Array.isArray(req.result)? req.result : []);
+        req.onerror = ()=> resolve([]);
+      }catch(e){ resolve([]); }
+    });
+  },
+  async putRecord(db, rec){
+    return new Promise((resolve, reject)=>{
+      try{
+        const tx = db.transaction(this.STORE, 'readwrite');
+        tx.objectStore(this.STORE).put(rec);
+        tx.oncomplete = ()=> resolve(true);
+        tx.onerror = ()=> reject(tx.error || new Error('IndexedDB write failed'));
+        tx.onabort = ()=> reject(tx.error || new Error('IndexedDB write aborted'));
+      }catch(e){ reject(e); }
+    });
+  },
+  async deleteKeys(db, keys){
+    if (!keys.length) return;
+    return new Promise(resolve=>{
+      try{
+        const tx = db.transaction(this.STORE, 'readwrite');
+        const st = tx.objectStore(this.STORE);
+        keys.forEach(k=> st.delete(k));
+        tx.oncomplete = ()=> resolve();
+        tx.onerror = ()=> resolve();
+      }catch(e){ resolve(); }
+    });
+  },
+  async replaceSession(entries){
+    await this.clear();
+    return this.saveEntries(entries);
+  },
+  async inspect(){
+    const db = await this.open();
+    if (!db) return { count:0, totalBytes:0, names:[] };
+    const now = Date.now();
+    const rows = await this.readAllRaw(db);
+    if (!rows.length) return { count:0, totalBytes:0, names:[] };
+    const valid = [], expiredKeys = [];
+    for (const r of rows){
+      if (!r || !r.blob || !r.name || !r.savedAt || (now - r.savedAt) > this.TTL_MS){
+        if (r && r.key) expiredKeys.push(r.key);
+      } else {
+        valid.push(r);
+      }
+    }
+    if (expiredKeys.length) await this.deleteKeys(db, expiredKeys);
+    valid.sort((a,b)=> (a.savedAt||0) - (b.savedAt||0));
+    const totalBytes = valid.reduce((s,r)=> s + (Number(r.size)||r.blob.size||0), 0);
+    return {
+      count: valid.length,
+      totalBytes,
+      names: valid.map(r=>r.name)
+    };
+  },
+  async saveEntries(entries){
+    const db = await this.open();
+    if (!db) return;
+    const now = Date.now();
+    const candidates = (entries||[]).filter(e=> e && e.file && e.kind!=='other' && e.size>0 && e.size<=this.MAX_FILE_BYTES);
+    if (!candidates.length) return;
+    try{
+      let existing = await this.readAllRaw(db);
+      const expired = existing.filter(r=> !r.savedAt || (now - r.savedAt) > this.TTL_MS).map(r=>r.key);
+      if (expired.length){
+        await this.deleteKeys(db, expired);
+        existing = existing.filter(r=> !expired.includes(r.key));
+      }
+      let totalBytes = existing.reduce((s,r)=> s + (Number(r.size)||0), 0);
+      existing.sort((a,b)=> (a.savedAt||0) - (b.savedAt||0));
+
+      for (const entry of candidates){
+        let blob;
+        try{
+          // Materialise bytes into a standalone Blob so temporary Android picker URIs remain readable.
+          const buf = await entry.file.arrayBuffer();
+          blob = new Blob([buf], { type: entry.mime || entry.file.type || '' });
+        }catch(e){
+          continue;
+        }
+        const key = this.keyFor(entry);
+        const prevIdx = existing.findIndex(r=> r.key === key);
+        if (prevIdx >= 0){
+          totalBytes -= Number(existing[prevIdx].size||0);
+          existing.splice(prevIdx, 1);
+        }
+        const toDelete = [];
+        while (existing.length && (totalBytes + blob.size > this.MAX_BYTES || existing.length >= this.MAX_ITEMS)){
+          const oldest = existing.shift();
+          totalBytes = Math.max(0, totalBytes - Number(oldest.size||0));
+          toDelete.push(oldest.key);
+        }
+        if (toDelete.length) await this.deleteKeys(db, toDelete);
+
+        const rec = {
+          key,
+          name: entry.name,
+          path: entry.path || entry.name,
+          mime: entry.mime || blob.type || '',
+          size: blob.size,
+          lastModified: entry.lastModified || Date.now(),
+          savedAt: now,
+          blob
+        };
+        try{
+          await this.putRecord(db, rec);
+          existing.push({ key: rec.key, size: rec.size, savedAt: rec.savedAt });
+          totalBytes += rec.size;
+          entry.cachedTemp = true;
+        }catch(err){
+          // On QuotaExceededError, evict older items once and retry; otherwise fail silently.
+          if (err && err.name === 'QuotaExceededError' && existing.length){
+            const evict = existing.splice(0, Math.max(1, Math.ceil(existing.length / 2))).map(r=>r.key);
+            await this.deleteKeys(db, evict);
+            try{ await this.putRecord(db, rec); entry.cachedTemp = true; }catch(_){}
+          }
+        }
+      }
+    }catch(e){ /* non-fatal: session playback still works in memory */ }
+  },
+  async restore(){
+    const db = await this.open();
+    if (!db) return [];
+    const now = Date.now();
+    const rows = await this.readAllRaw(db);
+    if (!rows.length) return [];
+    const valid = [], expiredKeys = [];
+    for (const r of rows){
+      if (!r || !r.blob || !r.name || !r.savedAt || (now - r.savedAt) > this.TTL_MS){
+        if (r && r.key) expiredKeys.push(r.key);
+      } else {
+        valid.push(r);
+      }
+    }
+    if (expiredKeys.length) await this.deleteKeys(db, expiredKeys);
+    valid.sort((a,b)=> (a.savedAt||0) - (b.savedAt||0));
+    const files = [], paths = [];
+    for (const r of valid){
+      try{
+        const f = new File([r.blob], r.name, { type: r.mime || r.blob.type || '', lastModified: r.lastModified || Date.now() });
+        files.push(f);
+        paths.push(r.path || r.name);
+      }catch(e){}
+    }
+    if (!files.length) return [];
+    return addToLibrary(files, paths, { fromCache:true });
+  },
+  async clear(){
+    const db = await this.open();
+    if (!db) return;
+    return new Promise(resolve=>{
+      try{
+        const tx = db.transaction(this.STORE, 'readwrite');
+        tx.objectStore(this.STORE).clear();
+        tx.oncomplete = ()=> resolve();
+        tx.onerror = ()=> resolve();
+      }catch(e){ resolve(); }
+    });
+  }
+};
 function findEntry(id){ return State.library.find(e=>e.id===id); }
 function sameFile(a,b){ return a&&b&&a.name===b.name&&a.size===b.size&&(a.lastModified||0)===(b.lastModified||0); }
 function pushRecent(entry){
@@ -3184,9 +3422,18 @@ function wireMenu(){
     ? 'Native folder picker supported — recursive scan available.'
     : 'Native folder picker unavailable here; “Open folder” falls back to multi-file selection.';
 }
+let NEXT_PICK_MODE = 'replace';
+function triggerFilePicker(mode){
+  NEXT_PICK_MODE = mode || 'replace';
+  $('#filePicker').click();
+}
+function triggerFolderPicker(mode){
+  NEXT_PICK_MODE = mode || 'replace';
+  Diag.summary().dirPicker ? showDirectoryPickerFlow(NEXT_PICK_MODE) : $('#folderPicker').click();
+}
 const MenuActions = {
-  openFiles:()=>$('#filePicker').click(),
-  openFolder:()=>{ Diag.summary().dirPicker? showDirectoryPickerFlow() : $('#folderPicker').click(); },
+  openFiles:()=>triggerFilePicker('replace'),
+  openFolder:()=>triggerFolderPicker('replace'),
   browser:()=>{ closeMenu(); switchHome('browser'); },
   clearRecent:()=>{ State.settings.recent=[]; saveSettings(); renderRecentLists(); },
   newPlaylist:()=>Dialogs.newPlaylist(),
@@ -3203,7 +3450,8 @@ const MenuActions = {
   dlgDiag:()=>Dialogs.diagnostics(),
   dlgAbout:()=>Dialogs.about()
 };
-async function showDirectoryPickerFlow(){
+async function showDirectoryPickerFlow(mode){
+  const replaceSession = (mode || NEXT_PICK_MODE) !== 'append';
   try{
     const dir=await window.showDirectoryPicker();
     const files=[], paths=[];
@@ -3214,7 +3462,7 @@ async function showDirectoryPickerFlow(){
       }
     }
     await walk(dir, dir.name+'/');
-    const added=addToLibrary(files,paths);
+    const added=addToLibrary(files,paths,{ replaceSession });
     toast('Folder scanned — '+added.length+' media item'+(added.length===1?'':'s'));
     if (added.length){ switchHome('browser'); openFromLibrary(added[0]); }
   }catch(err){
@@ -4554,8 +4802,8 @@ const Stereo = {
 /*@@PLAYER_CORE@@*/
 // Open / navigate orchestration shared by pickers, drag&drop and keyboard.
 const PlayerCore = {
-  openFiles(files){
-    const added=addToLibrary(files);
+  openFiles(files, opts){
+    const added=addToLibrary(files, files&&files.__paths? files.__paths : null, opts);
     if (!added.length){ toast('No supported media found in that selection.'); return; }
     switchHome('browser');
     setQueue(State.library.slice(), State.library.indexOf(added[0]));
@@ -4765,34 +5013,68 @@ const Dialogs = {
       [ el('span',{class:'icn','data-icon':'PLAYLIST'}), el('span',{class:'nm',text:n}) ])));
     this.open('Add “'+entry.name+'” to playlist', list, [ el('button',{class:'btn',text:'Cancel',onclick:()=>Dialogs.close()}) ]);
     hydrateIcons(list);
+  },
+  restoreSession(summary){
+    if (!summary || !summary.count) return;
+    const previewNames=(summary.names||[]).slice(0,4).join(', ')+(summary.names&&summary.names.length>4?'…':'');
+    const b=el('div',{},[
+      el('div',{text:'Found '+summary.count+' temporarily cached file'+(summary.count===1?'':'s')+' ('+fmtBytes(summary.totalBytes)+') from your last browser preview session on this device.'}),
+      previewNames ? el('div',{class:'hintLine',text:'Cached items: '+previewNames}) : '',
+      el('div',{class:'hintLine',text:'Files stay local in your browser only. Large files (>64 MB) are streamed directly when picked and are not cached across reloads. Opening a new batch clears old cached files.'})
+    ]);
+    this.open('Restore previous preview session?', b, [
+      el('button',{class:'btn',text:'Discard',onclick:()=>{
+        TempGalleryStore.clear().then(()=> toast('Temporary browser cache cleared'));
+        Dialogs.close();
+      }}),
+      el('button',{class:'btn primary',text:'Restore files',onclick:()=>{
+        Dialogs.close();
+        TempGalleryStore.restore().then(restored=>{
+          if (restored && restored.length){
+            switchHome('browser');
+            toast('Restored '+restored.length+' cached item'+(restored.length===1?'':'s'));
+          } else {
+            toast('No cached items could be restored.');
+          }
+        });
+      }})
+    ]);
   }
 };
 
 /*@@BOOT@@*/
 function wireGlobalEvents(){
   // File pickers
-  $('#filePicker').addEventListener('change',e=>{ PlayerCore.openFiles(e.target.files); e.target.value=''; });
+  $('#filePicker').addEventListener('change',e=>{
+    const replaceSession = NEXT_PICK_MODE !== 'append';
+    NEXT_PICK_MODE = 'replace';
+    PlayerCore.openFiles(e.target.files, { replaceSession });
+    e.target.value='';
+  });
   $('#folderPicker').addEventListener('change',e=>{
+    const replaceSession = NEXT_PICK_MODE !== 'append';
+    NEXT_PICK_MODE = 'replace';
     const files=e.target.files, paths=[]; Array.from(files).forEach(f=>paths.push(f.webkitRelativePath||f.name));
-    const added=addToLibrary(files,paths);
+    const added=addToLibrary(files,paths,{ replaceSession });
     if (added.length){ switchHome('browser'); openFromLibrary(added[0]); toast('Folder loaded: '+added.length+' media items'); }
     e.target.value='';
   });
   // Hero buttons
-  $('#heroOpenFiles').addEventListener('click',()=>$('#filePicker').click());
-  $('#heroOpenFolder').addEventListener('click',()=>MenuActions.openFolder());
+  $('#heroOpenFiles').addEventListener('click',()=>triggerFilePicker('replace'));
+  $('#heroOpenFolder').addEventListener('click',()=>triggerFolderPicker('replace'));
   $('#heroBrowser').addEventListener('click',()=>switchHome('browser'));
   // Browser toolbar
   $('#searchInput').addEventListener('input',debounce(renderBrowser,160));
   $('#sortSel').addEventListener('change',e=>{ State.settings.sort=e.target.value; saveSettings(); renderBrowser(); });
   $('#btnGridView').addEventListener('click',()=>{ State.settings.view='grid'; saveSettings(); renderBrowser(); });
   $('#btnListView').addEventListener('click',()=>{ State.settings.view='list'; saveSettings(); renderBrowser(); });
-  $('#btnAddFiles').addEventListener('click',()=>$('#filePicker').click());
-  $('#btnAddFolder').addEventListener('click',()=>MenuActions.openFolder());
+  $('#btnAddFiles').addEventListener('click',()=>triggerFilePicker('append'));
+  $('#btnAddFolder').addEventListener('click',()=>triggerFolderPicker('append'));
   $('#btnClearAll').addEventListener('click',()=>{
     if (State.reviewing) exitReview();
     State.library.forEach(releaseEntry);
     State.library=[]; State.currentIndex=-1; State.navQueue=null;
+    TempGalleryStore.clear().then(()=> toast('Library and temporary browser cache cleared'));
     renderBrowser(); renderHomeExtras();
   });
   // Review chrome
@@ -4815,7 +5097,7 @@ function wireGlobalEvents(){
   window.addEventListener('keydown',e=>{
     if ($('#dialogLayer').classList.contains('active')){ if(e.key==='Escape') Dialogs.close(); return; }
     if (e.ctrlKey||e.metaKey){
-      if (e.key.toLowerCase()==='o'){ e.preventDefault(); e.shiftKey? MenuActions.openFolder() : $('#filePicker').click(); }
+      if (e.key.toLowerCase()==='o'){ e.preventDefault(); e.shiftKey? MenuActions.openFolder() : MenuActions.openFiles(); }
       return;
     }
     if (!State.reviewing){ return; }
@@ -4841,10 +5123,10 @@ function wireGlobalEvents(){
     const dt=e.dataTransfer; if(!dt) return;
     if (dt.items && dt.items.length && dt.items[0].webkitGetAsEntry){
       const roots=[]; for(const it of dt.items){ const en=it.webkitGetAsEntry&&it.webkitGetAsEntry(); if(en) roots.push(en); }
-      scanEntries(roots).then(({files,paths})=>{ if(files.length) PlayerCore.openFiles(zip(files,paths)); else toast('No files found in drop.'); });
+      scanEntries(roots).then(({files,paths})=>{ if(files.length) PlayerCore.openFiles(zip(files,paths), { replaceSession: !State.library.length }); else toast('No files found in drop.'); });
       return;
     }
-    if (dt.files.length) PlayerCore.openFiles(dt.files);
+    if (dt.files.length) PlayerCore.openFiles(dt.files, { replaceSession: !State.library.length });
   });
   function zip(files,paths){ const holder={length:files.length}; for(let i=0;i<files.length;i++){ holder[i]=files[i]; }
     holder.__paths=paths; return holder; }
@@ -4879,7 +5161,10 @@ function wireGlobalEvents(){
   window.addEventListener('beforeunload',()=>{ State.library.forEach(releaseEntry); });
 }
 
+let booted=false;
 function boot(){
+  if (booted) return;
+  booted=true;
   loadSettings();
   Diag.probe();
   UIScale.apply(State.settings.uiScale,false);
@@ -4889,6 +5174,11 @@ function boot(){
   wireMenu();
   wireGlobalEvents();
   renderRecentLists(); renderPlaylists(); renderHomeExtras(); renderBrowser();
+  TempGalleryStore.inspect().then(summary=>{
+    if (summary && summary.count && !State.library.length && !$('#dialogLayer').classList.contains('active')){
+      Dialogs.restoreSession(summary);
+    }
+  });
   Diag.probeCodecs();
   Diag.probeImageFormats().then(f=>{
     const bad=['AVIF','WebP'].filter(k=>f[k]===false);

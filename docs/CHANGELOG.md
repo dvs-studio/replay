@@ -10,6 +10,7 @@
 - Improved model auto-centering, bounding-sphere camera framing and geometry-less skeleton framing.
 - Replaced placeholder icon glyphs with the MIT Bootstrap Icons font embedded in CSS.
 - Added a Base64-inert vendor-block standalone HTML build and CI validation.
+- Added session-scoped temporary IndexedDB gallery caching (`TempGalleryStore`) to the root builds (`Universal-Media-Player.html` and rebuilt `Universal-Media-Player-Standalone.html`), prompting before restore on load, replacing old cached files when Open triggers a new batch, and directly previewing files larger than 64 MB without caching.
 
 ## 1.0.1 — Qwen reconstruction
 - Assembled the split Qwen source into a single first-party HTML app.
