@@ -9,6 +9,12 @@ Status: HTML/JS syntax validation and icon asset generation passed locally on 20
 - Rotate portrait/landscape, background/restore, relaunch after force-stop.
 - Verify status/navigation bars and Android back behavior.
 
+## Read-only filesystem access
+- Confirm no broad storage permission dialog appears and no MANAGE_EXTERNAL_STORAGE/write permission is declared.
+- Pick a test folder and confirm the app can list and read nested files only inside that granted tree.
+- Attempt traversal paths (../, encoded traversal, backslashes) and confirm they are rejected.
+- Confirm release-folder-access removes the persisted read grant.
+
 ## Native file picker
 - Select one image, several images, audio, video, GLB, FBX and an HTML document.
 - Confirm WebChromeClient.onShowFileChooser returns one or multiple URI values.

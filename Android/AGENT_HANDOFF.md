@@ -20,10 +20,10 @@ The gallery uses standard HTML file inputs. Android System WebView routes these 
 Keep file input acceptance broad for image, audio, video, HTML and 3D formats. Preserve each file's relative path for HTML assets and model sidecars.
 
 ## Offline HTML viewer
-Viewers.html is separate from Viewers.image and the 3D renderer. It parses HTML with DOMParser, rewrites selected local assets to Blob URLs, disables external navigations, and loads the sanitized document in a sandboxed iframe.
+Viewers.html is separate from Viewers.image and the 3D renderer. In browser wrappers it parses HTML with DOMParser, rewrites selected local assets to Blob URLs and loads the sanitized document in a sandboxed iframe. In the native Kotlin app, it opens the selected SAF-tree path under https://replay-files.invalid/files/..., served by a second WebViewAssetLoader on an isolated origin; this supports normal relative navigation, local module graphs, fetch/XHR and WASM without starting a server.
 
 Security boundaries:
-- Keep iframe sandbox without allow-same-origin.
+- Keep the browser-wrapper iframe sandbox without allow-same-origin. In the native app, allow-same-origin is permitted only on the separate replay-files.invalid origin, never on the parent appassets.androidplatform.net origin.
 - Keep restrictive Content Security Policy and block network requests.
 - Do not use remote scripts, fonts, stylesheets or CDNs.
 - Never let the preview DOM access the parent window. Its message handler accepts only events from the active preview iframe.
@@ -45,7 +45,7 @@ Do not assume the capability is on by default.
 ## Native Kotlin bridge
 MainActivity hosts WebViewAssetLoader at https://appassets.androidplatform.net/assets/index.html. Do not switch to file:// origins or enable universal file URL access.
 
-The native folder bridge uses WebViewCompat.addWebMessageListener with an origin allow-list and rejects all non-main-frame calls. This prevents sandboxed local HTML preview scripts from accessing the SAF bridge.
+The native folder bridge uses WebViewCompat.addWebMessageListener with an origin allow-list and rejects all non-main-frame calls. The HTML preview uses the distinct replay-files.invalid origin, so its scripts cannot access the SAF bridge. SAF grants are persisted with READ only; the manifest declares no broad storage permissions, and WebView file/content URL access stays disabled.
 
 ReplayBridge message methods:
 - directoryInfo → JSON with granted.
@@ -75,7 +75,7 @@ The bridge is read-only. Use DocumentFile and persisted Storage Access Framework
 8. Keep `site/JS` vendor copies and third-party notices aligned with root `JS` sources.
 
 ## Known limitations
-- The HTML preview rewrites static relative references (`link`, `script`, `img`, `srcset`, `video`, `audio`, `style`, `a`). Module import graphs and relative `fetch`/`XHR` are not supported under the isolated CSP/blob-origin model (see `Android/LOCAL_HTTP_ORIGIN_DESIGN.md`).
-- The native SAF bridge currently reads files only; do not add writes, deletes or renames without explicit UX and permission design.
+- Native Android preview serves the selected SAF tree through a virtual HTTPS origin with a restrictive same-origin CSP; WebToApp/static fallback still rewrites only the selected static assets and does not support module graphs or relative runtime fetch/XHR.
+- The native SAF bridge and virtual preview origin are strictly read-only; do not add writes, deletes or renames or request MANAGE_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE or write URI grants.
 - CI compile and HTML/JS syntax validation do not prove file provider interoperability or Android WebView runtime behavior on physical hardware.
 - Audio/video codec support varies by Android version and device.

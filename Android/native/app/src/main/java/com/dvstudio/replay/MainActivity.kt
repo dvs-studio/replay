@@ -10,6 +10,8 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.WebResourceResponse
+import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.documentfile.provider.DocumentFile
@@ -20,8 +22,10 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -36,6 +40,8 @@ class MainActivity : Activity() {
         private const val DIRECTORY_KEY = "tree_uri"
         private const val START_URL = "https://appassets.androidplatform.net/assets/index.html"
         private const val BRIDGE_ORIGIN = "https://appassets.androidplatform.net"
+        private const val PREVIEW_HOST = "replay-files.invalid"
+        private const val PREVIEW_ORIGIN = "https://replay-files.invalid"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,6 +58,10 @@ class MainActivity : Activity() {
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
+        val previewAssetLoader = WebViewAssetLoader.Builder()
+            .setDomain(PREVIEW_HOST)
+            .addPathHandler("/files/", ReadOnlyTreePathHandler())
+            .build()
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -59,7 +69,7 @@ class MainActivity : Activity() {
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = true
             allowFileAccess = false
-            allowContentAccess = true
+            allowContentAccess = false
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -79,12 +89,19 @@ class MainActivity : Activity() {
         }
 
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
-                assetLoader.shouldInterceptRequest(request.url)
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (request.url.host == PREVIEW_HOST) {
+                    return previewAssetLoader.shouldInterceptRequest(request.url)
+                        ?: errorResponse(404, "Not Found", "The selected local file was not found.")
+                }
+                return assetLoader.shouldInterceptRequest(request.url)
+            }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (uri.host == "appassets.androidplatform.net" && uri.path?.startsWith("/assets/") == true) return false
+                if (uri.host == PREVIEW_HOST && uri.path?.startsWith("/files/") == true) return false
+                if (view.url?.startsWith(PREVIEW_ORIGIN) == true) return true
                 if (uri.scheme == "http" || uri.scheme == "https" || uri.scheme == "mailto" || uri.scheme == "tel") {
                     return runCatching {
                         startActivity(Intent(Intent.ACTION_VIEW, uri))
@@ -129,7 +146,10 @@ class MainActivity : Activity() {
             pendingFolderMessageId = id
             runOnUiThread {
                 runCatching {
-                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQUEST_DIRECTORY)
+                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    }
+                    startActivityForResult(picker, REQUEST_DIRECTORY)
                 }.onFailure {
                     finishFolderRequest(null, 0)
                 }
@@ -157,12 +177,11 @@ class MainActivity : Activity() {
     }
 
     private fun resolveDocument(relativePath: String): DocumentFile? {
-        var current = rootDocument() ?: return null
-        val segments = relativePath.replace('\\', '/').split('/').filter { it.isNotEmpty() }
-        if (segments.any { it == "." || it == ".." }) return null
-        for (segment in segments) {
-            current = current.findFile(segment) ?: return null
-        }
+        var current = rootDocument()?.takeIf { it.canRead() } ?: return null
+        if (relativePath.contains('\\') || relativePath.contains('\u0000')) return null
+        val segments = relativePath.split('/')
+        if (segments.any { it == "." || it == ".." || it.isEmpty() }) return null
+        for (segment in segments) current = current.findFile(segment) ?: return null
         return current
     }
 
@@ -171,7 +190,8 @@ class MainActivity : Activity() {
 
     private fun directoryInfo(): JSONObject {
         val root = rootDocument()
-        return JSONObject().put("ok", true).put("granted", root != null && root.canRead()).put("name", root?.name ?: "")
+        return JSONObject().put("ok", true).put("granted", root != null && root.canRead())
+            .put("readOnly", true).put("name", root?.name ?: "")
     }
 
     private fun listDirectory(relativePath: String): JSONObject {
@@ -233,12 +253,80 @@ class MainActivity : Activity() {
             runCatching {
                 contentResolver.releasePersistableUriPermission(
                     uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
         }
         preferences.edit().remove(DIRECTORY_KEY).apply()
         return JSONObject().put("ok", true).put("released", true)
+    }
+
+
+    private inner class ReadOnlyTreePathHandler : WebViewAssetLoader.PathHandler {
+        override fun handle(path: String): WebResourceResponse {
+            val decoded = Uri.decode(path)
+            if (decoded.contains('\\') || decoded.contains('\u0000')) {
+                return errorResponse(400, "Bad Request", "Invalid local path.")
+            }
+            val segments = decoded.split('/').filter { it.isNotEmpty() }
+            if (segments.isEmpty() || segments.any { it == "." || it == ".." }) {
+                return errorResponse(400, "Bad Request", "Invalid local path.")
+            }
+            val file = resolveDocument(segments.joinToString("/"))
+                ?: return errorResponse(404, "Not Found", "The selected local file was not found.")
+            if (!file.isFile || !file.canRead()) {
+                return errorResponse(403, "Forbidden", "This local item is not readable.")
+            }
+            val extension = (file.name ?: "").substringAfterLast('.', "").lowercase(Locale.ROOT)
+            val mime = file.type?.takeUnless { it == "application/octet-stream" }
+                ?: explicitMime(extension)
+                ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                ?: "application/octet-stream"
+            val textMime = mime.startsWith("text/") || mime in setOf(
+                "application/xhtml+xml", "application/javascript", "text/javascript",
+                "application/json", "application/xml", "image/svg+xml"
+            )
+            val headers = linkedMapOf(
+                "Cache-Control" to "no-store",
+                "X-Content-Type-Options" to "nosniff"
+            )
+            if (extension in setOf("html", "htm", "xhtml")) {
+                headers["Content-Security-Policy"] =
+                    "default-src 'self' data: blob:; img-src 'self' data: blob:; media-src 'self' data: blob:; " +
+                    "style-src 'self' 'unsafe-inline' data: blob:; script-src 'self' 'unsafe-inline' blob: 'wasm-unsafe-eval'; " +
+                    "font-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; " +
+                    "object-src 'none'; base-uri 'self'; form-action 'none'"
+                headers["Referrer-Policy"] = "no-referrer"
+            }
+            val stream = runCatching { contentResolver.openInputStream(file.uri) }.getOrNull()
+                ?: return errorResponse(404, "Not Found", "Android could not read this local file.")
+            return WebResourceResponse(mime, if (textMime) "UTF-8" else null, 200, "OK", headers, stream)
+        }
+    }
+
+    private fun explicitMime(extension: String): String? = when (extension) {
+        "html", "htm" -> "text/html"
+        "xhtml" -> "application/xhtml+xml"
+        "css" -> "text/css"
+        "js", "mjs", "cjs" -> "text/javascript"
+        "json", "map" -> "application/json"
+        "wasm" -> "application/wasm"
+        "xml" -> "application/xml"
+        "svg" -> "image/svg+xml"
+        "txt", "md" -> "text/plain"
+        "woff" -> "font/woff"
+        "woff2" -> "font/woff2"
+        "ttf" -> "font/ttf"
+        "otf" -> "font/otf"
+        else -> null
+    }
+
+    private fun errorResponse(status: Int, reason: String, message: String): WebResourceResponse {
+        return WebResourceResponse(
+            "text/plain", "UTF-8", status, reason,
+            mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"),
+            ByteArrayInputStream(message.toByteArray(Charsets.UTF_8))
+        )
     }
 
     private fun skipFully(input: InputStream, requested: Long) {
@@ -254,19 +342,21 @@ class MainActivity : Activity() {
     }
 
     private fun finishFolderRequest(uri: Uri?, resultFlags: Int) {
-        if (uri != null) {
-            val persistFlags = (resultFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION).let {
-                if (it != 0) it else Intent.FLAG_GRANT_READ_URI_PERMISSION
-            }
-            runCatching { contentResolver.takePersistableUriPermission(uri, persistFlags) }
-            preferences.edit().putString(DIRECTORY_KEY, uri.toString()).apply()
+        val readGranted = resultFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0
+        if (uri != null && readGranted) {
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                .onSuccess { preferences.edit().putString(DIRECTORY_KEY, uri.toString()).apply() }
+                .onFailure { preferences.edit().remove(DIRECTORY_KEY).apply() }
+        } else {
+            preferences.edit().remove(DIRECTORY_KEY).apply()
         }
         val id = pendingFolderMessageId
         val reply = pendingFolderReply
         pendingFolderMessageId = null
         pendingFolderReply = null
         if (id != null && reply != null) {
-            val result = JSONObject().put("granted", uri != null).put("name", uri?.lastPathSegment ?: "")
+            val granted = uri != null && readGranted && rootDocument()?.canRead() == true
+            val result = JSONObject().put("granted", granted).put("readOnly", true).put("name", uri?.lastPathSegment ?: "")
             runCatching { reply.postMessage(JSONObject().put("id", id).put("result", result).toString()) }
         }
     }

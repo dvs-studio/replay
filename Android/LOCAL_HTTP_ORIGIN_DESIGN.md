@@ -1,32 +1,34 @@
-# Local HTTP Origin Architecture (Design Specification)
+# Native Offline HTML Origin — Implemented Design
 
-## Problem Statement
-`Android/site/index.html` (`Viewers.html`) renders static local HTML documents inside a sandboxed `iframe` (`sandbox="allow-scripts"`) using `srcdoc`, `Blob:` URLs, and a strict Content Security Policy (`default-src 'none'`). That isolation model must remain the default for untrusted individual files, and its CSP/sandbox must not be weakened.
+Status: implemented in Android/native on 2026-12-14; verify with Android CI and a physical device.
 
-However, HTML applications that rely on any of the following cannot function under `srcdoc` + `blob:` + `null` origin:
-- ES module dependency graphs (`import ... from './mod.js'`, dynamic `import()`)
-- Runtime `fetch()` / `XMLHttpRequest` to relative JSON/binary/text assets
-- WebAssembly streaming compilation (`WebAssembly.instantiateStreaming`)
-- Service workers or origin-bound storage (`localStorage`, `IndexedDB`, Cache API)
+## Architecture
 
-## Proposed Architecture: Loopback-Only Ephemeral HTTP Origin
+- Replay's main application stays at https://appassets.androidplatform.net/assets/index.html.
+- The selected user folder is exposed at https://replay-files.invalid/files/<relative-path>.
+- replay-files.invalid is a reserved, non-routable hostname. Requests are intercepted by Android WebViewClient and a second WebViewAssetLoader; no TCP socket, loopback listener, embedded HTTP server, or external server is started.
+- The path handler resolves each relative path beneath the persisted SAF DocumentFile tree and returns a read-only WebResourceResponse.
+- HTML, CSS, JavaScript, modules, JSON, SVG, fonts, images, media and WASM receive appropriate MIME types. Relative links and same-origin fetch/XHR resolve normally.
+- HTML responses carry a restrictive CSP: same-origin resources only, no remote connections, no objects, no form submissions, and no remote frames.
+- The HTML iframe is sandboxed with scripts and same-origin enabled only because it is hosted on a different origin from the Replay app. The ReplayBridge listener is registered exclusively for the appassets origin and top-level frame, so preview scripts cannot access the native bridge.
+- Browser wrappers keep the existing sandboxed static Blob URL fallback; they do not get native SAF origin access.
 
-### 1. Native Android Host (`LocalAssetHttpServer.kt`)
-Run an embedded loopback HTTP/1.1 server inside the Android process only when the user explicitly opts into **Local HTTP Mode** for a selected directory:
-- **Bind address**: `InetAddress.getByName("127.0.0.1")` on port `0` (OS-assigned ephemeral port). Never bind `0.0.0.0`.
-- **Capability token path prefix**: Generate a 128-bit cryptographically random URL prefix per launch/session (e.g. `http://127.0.0.1:<port>/<session-token>/index.html`). Reject requests without the exact prefix with `403 Forbidden`.
-- **Host header check**: Validate `Host` matches `127.0.0.1:<port>` (or `localhost:<port>`) to block DNS-rebinding attacks.
-- **Read-only SAF backing**: Resolve paths strictly under the persisted `ACTION_OPEN_DOCUMENT_TREE` `DocumentFile` root. Reject `..`, `.`, null bytes, and backslashes before `findFile` traversal.
-- **HTTP Range support**: Parse `Range: bytes=start-end` and respond with `206 Partial Content` + `Accept-Ranges: bytes` so `<video>`/`<audio>` seeking and large WASM streaming work smoothly.
-- **MIME types**: Map `.html`, `.css`, `.js`/`.mjs` (`application/javascript`), `.wasm` (`application/wasm`), `.json`, `.svg`, `.woff2`, images, audio, and video explicitly; default unknown binaries to `application/octet-stream` with `X-Content-Type-Options: nosniff`.
-- **Origin-preserving CSP**: Serve HTML documents with a CSP that keeps external internet access blocked while enabling local origin features:
-  `default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self';`
-- **No bridge leakage**: Do **not** register `ReplayBridge` on the local HTTP preview `WebView` or `iframe` origin (`http://127.0.0.1:<port>` is not in `ReplayBridge`'s `BRIDGE_ORIGIN` allow-list of `https://appassets.androidplatform.net`).
+## Read-only storage policy
 
-### 2. WebToApp Alignment
-When packaged via WebToApp instead of the native Kotlin shell, enable WebToApp's **Local HTTP** load mode (which serves the imported project over a local HTTP origin natively) while keeping `WtaDirectory` optional.
+- Use ACTION_OPEN_DOCUMENT_TREE with FLAG_GRANT_READ_URI_PERMISSION and FLAG_GRANT_PERSISTABLE_URI_PERMISSION only.
+- Persist and release only the READ URI grant.
+- Never request MANAGE_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE, or write URI grants.
+- Expose only list/read/release operations. Reject dot segments, backslashes, null bytes and any path that cannot be resolved beneath the chosen tree.
+- The user chooses the folder through Android's system picker. Android may restrict special directories such as system-managed app data folders; the app must respect those restrictions.
 
-### 3. UX & Lifecycle Rules
-- Keep `Viewers.html` (`srcdoc` + `sandbox="allow-scripts"` + `default-src 'none'`) as the **default** offline HTML viewer.
-- Add an explicit per-project **"Open in Local HTTP Mode"** action only when the native `ReplayBridge` reports a loopback server capability.
-- Stop the loopback socket and invalidate the session token immediately when leaving the viewer or destroying `MainActivity`.
+## Validation
+
+1. Build with gradle --no-daemon -p Android/native :app:assembleDebug.
+2. Select a folder with multiple HTML pages and nested assets; verify links, CSS, JS modules, fetch/XHR, fonts, images and WASM.
+3. Confirm external network requests fail and preview JS cannot reach ReplayBridge.
+4. Confirm folder traversal attempts fail and no file modification operation exists.
+5. Confirm HTML links do not launch a server and do not open external sites from the preview.
+
+## Limitations
+
+Service-worker behavior, media seeking/range requests and provider-specific virtual files need physical-device verification. Android's Storage Access Framework cannot grant unrestricted access to every protected system location; it grants read access only to user-selected locations allowed by Android and the chosen DocumentsProvider.

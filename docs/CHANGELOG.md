@@ -30,3 +30,10 @@
 - Fixed image viewer error handling: .catch(rej) referenced a Promise executor variable outside its scope; it now uses the in-scope reject callback.
 
 - Local HTML/JS syntax validation (`Android/site/index.html` via Node.js) and static asset generation passed on 2026-12-14. Native Gradle APK compilation (requires GitHub Actions / Android SDK), signed release dispatch, WebToApp/web2apk tests, and physical-device tests remain pending.
+
+## 1.2.1-android — 2026-12-14
+
+- Synced the latest desktop gallery session cache, replace/append picker behavior, centered image fit, video sizing and 360° opt-in controls into the Android web app.
+- Preserved the Android-specific folder bridge and the newly generated Replay icon assets.
+- Added a native isolated virtual HTTPS origin for SAF-backed HTML preview using WebViewAssetLoader interception; local page links, module assets and same-origin fetches resolve without starting an HTTP server.
+- Tightened SAF to persisted read-only grants and disabled WebView direct content/file access; no broad storage-management or write permission is requested.

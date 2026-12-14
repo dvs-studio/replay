@@ -28,7 +28,7 @@ This route wraps the hosted page; the first load and uncached assets depend on n
 
 ## Direct native build
 
-Android/native is a Kotlin Android WebView project using Android Storage Access Framework for file selection and a read-only tree-folder bridge. Build it through the included GitHub workflow:
+Android/native is a Kotlin Android WebView project using Android Storage Access Framework for file selection and a read-only tree-folder bridge. It requests only persisted read permission for the folder the user chooses; it does not request broad storage-management or write permissions. The native HTML viewer serves that selected folder through an isolated virtual HTTPS origin using WebViewAssetLoader interception, not a local HTTP server. Relative links, local scripts/styles/images/fonts, same-origin fetch/XHR, modules and WASM can resolve inside the selected tree while CSP blocks remote network access. Build it through the included GitHub workflow:
 
 1. Open Actions → Build Replay Android → Run workflow.
 2. Leave signing_mode at random for a fresh signed APK.
@@ -64,9 +64,9 @@ Images open in the normal image viewer. Audio and video use browser-native media
 
 ## Offline HTML preview
 
-The HTML viewer loads a selected .html/.htm/.xhtml file and resolves relative assets from files selected into the gallery. It supports local stylesheets, scripts, fonts, images, and audio/video references; local HTML links can be followed within Replay. It intentionally blocks external network requests and disables forms and embedded objects.
+The HTML viewer has two modes. For the native Android build, a selected read-only SAF folder is exposed at a reserved virtual HTTPS origin intercepted by WebViewAssetLoader; no socket, loopback listener or HTTP server is started. Relative page links navigate normally, and local CSS/JS/modules/fonts/images/media, same-origin fetch/XHR, WebAssembly and origin-bound browser storage resolve under that folder origin. The preview runs in an iframe sandbox on a separate origin from the Replay app, so it cannot access the app's native bridge. Its CSP blocks remote network resources, and the folder handler has read-only operations only.
 
-It is not a general-purpose server. HTML apps depending on JavaScript module imports, WASM, service workers, cross-origin APIs, runtime fetch/XHR, remote CDNs or origin-bound storage may need WebToApp's Local HTTP mode or a follow-up server-backed viewer implementation. A browser file chooser cannot automatically grant sibling file access unless those files are also selected.
+WebToApp and other browser wrappers retain the isolated static-asset fallback: the HTML viewer rewrites local assets selected into the gallery and blocks external requests. This fallback does not support full runtime fetch/XHR, module graphs, WASM or service workers. These differences are intentional; the native Android implementation is the full offline HTML workspace.
 
 ## Development
 
