@@ -1,5 +1,5 @@
 (() => {
-  // ../../../../../../../tmp/replay-three-bundle-i9itv89x/three-shim.mjs
+  // ../../../../../../../tmp/replay-three-bundle-9c2125as/three-shim.mjs
   var AmbientLight = globalThis.THREE.AmbientLight;
   var AnimationClip = globalThis.THREE.AnimationClip;
   var Bone = globalThis.THREE.Bone;
@@ -246,6 +246,6 @@
     }
   };
 
-  // ../../../../../../../tmp/replay-three-bundle-i9itv89x/BVHLoader-entry.mjs
+  // ../../../../../../../tmp/replay-three-bundle-9c2125as/BVHLoader-entry.mjs
   globalThis.THREE.BVHLoader = BVHLoader;
 })();
