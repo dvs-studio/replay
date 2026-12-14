@@ -1,0 +1,16 @@
+{
+  "name": "replay-universal-media-player",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Universal Media Player (Replay) - local web app for images, video, audio, 360/VR media and 3D models.",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js",
+    "lint": "node --check server.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}

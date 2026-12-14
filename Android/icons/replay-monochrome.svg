@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <!-- Monochrome themed icon silhouette (single-colour unified paths, no overlapping fills) -->
+  <path fill="#FFFFFF" fill-rule="evenodd" d="
+    M20,42 L20,28 Q20,20 28,20 L42,20 L42,25.5 L28,25.5 Q25.5,25.5 25.5,28 L25.5,42 Z
+    M88,66 L88,80 Q88,88 80,88 L66,88 L66,82.5 L80,82.5 Q82.5,82.5 82.5,80 L82.5,66 Z
+    M33,28 L75,28 Q80,28 80,33 L80,75 Q80,80 75,80 L33,80 Q28,80 28,75 L28,33 Q28,28 33,28 Z
+    M36,34 Q34,34 34,36 L34,72 Q34,74 36,74 L72,74 Q74,74 74,72 L74,36 Q74,34 72,34 Z
+    M46,41.5 L68,54 L46,66.5 Z"/>
+</svg>

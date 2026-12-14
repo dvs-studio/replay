@@ -65,17 +65,17 @@ The bridge is read-only. Use DocumentFile and persisted Storage Access Framework
 - Never check in a keystore or passwords. Random-key APKs cannot update builds signed by earlier random keys.
 
 ## Required next steps
-1. Run the Android workflow and fix every compile or packaging issue.
-2. Confirm APK signature with apksigner and inspect package metadata.
-3. Test on a real Android phone: Android picker callback, SAF tree grant, persistence after process death, HTML local assets and viewer navigation.
+1. Dispatch `.github/workflows/build-android.yml` on GitHub Actions to run Gradle `:app:assembleDebug` / `:app:assembleRelease` and `apksigner` verification (no JDK/Gradle/Android SDK is present in this web container).
+2. Test on a real Android phone: adaptive/monochrome/notification icons, Android picker callback, SAF tree grant, persistence after process death, HTML local assets (including `srcset`), lower-third HTML viewer controls, and viewer navigation.
+3. Implement `Android/LOCAL_HTTP_ORIGIN_DESIGN.md` when dynamic `fetch`/`XHR`, ES module imports, WASM, or service workers are required without weakening `Viewers.html`'s default CSP/sandbox.
 4. Test WebToApp in System WebView with Folder enabled and disabled; verify the file-picker fallback.
-5. Verify the hosted URL path using devilAPI/web2apk.
+5. Verify the hosted URL path using `devilAPI/web2apk` after publishing `Android/site` via GitHub Pages.
 6. Profile memory when scanning large media folders.
 7. Test GLB, glTF, OBJ+MTL+textures, FBX animations and BVH.
-8. Keep site/JS vendor copies and third-party notices aligned with root JS sources.
+8. Keep `site/JS` vendor copies and third-party notices aligned with root `JS` sources.
 
 ## Known limitations
-- The HTML preview rewrites static relative references. Module import graphs and relative fetch/XHR are not supported under the isolated CSP/blob-origin model.
+- The HTML preview rewrites static relative references (`link`, `script`, `img`, `srcset`, `video`, `audio`, `style`, `a`). Module import graphs and relative `fetch`/`XHR` are not supported under the isolated CSP/blob-origin model (see `Android/LOCAL_HTTP_ORIGIN_DESIGN.md`).
 - The native SAF bridge currently reads files only; do not add writes, deletes or renames without explicit UX and permission design.
-- CI compile does not prove file provider interoperability or Android WebView behavior.
+- CI compile and HTML/JS syntax validation do not prove file provider interoperability or Android WebView runtime behavior on physical hardware.
 - Audio/video codec support varies by Android version and device.

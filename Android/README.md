@@ -51,6 +51,8 @@ Never commit a keystore or place passwords in workflow files. Select signing_mod
 - site/index.html — Android web application.
 - site/JS/ — pinned local runtime, Three.js r149 loaders and icon assets copied from the main app.
 - native/ — Kotlin WebView shell with Android SAF integration.
+- icons/ — master vector SVGs, 512px PNG preview and resource mapping document.
+- LOCAL_HTTP_ORIGIN_DESIGN.md — loopback HTTP origin architecture for dynamic HTML/WASM apps.
 - AGENT_HANDOFF.md — implementation and maintenance contract for another agent.
 - AI_STUDIO_PROMPT.md — ready-to-paste continuation request.
 - ICON_BRIEF.md — specifications for a polished icon set.

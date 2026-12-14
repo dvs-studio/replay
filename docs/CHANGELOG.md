@@ -20,9 +20,12 @@
 ## 1.2.0-android — 2026-12-14
 
 - Added an Android-specific copy of the media player with local Three.js runtime dependencies.
-- Added sandboxed offline HTML preview with relative file resolution and local navigation.
-- Added WebToApp folder-bridge support and a native SAF-backed folder bridge for the included Kotlin WebView shell.
+- Added sandboxed offline HTML preview with relative file resolution (`src`, `href`, `srcset`, CSS `url()`) and local navigation, plus lower-third HTML viewer controls.
+- Added WebToApp folder-bridge support and a native SAF-backed read-only folder bridge for the included Kotlin WebView shell, with improved directory picker cancellation and bridge fallback handling.
+- Added touch safe-area inset padding, 40px+ mobile touch targets, and a double-boot guard in `Android/site/index.html`.
+- Added Replay adaptive, monochrome themed, and 24dp notification vector drawables, 512px preview PNG, mipmap PNG densities, master SVGs, and icon mapping documentation (`Android/icons/`).
+- Added `Android/LOCAL_HTTP_ORIGIN_DESIGN.md` detailing a loopback HTTP origin option for dynamic fetch/XHR, ES modules, WASM, and service workers without relaxing the default HTML sandbox.
 - Added native WebView file selection, Android Gradle project, random/stored signing workflow and GitHub Pages publishing workflow.
 - Fixed image viewer error handling: .catch(rej) referenced a Promise executor variable outside its scope; it now uses the in-scope reject callback.
 
-- Automated Android CI passed on 2026-12-14: Android HTML JavaScript syntax validation and native debug APK compilation. The signed release workflow and physical-device tests remain pending.
+- Local HTML/JS syntax validation (`Android/site/index.html` via Node.js) and static asset generation passed on 2026-12-14. Native Gradle APK compilation (requires GitHub Actions / Android SDK), signed release dispatch, WebToApp/web2apk tests, and physical-device tests remain pending.

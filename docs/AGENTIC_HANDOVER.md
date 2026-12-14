@@ -82,15 +82,16 @@ FBX and BVH add-on wrappers are generated from official Three.js r149 modules by
 The Android project is isolated under Android/. Its web client is Android/site/index.html with local runtime dependencies under Android/site/JS/. The root desktop app remains the source reference.
 
 The Android edition adds:
-- HTML/HTM/XHTML classification and a dedicated offline page viewer.
-- Relative asset resolution for HTML/CSS/JavaScript/image/audio/video assets selected from the same directory.
+- HTML/HTM/XHTML classification and a dedicated offline page viewer with lower-third controls.
+- Relative asset resolution for HTML/CSS/JavaScript/image (`src` and `srcset`)/audio/video assets selected from the same directory.
 - Sandboxed HTML preview with CSP that blocks external network access, embedded objects, forms and remote navigations.
 - WebToApp folder access through WtaDirectory when its Folder capability is explicitly enabled on System WebView.
 - ReplayBridge folder access in the included native Kotlin shell; the bridge is read-only and uses an origin-restricted WebMessageListener.
 - Native Android file chooser support through WebChromeClient.onShowFileChooser.
+- Adaptive, monochrome themed, and notification icon resources under `Android/native/app/src/main/res/` and `Android/icons/`.
 - Image viewer remains the default for image files; 3D model formats route to the existing 3D viewer.
 
-Do not merge the Android clone back into the desktop root. Keep Android/site assets local and in sync with JS/ when vendor dependencies change. The Android HTML viewer is a static offline interpreter, not a local web server: JS module imports, WASM, service workers, runtime fetch/XHR and applications requiring a real origin need WebToApp LOCAL_HTTP or further work.
+Do not merge the Android clone back into the desktop root. Keep Android/site assets local and in sync with JS/ when vendor dependencies change. The Android HTML viewer is a static offline interpreter, not a local web server: JS module imports, WASM, service workers, runtime fetch/XHR and applications requiring a real origin need WebToApp LOCAL_HTTP or the loopback server designed in `Android/LOCAL_HTTP_ORIGIN_DESIGN.md`.
 
 ## Android signing and publishing
 
@@ -100,4 +101,4 @@ Do not merge the Android clone back into the desktop root. Keep Android/site ass
 
 ## Android validation still required
 
-See Android/DEVICE_TEST_PLAN.md. CI compilation is not proof of correct runtime behavior on a physical Android device. Test the file picker, tree-grant persistence, offline HTML assets, codec support and WebGL model viewer using both System WebView and the target APK builder.
+See Android/DEVICE_TEST_PLAN.md. Local HTML/JS syntax checking and icon asset generation passed, but Gradle/Android SDK compilation in CI and physical Android device testing (file picker, tree-grant persistence, offline HTML assets, codec support, WebGL model viewer, WebToApp, and web2apk) are still required.

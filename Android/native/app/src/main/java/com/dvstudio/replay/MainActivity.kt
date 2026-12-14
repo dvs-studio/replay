@@ -255,9 +255,9 @@ class MainActivity : Activity() {
 
     private fun finishFolderRequest(uri: Uri?, resultFlags: Int) {
         if (uri != null) {
-            val persistFlags = resultFlags and (
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            )
+            val persistFlags = (resultFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION).let {
+                if (it != 0) it else Intent.FLAG_GRANT_READ_URI_PERMISSION
+            }
             runCatching { contentResolver.takePersistableUriPermission(uri, persistFlags) }
             preferences.edit().putString(DIRECTORY_KEY, uri.toString()).apply()
         }

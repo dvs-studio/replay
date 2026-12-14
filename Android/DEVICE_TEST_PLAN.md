@@ -1,6 +1,6 @@
 # Android Device Test Plan
 
-Status: automated CI passed on 2026-12-14 (Android HTML JavaScript syntax check and native debug APK compile). No physical Android device or builder test has been completed. The manual signed release workflow has not yet been dispatched.
+Status: HTML/JS syntax validation and icon asset generation passed locally on 2026-12-14 (`Android/site/index.html` script check via Node.js; adaptive/monochrome/notification drawables and 512px/mipmap PNGs verified). Native Gradle APK compilation was not run in this container (no JDK/Android SDK installed) and must be verified via `.github/workflows/build-android.yml`. No physical Android device, WebToApp, or web2apk builder test has been completed. The manual signed release workflow has not yet been dispatched.
 
 ## Install and launch
 - Install the signed APK produced by Actions.
