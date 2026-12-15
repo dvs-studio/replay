@@ -357,15 +357,26 @@ class MainActivity : Activity() {
             val destination = targetParent.createDirectory(name) ?: return null
             for (child in source.listFiles()) {
                 val childName = child.name ?: continue
-                if (copyDocumentTo(child, destination, childName, depth + 1, counter) == null) return null
+                if (copyDocumentTo(child, destination, childName, depth + 1, counter) == null) {
+                    runCatching { DocumentsContract.deleteDocument(contentResolver, destination.uri) }
+                    return null
+                }
             }
             return destination
         }
         if (!source.isFile || !source.canRead()) return null
         val destination = targetParent.createFile(mimeForName(source.name ?: name, source.type), name) ?: return null
-        val input = contentResolver.openInputStream(source.uri) ?: return null
-        val output = contentResolver.openOutputStream(destination.uri, "w") ?: return null
-        input.use { from -> output.use { to -> from.copyTo(to, 128 * 1024) } }
+        try {
+            val input = contentResolver.openInputStream(source.uri) ?: throw IllegalStateException("Could not read the source file.")
+            input.use { from ->
+                val output = contentResolver.openOutputStream(destination.uri, "w")
+                    ?: throw IllegalStateException("Could not create the destination file.")
+                output.use { to -> from.copyTo(to, 128 * 1024) }
+            }
+        } catch (error: Exception) {
+            runCatching { DocumentsContract.deleteDocument(contentResolver, destination.uri) }
+            throw error
+        }
         return destination
     }
 
@@ -380,6 +391,11 @@ class MainActivity : Activity() {
             val destination = resolveDocument(destinationPath)
                 ?: return errorJson("DESTINATION_NOT_FOUND", "The destination folder could not be found.")
             if (!destination.isDirectory || !destination.canWrite()) return errorJson("NOT_WRITABLE", "The destination folder is not writable.")
+            val sourcePath = relativePath.trim('/')
+            val targetPath = destinationPath.trim('/')
+            if (source.isDirectory && (targetPath == sourcePath || targetPath.startsWith("$sourcePath/"))) {
+                return errorJson("INVALID_DESTINATION", "A folder cannot be copied into itself or one of its descendants.")
+            }
             val name = requestedName.takeIf { it.isNotBlank() } ?: (source.name ?: parts.second)
             if (!validDisplayName(name)) return errorJson("INVALID_NAME", "The destination name is invalid.")
             if (destination.findFile(name) != null) return errorJson("NAME_EXISTS", "An item with that name already exists; choose another name.")
@@ -408,6 +424,11 @@ class MainActivity : Activity() {
             val destination = resolveDocument(destinationPath)
                 ?: return errorJson("DESTINATION_NOT_FOUND", "The destination folder could not be found.")
             if (!destination.isDirectory || !destination.canWrite()) return errorJson("NOT_WRITABLE", "The destination folder is not writable.")
+            val sourcePath = relativePath.trim('/')
+            val targetPath = destinationPath.trim('/')
+            if (source.isDirectory && (targetPath == sourcePath || targetPath.startsWith("$sourcePath/"))) {
+                return errorJson("INVALID_DESTINATION", "A folder cannot be moved into itself or one of its descendants.")
+            }
             if (destination.uri == source.uri) return errorJson("INVALID_DESTINATION", "An item cannot be moved into itself.")
             val name = source.name ?: parts.second
             if (destination.findFile(name) != null) return errorJson("NAME_EXISTS", "An item with that name already exists in the destination.")
