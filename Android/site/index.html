@@ -2499,7 +2499,9 @@ select.ddl{ background:var(--bg2); border:1px solid var(--line); border-radius:.
       <button class="secHead"><span class="icn" data-icon="FILE"></span>Media<span class="chev icn" data-icon="CHEVRON"></span></button>
       <div class="secBody">
         <button class="mi" data-act="openFiles"><span class="icn" data-icon="FILE"></span>Open media<span class="kbd">Ctrl+O</span></button>
-        <button class="mi" data-act="openFolder"><span class="icn" data-icon="FOLDER"></span>Open folder<span class="kbd">Ctrl+Shift+O</span></button>
+        <button class="mi" data-act="openFolder"><span class="icn" data-icon="FOLDER"></span>Scan folder<span class="kbd">Ctrl+Shift+O</span></button>
+        <button class="mi" data-act="fileManager"><span class="icn" data-icon="BROWSER"></span>File manager…</button>
+        <button class="mi" data-act="scanSharedMedia"><span class="icn" data-icon="IMAGE"></span>Scan shared media…</button>
         <button class="mi" data-act="browser"><span class="icn" data-icon="BROWSER"></span>Media browser</button>
         <div class="subnote" id="folderSupportNote"></div>
       </div>
@@ -2697,6 +2699,7 @@ const DEFAULTS = {
   antialias:true, pixelRatioCap:2, powerPreference:'high-performance',
   adaptiveQuality:true, maxTextureDim:4096, lowPower:false,
   controllerAutohide:true, skipIncompatible:true,
+  unsupportedFileAction:'ask',
   gestures:{
     image:{ tap:'toggleControls', doubleTap:'actualSize', hswipe:'prevNext', pinch:'zoom', twoFinger:'pan', longPress:'none' },
     video:{ tap:'toggleControls', doubleTap:'playPause',  hswipe:'seek',     pinch:'zoom', twoFinger:'none', longPress:'speedBoost' },
@@ -2932,16 +2935,19 @@ const LibLoader = {
 
 /*@@MEDIA_MODEL@@*/
 let ENTRY_SEQ=0;
-function makeEntry(file, pathHint){
+function makeEntry(file, pathHint, nativePath){
   const id='e'+(++ENTRY_SEQ)+'_'+Date.now().toString(36);
-  const entry={ id, name:file.name, size:file.size, lastModified:file.lastModified||null,
+  const entry={ id, name:file.name, size:Number(file.size)||0, lastModified:file.lastModified||null,
     mime:file.type||'', ext:ext(file.name), file,
     path:pathHint||file.webkitRelativePath||file.name,
+    nativePath:!!nativePath, nativeUrl:null, nativeMedia:false,
     kind:'', url:null, thumbUrl:null, thumbOwned:false, meta:{} };
   entry.kind=classify(entry);
   return entry;
 }
 function entryURL(entry){
+  if (entry.nativeUrl) return entry.nativeUrl;
+  if (entry.nativePath && window.ReplayDirectory) return window.ReplayDirectory.previewUrl(entry.path);
   if (!entry.url){ entry.url=URL.createObjectURL(entry.file); State.urlRegistry.set(entry.id, entry.url); }
   return entry.url;
 }
@@ -2954,7 +2960,8 @@ function addToLibrary(files, pathHints, opts){
   const candidates=[];
   Array.from(files||[]).forEach((f,i)=>{
     const path=pathHints?pathHints[i]:null;
-    const e=makeEntry(f, path);
+    const e=makeEntry(f, path, !!(opts&&opts.nativeDirectory));
+    if(e.nativePath && window.ReplayDirectory) e.nativeUrl=window.ReplayDirectory.previewUrl(e.path);
     if (e.kind==='other' && !f.type && !CFG.HTML_ASSET_EXT.includes(e.ext)) return;   // retain offline HTML dependencies
     candidates.push(e);
   });
@@ -2983,8 +2990,10 @@ function addToLibrary(files, pathHints, opts){
   });
   renderBrowser(); renderHomeExtras();
   if ((!opts || !opts.fromCache) && added.length){
-    if (opts && opts.replaceSession) TempGalleryStore.replaceSession(added);
-    else TempGalleryStore.saveEntries(added);
+    const cacheable=added.filter(e=>!e.nativePath && !e.nativeMedia);
+    if (opts && opts.nativeDirectory) { if(opts.replaceSession) TempGalleryStore.clear(); }
+    else if (cacheable.length && opts && opts.replaceSession) TempGalleryStore.replaceSession(cacheable);
+    else if (cacheable.length) TempGalleryStore.saveEntries(cacheable);
     const largeCount=added.filter(e=>e.largeDirect).length;
     if (largeCount){
       toast('Previewing '+largeCount+' large file'+(largeCount===1?'':'s')+' (>64 MB) directly without caching', 3600);
@@ -3441,6 +3450,8 @@ const MenuActions = {
   openFiles:()=>triggerFilePicker('replace'),
   openFolder:()=>triggerFolderPicker('replace'),
   browser:()=>{ closeMenu(); switchHome('browser'); },
+  fileManager:()=>openAndroidFileManager(),
+  scanSharedMedia:()=>scanSharedMediaLibrary(),
   clearRecent:()=>{ State.settings.recent=[]; saveSettings(); renderRecentLists(); },
   newPlaylist:()=>Dialogs.newPlaylist(),
   addCurrentToPlaylist:()=>Dialogs.addCurrentToPlaylist(),
@@ -3484,6 +3495,13 @@ function installReplayDirectoryAdapter(){
     pick:()=>call('pickDirectory'),
     list:path=>call('listDirectory',{path:path||''}),
     release:()=>call('releaseDirectory'),
+    previewMediaUrl:path=>'https://replay-files.invalid/media/'+String(path||'').split('/').filter(Boolean).map(encodeURIComponent).join('/'),
+    rename:(path,newName)=>call('renameDirectoryItem',{path,newName}),
+    copy:(path,destination,newName)=>call('copyDirectoryItem',{path,destination,newName:newName||''}),
+    move:(path,destination)=>call('moveDirectoryItem',{path,destination}),
+    openExternal:path=>call('openExternalFile',{path}),
+    share:path=>call('shareDirectoryFile',{path}),
+    scanMediaIndex:()=>call('requestMediaIndex'),
     read:async path=>{
       const chunks=[];let offset=0;
       for(;;){
@@ -3534,6 +3552,7 @@ async function showDirectoryPickerFlow(mode){
       if(grant&&grant.granted){
         const files=[],paths=[],maxFile=64*1024*1024,maxTotal=256*1024*1024;
         let total=0,visited=0;
+        const nativeSaf=api===window.ReplayDirectory;
         const keep=new Set([].concat(CFG.IMAGE_EXT,CFG.VIDEO_EXT,CFG.AUDIO_EXT,CFG.MODEL_EXT,CFG.HTML_EXT,CFG.HTML_ASSET_EXT));
         async function walk(path){
           const result=await api.list(path||'');
@@ -3546,14 +3565,19 @@ async function showDirectoryPickerFlow(mode){
             if(isDirectory){if(name&&!name.startsWith('.'))await walk(childPath);continue;}
             const extension=(name.split('.').pop()||'').toLowerCase();
             const size=Number(item.size||0);
-            if(!keep.has(extension)||size>maxFile||total+size>maxTotal)continue;
+            if(!keep.has(extension))continue;
+            const type=item.mime||item.mimeType||htmlMimeForExtension(extension);
+            if(nativeSaf){
+              files.push({name,size,type,lastModified:0});paths.push(childPath);continue;
+            }
+            if(size>maxFile||total+size>maxTotal)continue;
             const bytes=await api.read(childPath);
-            const file=new File([bytes],name,{type:item.mime||item.mimeType||htmlMimeForExtension(extension),lastModified:Date.now()});
+            const file=new File([bytes],name,{type,lastModified:Date.now()});
             files.push(file);paths.push(childPath);total+=file.size;
           }
         }
         await walk('');
-        await ingestDirectoryFiles(files,paths);
+        await ingestDirectoryFiles(files,paths,{replaceSession,nativeDirectory:nativeSaf});
         return;
       }
       toast('Folder permission was not granted. Choose files instead.');
@@ -5213,6 +5237,11 @@ const Dialogs = {
     b.append(
       el('div',{class:'gestureRow'},[ el('span',{class:'gn',text:'Auto-hide lower-third controller'}), this.switchCtl('controllerAutohide',v=>{ v?Chrome.arm():Chrome.show(); }) ]),
       el('div',{class:'gestureRow'},[ el('span',{class:'gn',text:'Skip unsupported items when navigating'}), this.switchCtl('skipIncompatible') ]),
+      this.field('When an unsupported file is selected',(()=>{ const select=el('select',{class:'ddl'});
+        [['ask','Ask each time'],['external','Open with an external app'],['keep','Keep in Replay; do not launch another app']].forEach(([value,label])=>select.append(el('option',{value,text:label})));
+        select.value=State.settings.unsupportedFileAction||'ask';
+        select.addEventListener('change',()=>{State.settings.unsupportedFileAction=select.value;saveSettings();});
+        return select; })(), 'This controls automatic handoff for file types Replay cannot preview. You can still choose Open with or Share manually in the file manager.'),
       this.field('Default volume',(()=>{ const s=el('input',{type:'range',class:'slider',min:0,max:100,value:Math.round((State.settings.defaultVolume||1)*100)});
         s.addEventListener('input',()=>{ State.settings.defaultVolume=+s.value/100; saveSettings(); paintSlider(s); }); paintSlider(s); return s; })()),
       el('div',{class:'hintLine',text:'Persisted settings are stored locally via localStorage only — media files and object URLs are never persisted or uploaded.'})
