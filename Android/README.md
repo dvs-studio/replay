@@ -60,7 +60,7 @@ Never commit a keystore or place passwords in workflow files. Select signing_mod
 
 ## Format behavior
 
-Images open in the normal image viewer. Audio and video use browser-native media decoders. Existing 3D formats open in the 3D viewer, including GLB/glTF, OBJ, STL, PLY, FBX, BVH, 3DS and LWO. The native file manager lists all items in the selected SAF tree, previews supported formats in Replay, and provides Android Open with / Share handoff for unsupported types. Unsupported-file handoff is configurable in Interface Settings. Shared-media scan uses MediaStore; arbitrary documents and model sidecars are browsed through the selected SAF tree. The 3D loader resolves sidecar paths through the selected folder and falls back to a same-folder filename match when a stored texture path is stale.
+Images open in the normal image viewer. Audio and video use browser-native media decoders. Existing 3D formats open in the 3D viewer, including GLB/glTF, OBJ+MTL+external textures, STL, PLY, FBX, BVH, 3DS and LWO. The native file manager lists all items in the selected SAF tree, previews supported formats in Replay, and provides Android Open with / Share handoff for unsupported types. Unsupported-file handoff is configurable in Interface Settings. Shared-media scan uses MediaStore; arbitrary documents and model sidecars are browsed through the selected SAF tree. The 3D loader resolves sidecar paths through the selected folder and falls back to a same-folder filename match when a stored texture path is stale.
 
 ## Offline HTML preview
 
