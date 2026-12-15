@@ -5465,7 +5465,7 @@ Viewers.model = {
   },
   fallbackCtx(){
     const self=this;
-    return {resetCamera(){self.ctx&&self.ctx.resetCamera();},zoomBy(value){self.ctx&&self.ctx.zoomBy(value);},
+    return {nativeTouchControls:true,nativeWheelControls:true,resetCamera(){self.ctx&&self.ctx.resetCamera();},zoomBy(value){self.ctx&&self.ctx.zoomBy(value);},
       panBy(){},rotateBy(){},orbitBy(){},getFov:null};
   },
   startLoop(){
