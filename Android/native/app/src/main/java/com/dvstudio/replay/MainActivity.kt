@@ -446,7 +446,10 @@ class MainActivity : Activity() {
                 val copied = if (canDeleteAsPartOfMove) copyDocumentTo(source, destination, name, 0, intArrayOf(0)) else null
                 if (copied == null) return errorJson("UNSUPPORTED", "This provider does not support moving this item. Copy is available separately when supported.")
                 val removed = runCatching { DocumentsContract.deleteDocument(contentResolver, source.uri) }.getOrDefault(false)
-                if (!removed) return errorJson("MOVE_PARTIAL", "The copy was created, but the provider would not remove the original. The original was left untouched.")
+                if (!removed) {
+                    runCatching { DocumentsContract.deleteDocument(contentResolver, copied.uri) }
+                    return errorJson("MOVE_PARTIAL", "The provider would not remove the original. Replay attempted to roll back the destination copy; check both folders before retrying.")
+                }
                 movedName = copied.name ?: name
             }
             val resultPath = listOf(destinationPath.trim('/'), movedName).filter { it.isNotEmpty() }.joinToString("/")
@@ -459,14 +462,15 @@ class MainActivity : Activity() {
             val file = resolveDocument(relativePath)
                 ?: return errorJson("NOT_FOUND", "The selected file could not be found.")
             if (!file.isFile || !file.canRead()) return errorJson("NOT_READABLE", "The selected item cannot be opened.")
-            val mime = mimeForName(file.name ?: "", file.type)
+            val resolvedMime = mimeForName(file.name ?: "", file.type)
+            val intentMime = if (resolvedMime == "application/octet-stream") "*/*" else resolvedMime
             val intent = if (share) {
                 Intent(Intent.ACTION_SEND).apply {
-                    type = mime
+                    type = intentMime
                     putExtra(Intent.EXTRA_STREAM, file.uri)
                 }
             } else {
-                Intent(Intent.ACTION_VIEW).apply { setDataAndType(file.uri, mime) }
+                Intent(Intent.ACTION_VIEW).apply { setDataAndType(file.uri, intentMime) }
             }
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             intent.clipData = ClipData.newUri(contentResolver, file.name ?: "Replay file", file.uri)
