@@ -66,13 +66,13 @@ ReplayBridge methods: `directoryInfo`, `pickDirectory`, `listDirectory`, `readDi
 4. Test WebToApp in System WebView with Folder enabled and disabled; verify the file-picker fallback.
 5. Verify the hosted URL path using `devilAPI/web2apk` after publishing `Android/site` via GitHub Pages.
 6. Profile memory when scanning large media folders.
-7. Test GLB, glTF, OBJ+MTL+textures, FBX animations and BVH.
+7. Test GLB, glTF, OBJ+MTL+textures (including stale absolute paths), FBX animations and BVH.
 8. Keep `site/JS` vendor copies and third-party notices aligned with root `JS` sources.
 
 ## Known limitations
 - Native Android preview serves the selected SAF tree and indexed MediaStore media through a virtual HTTPS origin with a restrictive CSP; WebToApp/static fallback still rewrites only selected static assets and does not support module graphs or relative runtime fetch/XHR.
 - MediaStore indexes shared images/video/audio, not every arbitrary file. Use SAF folder browsing for documents, archives, 3D models and sidecar assets.
-- The bundled Android Three.js runtime currently has no MTLLoader; OBJ geometry loads, but OBJ+MTL texture mapping remains a follow-up dependency.
+- Android includes the Three.js r149 MTLLoader UMD add-on. `OBJLoader` reads `mtllib`, loads the first referenced MTL library, sets its resource base and applies the material creator before parsing geometry. The shared SAF LoadingManager resolves texture paths relative to their model/MTL and falls back to same-folder basename lookup for stale references.
 - The HTML virtual preview origin is read-only. The app's top-level file manager may rename/copy/move when the selected SAF provider permits it. Do not expose standalone delete and do not request MANAGE_EXTERNAL_STORAGE or WRITE_EXTERNAL_STORAGE.
 - CI compile and HTML/JS syntax validation do not prove file provider interoperability or Android WebView runtime behavior on physical hardware.
 - Audio/video codec support varies by Android version and device.
