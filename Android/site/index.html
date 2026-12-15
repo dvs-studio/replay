@@ -5099,9 +5099,9 @@ Viewers.model = {
             resolve(object);
           }catch(error){reject(new Error('OBJ parse failed: '+((error&&error.message)||'invalid geometry or material')));}
         };
-        const materialLine=String(text).split(/\\r?\\n/).map(line=>line.match(/^\\s*mtllib\\s+(.+?)\\s*$/i)).find(Boolean);
+        const materialLine=String(text).split(/\r?\n/).map(line=>line.match(/^\s*mtllib\s+(.+?)\s*$/i)).find(Boolean);
         if(!materialLine){finish(null);return;}
-        const reference=materialLine[1].trim().replace(/^["']|["']$/g,'').replace(/\\\\/g,'/');
+        const reference=materialLine[1].trim().replace(/^["']|["']$/g,'').replace(/\\/g,'/');
         LibLoader.ensureUMD('MTLLoader').then(()=>{
           let materialUrl;
           try{materialUrl=new URL(reference,url).href;}
