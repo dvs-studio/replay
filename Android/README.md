@@ -28,7 +28,7 @@ This route wraps the hosted page; the first load and uncached assets depend on n
 
 ## Direct native build
 
-Android/native is a Kotlin Android WebView project using Android Storage Access Framework for file selection and a read-only tree-folder bridge. It requests only persisted read permission for the folder the user chooses; it does not request broad storage-management or write permissions. The native HTML viewer serves that selected folder through an isolated virtual HTTPS origin using WebViewAssetLoader interception, not a local HTTP server. Relative links, local scripts/styles/images/fonts, same-origin fetch/XHR, modules and WASM can resolve inside the selected tree while CSP blocks remote network access. Build it through the included GitHub workflow:
+Android/native is a Kotlin Android WebView project using a hybrid MediaStore + Storage Access Framework design. MediaStore indexes shared images, videos and audio under Android's scoped media permissions; SAF provides user-selected general folders, documents and provider-backed browsing. The folder picker requests persisted read/write grants, but each DocumentsProvider still decides which rename/copy/move operations it supports. Replay exposes no standalone Delete command. Move may use the provider's move API or, when permitted, copy-then-remove as the semantics of an explicit Move action. It does not request MANAGE_EXTERNAL_STORAGE or legacy broad write permissions. The native HTML viewer serves a selected folder through an isolated virtual HTTPS origin using WebViewAssetLoader interception, not a local HTTP server. HTML resource access remains read-only and isolated from the app bridge; file operations are only exposed through Replay's own file-manager UI. Build it through the included GitHub workflow:
 
 1. Open Actions → Build Replay Android → Run workflow.
 2. Leave signing_mode at random for a fresh signed APK.
@@ -52,7 +52,7 @@ Never commit a keystore or place passwords in workflow files. Select signing_mod
 - site/JS/ — pinned local runtime, Three.js r149 loaders and icon assets copied from the main app.
 - native/ — Kotlin WebView shell with Android SAF integration.
 - icons/ — master vector SVGs, 512px PNG preview and resource mapping document.
-- LOCAL_HTTP_ORIGIN_DESIGN.md — loopback HTTP origin architecture for dynamic HTML/WASM apps.
+- LOCAL_HTTP_ORIGIN_DESIGN.md — implemented virtual-origin design for offline HTML and native file/media resources.
 - AGENT_HANDOFF.md — implementation and maintenance contract for another agent.
 - AI_STUDIO_PROMPT.md — ready-to-paste continuation request.
 - ICON_BRIEF.md — specifications for a polished icon set.
@@ -60,11 +60,11 @@ Never commit a keystore or place passwords in workflow files. Select signing_mod
 
 ## Format behavior
 
-Images open in the normal image viewer. Audio and video use browser-native media decoders. Existing 3D formats open in the 3D viewer, including GLB/glTF, OBJ, STL, PLY, FBX, BVH, 3DS and LWO. Images remain in the image viewer; choosing a 3D file enters the 3D viewer.
+Images open in the normal image viewer. Audio and video use browser-native media decoders. Existing 3D formats open in the 3D viewer, including GLB/glTF, OBJ, STL, PLY, FBX, BVH, 3DS and LWO. The native file manager lists all items in the selected SAF tree, previews supported formats in Replay, and provides Android Open with / Share handoff for unsupported types. Unsupported-file handoff is configurable in Interface Settings. Shared-media scan uses MediaStore; arbitrary documents and model sidecars are browsed through the selected SAF tree. The 3D loader resolves sidecar paths through the selected folder and falls back to a same-folder filename match when a stored texture path is stale.
 
 ## Offline HTML preview
 
-The HTML viewer has two modes. For the native Android build, a selected read-only SAF folder is exposed at a reserved virtual HTTPS origin intercepted by WebViewAssetLoader; no socket, loopback listener or HTTP server is started. Relative page links navigate normally, and local CSS/JS/modules/fonts/images/media, same-origin fetch/XHR, WebAssembly and origin-bound browser storage resolve under that folder origin. The preview runs in an iframe sandbox on a separate origin from the Replay app, so it cannot access the app's native bridge. Its CSP blocks remote network resources, and the folder handler has read-only operations only.
+The HTML viewer has two modes. For the native Android build, a selected SAF folder is exposed at a reserved virtual HTTPS origin intercepted by WebViewAssetLoader; no socket, loopback listener or HTTP server is started. HTML pages can navigate to other local pages and load relative assets, while the preview origin only receives read access and cannot call the native file-operation bridge. Relative page links navigate normally, and local CSS/JS/modules/fonts/images/media, same-origin fetch/XHR, WebAssembly and origin-bound browser storage resolve under that folder origin. The preview runs in an iframe sandbox on a separate origin from the Replay app, so it cannot access the app's native bridge. Its CSP blocks remote network resources, and the folder handler has read-only operations only.
 
 WebToApp and other browser wrappers retain the isolated static-asset fallback: the HTML viewer rewrites local assets selected into the gallery and blocks external requests. This fallback does not support full runtime fetch/XHR, module graphs, WASM or service workers. These differences are intentional; the native Android implementation is the full offline HTML workspace.
 
@@ -72,4 +72,4 @@ WebToApp and other browser wrappers retain the isolated static-asset fallback: t
 
 Edit the Android copy in site/ only for Android-specific viewer behavior. If root JS/ vendor runtime files change, copy the changed dependency blobs into site/JS/ and keep third-party notices synchronized. Root Universal-Media-Player.html remains the desktop baseline. Its vendor workflow regenerates the desktop Standalone HTML; it does not regenerate the Android copy.
 
-The native app loads Android/site as Android assets via WebViewAssetLoader. Toolchain: Android Gradle Plugin 8.7.3, Kotlin 2.0.21, Gradle 8.9, JDK 17, compile SDK 35, min SDK 24. CI verifies debug builds on Android changes and produces a signed release artifact on a manual run.
+The native app loads Android/site as Android assets via WebViewAssetLoader. The main app bridge remains origin-locked to the top-level appassets document; it provides SAF list/read/rename/copy/move, MediaStore discovery and ACTION_VIEW/ACTION_SEND external handoff. No standalone delete command is exposed. Provider limitations are reported instead of bypassed. Toolchain: Android Gradle Plugin 8.7.3, Kotlin 2.0.21, Gradle 8.9, JDK 17, compile SDK 35, min SDK 24. CI verifies debug builds on Android changes and produces a signed release artifact on a manual run.
