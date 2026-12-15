@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private var pendingFolderReply: JavaScriptReplyProxy? = null
     private var pendingFolderMessageId: String? = null
     private var pendingMediaReply: JavaScriptReplyProxy? = null
+    private var pendingMediaMessageId: String? = null
     private val preferences by lazy { getSharedPreferences("replay-directory", MODE_PRIVATE) }
 
     companion object {
@@ -168,7 +169,7 @@ class MainActivity : Activity() {
             return
         }
         if (method == "requestMediaIndex") {
-            requestMediaIndex(replyProxy)
+            requestMediaIndex(replyProxy, id)
             return
         }
         val result = when (method) {
@@ -487,12 +488,13 @@ class MainActivity : Activity() {
         return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun requestMediaIndex(reply: JavaScriptReplyProxy) {
+    private fun requestMediaIndex(reply: JavaScriptReplyProxy, messageId: String) {
         if (hasMediaPermission()) {
-            reply.postMessage(scanMediaStore().toString())
+            reply.postMessage(JSONObject().put("id", messageId).put("result", scanMediaStore()).toString())
             return
         }
         pendingMediaReply = reply
+        pendingMediaMessageId = messageId
         requestPermissions(mediaPermissions(), REQUEST_MEDIA_ACCESS)
     }
 
@@ -577,8 +579,12 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_MEDIA_ACCESS) {
             val reply = pendingMediaReply
+            val messageId = pendingMediaMessageId
             pendingMediaReply = null
-            if (reply != null) runCatching { reply.postMessage(scanMediaStore().toString()) }
+            pendingMediaMessageId = null
+            if (reply != null && messageId != null) runCatching {
+                reply.postMessage(JSONObject().put("id", messageId).put("result", scanMediaStore()).toString())
+            }
         }
     }
 
