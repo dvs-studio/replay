@@ -4496,7 +4496,7 @@ Viewers.model = {
   raf:null,clock:null,origMats:new Map(),shading:0,bound:false,cleanupFns:[],spin:false,
   spinSpeed:.45,spinDirection:1,mixer:null,activeAction:null,animationClips:[],
   animationPlaying:false,animationIndex:0,animationRoot:null,animationSpeed:1,
-  skeletonHelper:null,modelCameras:[],modelBox:null,modelSize:null,modelScale:1,
+  boneDisplayGroup:null,boneGeometry:null,boneMaterial:null,boneVisuals:[],modelCameras:[],modelBox:null,modelSize:null,modelScale:1,
   mount(entry){
     const canvas=$('#modelCanvas');canvas.classList.remove('hidden');
     const parserKey=LibLoader.parserFor(entry.ext);
@@ -4618,39 +4618,120 @@ Viewers.model = {
   },
   prepareMaterials(root){
     const THREE=this.THREE;
+    const textureKeys=['map','normalMap','roughnessMap','metalnessMap','aoMap','lightMap','alphaMap','emissiveMap',
+      'bumpMap','displacementMap','envMap','specularMap','clearcoatMap','clearcoatRoughnessMap','clearcoatNormalMap',
+      'sheenColorMap','sheenRoughnessMap','transmissionMap','thicknessMap','iridescenceMap','iridescenceThicknessMap',
+      'anisotropyMap','specularIntensityMap','specularColorMap'];
+    const copyImported=(source,target)=>{
+      textureKeys.forEach(key=>{if(source[key]&&source[key].isTexture&&key in target)target[key]=source[key];});
+      ['normalScale','emissive','color'].forEach(key=>{
+        if(source[key]&&target[key]&&typeof target[key].copy==='function')target[key].copy(source[key]);
+      });
+      ['bumpScale','displacementScale','displacementBias','lightMapIntensity','envMapIntensity','emissiveIntensity',
+       'alphaTest','opacity','roughness','metalness','clearcoat','clearcoatRoughness','ior','transmission','thickness',
+       'attenuationDistance','sheen','sheenRoughness','iridescence','iridescenceIOR','anisotropy','anisotropyRotation',
+       'specularIntensity','transparent','depthWrite','side','wireframe','flatShading'].forEach(key=>{
+        if(source[key]!==undefined&&key in target)target[key]=source[key];
+      });
+      target.userData=Object.assign({},target.userData||{},source.userData||{});
+      target.needsUpdate=true;
+    };
     root.traverse(object=>{
       if(!object.isMesh||!object.geometry)return;
       const geometry=object.geometry;
       if(geometry.attributes.position&&!geometry.attributes.normal)geometry.computeVertexNormals();
-      const original=Array.isArray(object.material)?object.material:[object.material];
-      const converted=original.map(material=>{
+      const slots=Array.isArray(object.material)?object.material:[object.material];
+      const converted=slots.map(material=>{
         if(!material)return new THREE.MeshStandardMaterial({color:0xb8c4dd,roughness:.72,side:THREE.DoubleSide});
-        const known=material.isMeshStandardMaterial||material.isMeshPhysicalMaterial||material.isMeshPhongMaterial||material.isMeshLambertMaterial||material.isMeshBasicMaterial;
-        if(known){material.needsUpdate=true;return material;}
-        // Preserve base colour and available colour textures if a custom shader/extension cannot render.
+        // Preserve native glTF PBR and unlit materials without rebuilding their texture state.
+        if(material.isMeshStandardMaterial||material.isMeshPhysicalMaterial||material.isMeshBasicMaterial){
+          material.needsUpdate=true;return material;
+        }
+        const legacy=material.isMeshPhongMaterial||material.isMeshLambertMaterial;
+        const meta=material.userData||{},extensions=meta.gltfExtensions||{};
+        const physicalKeys=['clearcoat','transmission','thickness','ior','sheen','iridescence','anisotropy','specularIntensity'];
+        const physical=physicalKeys.some(key=>material[key]!==undefined)||
+          Object.keys(extensions).some(key=>/^KHR_materials_(clearcoat|transmission|volume|ior|sheen|iridescence|anisotropy|specular)$/.test(key));
         let color=material.color&&material.color.isColor?material.color.clone():new THREE.Color(0xb8c4dd);
-        const meta=material.userData||{},factor=meta.baseColorFactor||(meta.pbrMetallicRoughness&&meta.pbrMetallicRoughness.baseColorFactor);
+        const factor=meta.baseColorFactor||(meta.pbrMetallicRoughness&&meta.pbrMetallicRoughness.baseColorFactor);
         if(Array.isArray(factor)&&factor.length>=3)color=new THREE.Color(factor[0],factor[1],factor[2]);
-        const tex=value=>value&&value.isTexture?value:null;
-        const fallback=new THREE.MeshStandardMaterial({
-          name:(material.name||'Imported material')+' — base fallback',color,map:tex(material.map),
-          vertexColors:!!geometry.attributes.color,roughness:Number.isFinite(material.roughness)?material.roughness:.78,
-          metalness:Number.isFinite(material.metalness)?material.metalness:0,transparent:!!material.transparent,
-          opacity:Number.isFinite(material.opacity)?material.opacity:1,alphaTest:Number.isFinite(material.alphaTest)?material.alphaTest:0,
-          side:material.side===undefined?THREE.DoubleSide:material.side,depthWrite:material.depthWrite!==false
+        const shininess=Number.isFinite(material.shininess)?material.shininess:24;
+        const roughness=Number.isFinite(material.roughness)?material.roughness:(legacy?Math.max(.04,Math.min(1,Math.sqrt(2/(shininess+2)))):.78);
+        const MaterialClass=physical?THREE.MeshPhysicalMaterial:THREE.MeshStandardMaterial;
+        const fallback=new MaterialClass({
+          name:(material.name||'Imported material')+' — PBR fallback',color,
+          vertexColors:!!geometry.attributes.color,roughness,
+          metalness:Number.isFinite(material.metalness)?material.metalness:(legacy ? .04 : 0),
+          transparent:!!material.transparent,opacity:Number.isFinite(material.opacity)?material.opacity:1,
+          alphaTest:Number.isFinite(material.alphaTest)?material.alphaTest:0,
+          side:material.side===undefined?THREE.DoubleSide:material.side,
+          depthWrite:material.depthWrite!==false
         });
-        fallback.alphaMap=tex(material.alphaMap);fallback.emissiveMap=tex(material.emissiveMap);
-        if(material.emissive&&material.emissive.isColor)fallback.emissive.copy(material.emissive);
-        fallback.userData.__replayFallbackFrom=material.type||'custom material';
-        if(material.dispose)material.dispose();
+        copyImported(material,fallback);
+        fallback.userData.__replayFallbackFrom=material.type||'unknown material';
+        fallback.userData.__replayGltfExtensions=extensions;
         return fallback;
       });
+      // Keep all material slots in their original order; geometry group indices depend on this.
       object.material=Array.isArray(object.material)?converted:converted[0];
       object.frustumCulled=false;object.castShadow=true;object.receiveShadow=true;
     });
   },
-  place(object){
+
+  clearBoneDisplay(){
+    if(this.boneDisplayGroup&&this.scene)this.scene.remove(this.boneDisplayGroup);
+    if(this.boneGeometry)this.boneGeometry.dispose();
+    if(this.boneMaterial)this.boneMaterial.dispose();
+    this.boneDisplayGroup=null;this.boneGeometry=null;this.boneMaterial=null;this.boneVisuals=[];
+  },
+  createBoneDisplay(root){
+    this.clearBoneDisplay();
+    const THREE=this.THREE,bones=[];
+    root.traverse(node=>{if(node.isBone)bones.push(node);});
+    if(!bones.length)return;
+    this.boneDisplayGroup=new THREE.Group();
+    this.boneDisplayGroup.name='Replay octahedral bone overlay';
+    this.boneGeometry=new THREE.OctahedronGeometry(1,0);
+    this.boneMaterial=new THREE.MeshStandardMaterial({
+      color:0x5ac8fa,metalness:.12,roughness:.42,transparent:true,opacity:.9,depthWrite:false
+    });
+    const add=(from,to,isTip)=>{
+      const mesh=new THREE.Mesh(this.boneGeometry,this.boneMaterial);
+      mesh.userData.__replayBoneVisual=true;mesh.frustumCulled=false;
+      this.boneDisplayGroup.add(mesh);
+      this.boneVisuals.push({from,to,mesh,isTip:!!isTip});
+    };
+    bones.forEach(bone=>{
+      const children=bone.children.filter(child=>child.isBone);
+      if(children.length)children.forEach(child=>add(bone,child,false));
+      else add(bone,null,true);
+    });
+    this.scene.add(this.boneDisplayGroup);
+    this.updateBoneDisplay();
+  },
+  updateBoneDisplay(){
+    if(!this.root||!this.boneVisuals||!this.boneVisuals.length)return;
+    const THREE=this.THREE,start=new THREE.Vector3(),end=new THREE.Vector3();
+    const direction=new THREE.Vector3(),axis=new THREE.Vector3(0,1,0);
+    this.root.updateMatrixWorld(true);
+    this.boneVisuals.forEach(item=>{
+      item.from.getWorldPosition(start);
+      if(item.isTip){
+        item.mesh.position.copy(start);item.mesh.quaternion.identity();
+        item.mesh.scale.setScalar(.018);item.mesh.visible=true;return;
+      }
+      item.to.getWorldPosition(end);
+      direction.subVectors(end,start);
+      const length=direction.length();
+      if(length<.0001){item.mesh.visible=false;return;}
+      item.mesh.visible=true;
+      item.mesh.position.copy(start).addScaledVector(direction,.5);
+      item.mesh.quaternion.setFromUnitVectors(axis,direction.normalize());
+      item.mesh.scale.set(.012,length*.5,.012);
+    });
+  },  place(object){
     const THREE=this.THREE;
+    this.clearBoneDisplay();
     if(this.root){this.scene.remove(this.root);disposeTree(this.root);}
     this.root=object;this.prepareMaterials(object);object.updateMatrixWorld(true);
     let bounds=new THREE.Box3().setFromObject(object);
@@ -4678,8 +4759,7 @@ Viewers.model = {
     object.traverse(node=>{if(node.isCamera)this.modelCameras.push(node);});
     this.activeCamera=null;this.grid.position.y=bounds.min.y;
     this.grid.scale.setScalar(Math.max(1,Math.max(originalSize.x,originalSize.z)*scale/5));
-    const bvhRoot=object.userData&&object.userData.__replayBVHRoot;
-    if(bvhRoot){this.skeletonHelper=new THREE.SkeletonHelper(bvhRoot);this.skeletonHelper.material.color.set(0x5ac8fa);this.scene.add(this.skeletonHelper);}
+    this.createBoneDisplay(object);
     this.frameCamera();return object;
   },
   frameCamera(){
@@ -4826,7 +4906,7 @@ Viewers.model = {
       if(this.controls&&this.controls.enabled)this.controls.update();
       if(this.spin&&this.root)this.root.rotation.y+=delta*this.spinSpeed*this.spinDirection;
       if(this.mixer&&this.animationPlaying)this.mixer.update(delta);
-      if(this.skeletonHelper)this.skeletonHelper.update();
+      if(this.boneVisuals&&this.boneVisuals.length)this.updateBoneDisplay();
       if(this.animationPlaying){
         const range=$('#modelAnimTimeline'),time=$('#animTime'),clip=this.animationClips[this.animationIndex];
         if(range&&clip){const duration=clip.duration||0;range.value=duration?Math.round((this.activeAction.time%duration)/duration*1000):0;paintSlider(range);if(time)time.textContent=fmtTime(this.activeAction.time%duration);}
@@ -4841,12 +4921,7 @@ Viewers.model = {
     this.cleanupFns.forEach(remove=>remove());this.cleanupFns=[];
     if(this.controls){this.controls.dispose();this.controls=null;}
     if(this.mixer){this.mixer.stopAllAction();this.mixer.uncacheRoot(this.animationRoot);this.mixer=null;}
-    if(this.skeletonHelper){
-      this.scene&&this.scene.remove(this.skeletonHelper);
-      this.skeletonHelper.geometry&&this.skeletonHelper.geometry.dispose();
-      const list=Array.isArray(this.skeletonHelper.material)?this.skeletonHelper.material:[this.skeletonHelper.material];
-      list.forEach(material=>material&&material.dispose());this.skeletonHelper=null;
-    }
+    this.clearBoneDisplay();
     if(this.root){this.scene&&this.scene.remove(this.root);disposeTree(this.root);this.root=null;}
     if(this.grid){this.scene&&this.scene.remove(this.grid);this.grid.geometry.dispose();this.grid.material.dispose();this.grid=null;}
     if(this.renderer){this.renderer.dispose();this.renderer=null;}
