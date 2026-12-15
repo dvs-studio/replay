@@ -17,6 +17,8 @@ The gallery uses standard HTML file inputs. Android System WebView routes these 
 3. window.ReplayDirectory, an adapter for the native ReplayBridge read-only SAF folder API.
 4. a webkitdirectory input fallback when the host browser supports it.
 
+The native Android file manager is separate from the media gallery. It lists all items in a selected SAF tree, previews supported formats, and offers Open with / Share for unsupported files. It exposes rename, copy and move where provider permissions/capability flags allow them. There is no standalone Delete action. Folder scanning uses virtual native URLs, avoiding bulk materialization of every selected file into JS memory.
+
 Keep file input acceptance broad for image, audio, video, HTML and 3D formats. Preserve each file's relative path for HTML assets and model sidecars.
 
 ## Offline HTML viewer
@@ -45,16 +47,9 @@ Do not assume the capability is on by default.
 ## Native Kotlin bridge
 MainActivity hosts WebViewAssetLoader at https://appassets.androidplatform.net/assets/index.html. Do not switch to file:// origins or enable universal file URL access.
 
-The native folder bridge uses WebViewCompat.addWebMessageListener with an origin allow-list and rejects all non-main-frame calls. The HTML preview uses the distinct replay-files.invalid origin, so its scripts cannot access the SAF bridge. SAF grants are persisted with READ only; the manifest declares no broad storage permissions, and WebView file/content URL access stays disabled.
+The native folder bridge uses WebViewCompat.addWebMessageListener with an origin allow-list and rejects all non-main-frame calls. The HTML preview uses the distinct replay-files.invalid origin, so its scripts cannot access the privileged SAF bridge. SAF grants persist only the read/write flags returned by Android's system picker. WebView file/content URL access remains disabled.
 
-ReplayBridge message methods:
-- directoryInfo → JSON with granted.
-- pickDirectory → opens ACTION_OPEN_DOCUMENT_TREE and returns a granted result.
-- listDirectory → JSON entries with name/path/directory/size/mime.
-- readDirectoryFile → JSON base64 chunk.
-- releaseDirectory → release persisted tree permission.
-
-The bridge is read-only. Use DocumentFile and persisted Storage Access Framework grants. Validate every relative path and reject dot-dot path segments. Never expose a raw ContentResolver or filesystem path to JavaScript.
+ReplayBridge methods: `directoryInfo`, `pickDirectory`, `listDirectory`, `readDirectoryFile`, `renameDirectoryItem`, `copyDirectoryItem`, `moveDirectoryItem`, `openExternalFile`, `shareDirectoryFile`, `requestMediaIndex`, and `releaseDirectory`. MediaStore uses scoped image/video/audio permissions on the appropriate Android versions. Providers control individual operation support; use DocumentsContract capability flags. Never expose standalone delete or raw ContentResolver access to JavaScript. Move fallback may remove the original only after a successful copy as part of the explicit Move operation. Validate every path, reject dot-dot/backslash/null segments and keep the preview origin read-only.
 
 ## Build and signing
 - JDK 17, Android Gradle Plugin 8.7.3, Gradle 8.9, Kotlin 2.0.21.
@@ -75,7 +70,9 @@ The bridge is read-only. Use DocumentFile and persisted Storage Access Framework
 8. Keep `site/JS` vendor copies and third-party notices aligned with root `JS` sources.
 
 ## Known limitations
-- Native Android preview serves the selected SAF tree through a virtual HTTPS origin with a restrictive same-origin CSP; WebToApp/static fallback still rewrites only the selected static assets and does not support module graphs or relative runtime fetch/XHR.
-- The native SAF bridge and virtual preview origin are strictly read-only; do not add writes, deletes or renames or request MANAGE_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE or write URI grants.
+- Native Android preview serves the selected SAF tree and indexed MediaStore media through a virtual HTTPS origin with a restrictive CSP; WebToApp/static fallback still rewrites only selected static assets and does not support module graphs or relative runtime fetch/XHR.
+- MediaStore indexes shared images/video/audio, not every arbitrary file. Use SAF folder browsing for documents, archives, 3D models and sidecar assets.
+- The bundled Android Three.js runtime currently has no MTLLoader; OBJ geometry loads, but OBJ+MTL texture mapping remains a follow-up dependency.
+- The HTML virtual preview origin is read-only. The app's top-level file manager may rename/copy/move when the selected SAF provider permits it. Do not expose standalone delete and do not request MANAGE_EXTERNAL_STORAGE or WRITE_EXTERNAL_STORAGE.
 - CI compile and HTML/JS syntax validation do not prove file provider interoperability or Android WebView runtime behavior on physical hardware.
 - Audio/video codec support varies by Android version and device.
