@@ -34,7 +34,7 @@ Android/native is a Kotlin Android WebView project using a hybrid MediaStore + S
 2. Leave signing_mode at random for a fresh signed APK.
 3. Download the replay-android-signed artifact and install Replay-Android-signed.apk.
 
-Random signing creates a new key for each run. A random-key APK cannot update an installation signed by an earlier random run. Uninstall the earlier build first, or set up stored signing secrets to preserve the app signing identity.
+Random signing creates a new key for each run. A random-key APK cannot update an installation signed by an earlier random run. Uninstall the earlier build first, or set up stored signing secrets to preserve the app signing identity. The random key uses a PKCS12 keystore with the same store/key password, as required by the JDK PKCS12 implementation. Stored JKS keystores may use a separate key password; stored PKCS12 keystores use the store password for the private key.
 
 ### Stable signing setup
 
