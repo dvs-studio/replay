@@ -70,6 +70,6 @@ WebToApp: import Android/site, use System WebView, enable Native Bridge and Fold
 web2apk: publish Android/site with the Pages workflow; wrap its deployment URL; verify hosted page, file chooser and 3D viewer. Do not claim first-load offline behavior for the hosted URL route.
 
 ## Signing
-- Run Build Replay Android with random signing twice and compare signer certificate fingerprints.
+- Run Build Replay Android with random signing and verify the generated PKCS12 keystore, alias, APK signature and certificate fingerprint. Random mode must use identical store/key passwords.
 - Confirm the second random-key APK cannot update the first without uninstall.
 - Add stable keystore secrets only in GitHub Settings → Secrets and variables → Actions; use stored signing and verify update behavior.
