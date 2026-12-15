@@ -122,12 +122,16 @@ jobs:
           fi
           # Detect the keystore format. PKCS12 has one effective password for
           # the store and private key; JKS can use a separate key password.
-          KEYSTORE_INFO="$(keytool -list -keystore "$KEYSTORE" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" 2>&1)" || {
+          KEYSTORE_INFO="$(keytool -list -v -keystore "$KEYSTORE" -storepass "$STORE_PASS" 2>&1)" || {
             printf '%s\n' "$KEYSTORE_INFO"
-            echo "Keystore validation failed: check the store password and key alias."
+            echo "Keystore validation failed: check the store password."
             exit 1
           }
           KEYSTORE_TYPE="$(printf '%s\n' "$KEYSTORE_INFO" | sed -n 's/^Keystore type: //p' | head -n 1)"
+          keytool -list -keystore "$KEYSTORE" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" >/dev/null || {
+            echo "Keystore alias '$KEY_ALIAS' was not found or could not be opened."
+            exit 1
+          }
           case "$KEYSTORE_TYPE" in
             PKCS12)
               if [[ "$SIGNING_MODE" == "stored" && -n "$ANDROID_KEY_PASSWORD" && "$ANDROID_KEY_PASSWORD" != "$STORE_PASS" ]]; then
