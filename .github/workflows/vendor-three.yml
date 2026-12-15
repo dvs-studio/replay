@@ -33,10 +33,14 @@ jobs:
           mkdir -p "$ROOT/loaders/lwo" "$ROOT/utils" "$ROOT/curves" "$ROOT/libs" JS/fonts
           curl -fsSL --retry 3 https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js -o JS/three.min.js
           curl -fsSL --retry 3 https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/controls/OrbitControls.js -o "$ROOT/OrbitControls.js"
-          for loader in GLTFLoader OBJLoader STLLoader PLYLoader TDSLoader LWOLoader; do
+          for loader in GLTFLoader OBJLoader STLLoader PLYLoader TDSLoader LWOLoader DRACOLoader; do
             curl -fsSL --retry 3 "https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/loaders/$loader.js" -o "$ROOT/loaders/$loader.js"
           done
           curl -fsSL --retry 3 https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/loaders/lwo/IFFParser.js -o "$ROOT/loaders/lwo/IFFParser.js"
+          mkdir -p "$ROOT/draco/gltf"
+          for decoder in draco_wasm_wrapper.js draco_decoder.wasm draco_decoder.js; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/libs/draco/gltf/$decoder" -o "$ROOT/draco/gltf/$decoder"
+          done
           curl -fsSL --retry 3 https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/utils/BufferGeometryUtils.js -o "$ROOT/utils/BufferGeometryUtils.js"
           for loader in FBXLoader BVHLoader; do
             curl -fsSL --retry 3 "https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/loaders/$loader.js" -o "$ROOT/loaders/$loader.js"
@@ -126,8 +130,8 @@ jobs:
           standalone_counts = validate_html("Universal-Media-Player-Standalone.html")
           standalone = Path("Universal-Media-Player-Standalone.html").read_text(encoding="utf-8")
           embedded_ids = re.findall(r'id="vendor-[^"]+"', standalone)
-          if len(embedded_ids) != 10:
-              raise SystemExit("Standalone vendor bundle should contain 10 inert dependency blocks; found %d." % len(embedded_ids))
+          if len(embedded_ids) != 13:
+              raise SystemExit("Standalone vendor bundle should contain 13 inert dependency blocks; found %d." % len(embedded_ids))
           print("Main HTML: %d embedded script(s), %d style block(s)." % main_counts)
           print("Standalone: %d app script(s), %d style block(s), %d embedded vendor libraries." %
                 (standalone_counts[0], standalone_counts[1], len(embedded_ids)))
@@ -138,10 +142,20 @@ jobs:
           done
           grep -q 'THREE.TDSLoader = TDSLoader' JS/three/three.umd.TDSLoader.js
           grep -q 'THREE.LWOLoader = LWOLoader' JS/three/three.umd.LWOLoader.js
+          grep -q 'THREE.DRACOLoader = DRACOLoader' JS/three/three.umd.DRACOLoader.js
+          test -s JS/three/draco/gltf/draco_wasm_wrapper.js
+          test -s JS/three/draco/gltf/draco_decoder.wasm
+          test -s JS/three/draco/gltf/draco_decoder.js
           grep -q 'THREE.IFFParser = IFFParser' JS/three/three.umd.LWOLoader.js
           grep -q 'globalThis.THREE.FBXLoader' JS/three/three.umd.FBXLoader.js
           grep -q 'globalThis.THREE.BVHLoader' JS/three/three.umd.BVHLoader.js
           echo 'Embedded app, standalone, and all local model/animation loader syntax checks passed.'
+      - name: Sync pinned Draco runtime into Android site
+        run: |
+          set -euo pipefail
+          mkdir -p Android/site/JS/three/draco/gltf
+          cp JS/three/three.umd.DRACOLoader.js Android/site/JS/three/
+          cp JS/three/draco/gltf/draco_wasm_wrapper.js JS/three/draco/gltf/draco_decoder.wasm JS/three/draco/gltf/draco_decoder.js Android/site/JS/three/draco/gltf/
       - name: Add upstream licence notice
         shell: bash
         run: |
@@ -158,7 +172,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git add JS Universal-Media-Player.html Universal-Media-Player-Standalone.html
+          git add JS Universal-Media-Player.html Universal-Media-Player-Standalone.html Android/site/JS/three/three.umd.DRACOLoader.js Android/site/JS/three/draco/gltf/
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

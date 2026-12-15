@@ -133,8 +133,15 @@ class MainActivity : Activity() {
                 fileChooserCallback?.onReceiveValue(null)
                 fileChooserCallback = filePathCallback
                 return try {
-                    val request = fileChooserParams.createIntent()
-                    startActivityForResult(Intent.createChooser(request, "Choose media files"), REQUEST_FILES)
+                    // Mixed extension-only entries (GLB/FBX/HTML) can otherwise inherit an image MIME.
+                    val request = fileChooserParams.createIntent().apply {
+                        type = "*/*"
+                        removeExtra(Intent.EXTRA_MIME_TYPES)
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivityForResult(Intent.createChooser(request, "Choose files or 3D models"), REQUEST_FILES)
                     true
                 } catch (_: Exception) {
                     fileChooserCallback = null

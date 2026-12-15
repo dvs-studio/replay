@@ -62,6 +62,7 @@ def convert(source_name,output_name,helpers=()):
 
 def main():
     convert("OrbitControls.js","three.umd.OrbitControls.js")
+    convert("loaders/DRACOLoader.js","three.umd.DRACOLoader.js")
     for name in ("GLTFLoader","OBJLoader","STLLoader","PLYLoader","TDSLoader"):
         helper=("utils/BufferGeometryUtils.js",) if name=="GLTFLoader" else ()
         convert("loaders/"+name+".js","three.umd."+name+".js",helper)

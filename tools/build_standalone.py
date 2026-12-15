@@ -35,6 +35,9 @@ def main():
         ("LWOLoader", VENDOR / "three" / "three.umd.LWOLoader.js"),
         ("FBXLoader", VENDOR / "three" / "three.umd.FBXLoader.js"),
         ("BVHLoader", VENDOR / "three" / "three.umd.BVHLoader.js"),
+        ("draco-wasm-wrapper", VENDOR / "three" / "draco" / "gltf" / "draco_wasm_wrapper.js"),
+        ("draco-decoder-wasm", VENDOR / "three" / "draco" / "gltf" / "draco_decoder.wasm"),
+        ("draco-decoder-js", VENDOR / "three" / "draco" / "gltf" / "draco_decoder.js"),
     ]
     blocks = [start, "\n<!-- Third-party code below is Base64-embedded and loaded on demand. -->"]
     for key, path in sources:

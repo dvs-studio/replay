@@ -2612,7 +2612,7 @@ select.ddl{ background:var(--bg2); border:1px solid var(--line); border-radius:.
 <div id="toast"></div>
 <div id="dropHint">Drop media to open</div>
 
-<input type="file" id="filePicker" multiple accept="image/*,video/*,audio/*,.glb,.gltf,.obj,.mtl,.stl,.ply,.fbx,.3ds,.lwo,.lws,.usdz,.avi,.m4v,.mov,.flac,.m4a,.opus,.weba,.svg,.avif" class="hidden">
+<input type="file" id="filePicker" multiple accept="image/*,video/*,audio/*,text/html,text/css,text/javascript,application/json,.html,.htm,.xhtml,.css,.js,.mjs,.json,.txt,.xml,.glb,.gltf,.obj,.mtl,.stl,.ply,.fbx,.bvh,.3ds,.lwo,.lws,.usdz,.avi,.m4v,.mov,.flac,.m4a,.opus,.weba,.svg,.avif" class="hidden">
 <input type="file" id="folderPicker" multiple webkitdirectory directory class="hidden">
 
 <script>
@@ -2661,8 +2661,10 @@ const CFG = {
     TDSLoader:     'three/three.umd.TDSLoader.js',
     LWOLoader:     'three/three.umd.LWOLoader.js',
     FBXLoader:     'three/three.umd.FBXLoader.js',
-    BVHLoader:     'three/three.umd.BVHLoader.js'
+    BVHLoader:     'three/three.umd.BVHLoader.js',
+    DRACOLoader:   'three/three.umd.DRACOLoader.js'
   },
+  DRACO_PATH: 'JS/three/draco/gltf/',
   IMAGE_EXT: ['jpg','jpeg','png','gif','webp','avif','bmp','svg','ico','tiff','tif','apng','jfif'],
   VIDEO_EXT: ['mp4','m4v','webm','ogg','ogv','mov','avi','mkv','wmv','mpg','mpeg','3gp','weba'],
   AUDIO_EXT: ['mp3','wav','ogg','oga','aac','m4a','flac','opus','mid','midi'],
@@ -2879,8 +2881,14 @@ function decodeEmbeddedVendor(node){
   for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
   return new TextDecoder('utf-8').decode(bytes);
 }
+function decodeEmbeddedBinary(node){
+  const binary=atob((node.textContent||'').trim());
+  const bytes=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  return bytes.buffer;
+}
 const LibLoader = {
-  threePromise:null, umdPromises:{},
+  threePromise:null, dracoPromise:null, umdPromises:{},
   ensureThree(){
     if (window.THREE){ State.libReady=true; return Promise.resolve(window.THREE); }
     if (this.threePromise) return this.threePromise;
@@ -2924,6 +2932,28 @@ const LibLoader = {
     }));
     return this.umdPromises[key];
   },
+  ensureDraco(){
+    if(this.dracoPromise)return this.dracoPromise;
+    this.dracoPromise=this.ensureUMD('DRACOLoader').then(()=>{
+      const loader=new window.THREE.DRACOLoader();
+      const wrapper=document.getElementById('vendor-draco-wasm-wrapper');
+      const wasm=document.getElementById('vendor-draco-decoder-wasm');
+      const fallback=document.getElementById('vendor-draco-decoder-js');
+      if(wrapper&&wasm&&fallback){
+        const original=loader._loadLibrary.bind(loader);loader.setDecoderPath('');
+        loader._loadLibrary=(name,type)=>{
+          if(name==='draco_wasm_wrapper.js')return Promise.resolve(decodeEmbeddedVendor(wrapper));
+          if(name==='draco_decoder.wasm')return Promise.resolve(decodeEmbeddedBinary(wasm));
+          if(name==='draco_decoder.js')return Promise.resolve(decodeEmbeddedVendor(fallback));
+          return original(name,type);
+        };
+      }else loader.setDecoderPath(CFG.DRACO_PATH);
+      loader.setDecoderConfig({type:typeof WebAssembly==='object'?'wasm':'js'});
+      loader.setWorkerLimit(2);
+      return loader;
+    }).catch(error=>{this.dracoPromise=null;throw error;});
+    return this.dracoPromise;
+  },
   parserFor(ext){
     return { glb:'GLTFLoader', gltf:'GLTFLoader', obj:'OBJLoader', stl:'STLLoader', ply:'PLYLoader', '3ds':'TDSLoader', lwo:'LWOLoader', fbx:'FBXLoader', bvh:'BVHLoader' }[ext]||null;
   }
@@ -2954,7 +2984,7 @@ function addToLibrary(files, pathHints, opts){
   Array.from(files||[]).forEach((f,i)=>{
     const path=pathHints?pathHints[i]:null;
     const e=makeEntry(f, path);
-    if (e.kind==='other' && !f.type) return;   // skip clearly non-media files from folder scans
+    if (e.kind==='other' && !f.type && !path) return;   // keep untyped GLTF sidecars such as .bin
     candidates.push(e);
   });
   if (!candidates.length) return [];
@@ -3506,78 +3536,104 @@ function paintSlider(s){
 // behaviour adapts to the active viewer through its ctx control surface.
 const Gesture = {
   bind(target, modeGetter, ctxGetter){
-    let down=false, sx=0, sy=0, lx=0, ly=0, t0=0, moved=0, lpFired=false, lpTimer=null;
-    let lastTap=0, pdx=0, pdy=0;
     const pointers=new Map();
-    let pinchD0=0, pinchFov0=0, pinchZoom0=0;
-    const cfg=()=> State.settings.gestures[modeGetter()] || {};
-    const emit=(a,x,y)=>{ const ctx=ctxGetter(); if(ctx) Gesture.run(a,ctx,x,y); };
-    target.addEventListener('pointerdown',(e)=>{
+    let primaryId=null,startX=0,startY=0,lastX=0,lastY=0,startTime=0,moved=0,lastTap=0;
+    let longPressTimer=null,longPressFired=false,multiTouch=false,previousDistance=0,previousCentroid=null;
+    const cfg=()=>State.settings.gestures[modeGetter()]||{};
+    const context=()=>ctxGetter();
+    const emit=(action,x,y)=>{const ctx=context();if(ctx)Gesture.run(action,ctx,x,y);};
+    const stopLong=()=>{if(longPressTimer!==null){clearTimeout(longPressTimer);longPressTimer=null;}};
+    const reset=()=>{stopLong();pointers.clear();primaryId=null;multiTouch=false;previousDistance=0;previousCentroid=null;moved=0;longPressFired=false;};
+    const pair=()=>{const p=Array.from(pointers.values());return p.length<2?null:[p[0],p[1]];};
+    const distance=p=>Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
+    const center=p=>({x:(p[0].x+p[1].x)*.5,y:(p[0].y+p[1].y)*.5});
+    target.addEventListener('pointerdown',e=>{
+      const first=pointers.size===0;
       pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-      if (pointers.size===2){
-        const p=[...pointers.values()];
-        pinchD0=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
-        const ctx=ctxGetter();
-        pinchFov0 = ctx&&ctx.getFov? ctx.getFov():75;
-        pinchZoom0= ctx&&ctx.getZoom? ctx.getZoom():1;
-        clearTimeout(lpTimer);
+      try{target.setPointerCapture(e.pointerId);}catch(_){}
+      if(first){
+        primaryId=e.pointerId;startX=lastX=e.clientX;startY=lastY=e.clientY;
+        startTime=performance.now();moved=0;longPressFired=false;multiTouch=false;
+        const c=cfg();stopLong();
+        if(c.longPress&&c.longPress!=='none'){
+          const id=e.pointerId;
+          longPressTimer=setTimeout(()=>{
+            if(primaryId===id&&pointers.size===1&&moved<=8){longPressFired=true;emit(c.longPress,e.clientX,e.clientY);}
+          },520);
+        }
+      }else if(pointers.size>=2&&!multiTouch){
+        multiTouch=true;stopLong();lastTap=0;
+        if(longPressFired){const ctx=context();if(ctx&&ctx.endSpeedBoost)ctx.endSpeedBoost();}
+        longPressFired=false;
+        const p=pair();if(p){previousDistance=Math.max(1,distance(p));previousCentroid=center(p);}
       }
-      down=true; moved=0; lpFired=false; sx=lx=e.clientX; sy=ly=e.clientY; t0=performance.now(); pdx=e.clientX; pdy=e.clientY;
-      try{ target.setPointerCapture(e.pointerId); }catch(_){}
-      clearTimeout(lpTimer);
-      lpTimer=setTimeout(()=>{ const c=cfg();
-        if (c.longPress && c.longPress!=='none'){ lpFired=true; emit(c.longPress,e.clientX,e.clientY); } }, 520);
     });
-    target.addEventListener('pointermove',(e)=>{
-      if(!down) return;
+    target.addEventListener('pointermove',e=>{
+      if(!pointers.has(e.pointerId))return;
       pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-      const dx=e.clientX-lx, dy=e.clientY-ly;
-      lx=e.clientX; ly=e.clientY; moved+=Math.abs(dx)+Math.abs(dy);
-      const ctx=ctxGetter(); if(!ctx) return;
+      const ctx=context();if(!ctx)return;
       const c=cfg();
-      if (pointers.size>=2){
-        const p=[...pointers.values()];
-        const d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
-        if (c.pinch==='zoom'&&ctx.zoomBy) ctx.zoomBy((d-pinchD0)*0.004, true);
-        if (c.pinch==='fov'&&ctx.setFov) ctx.setFov(Math.max(20,Math.min(110, pinchFov0*(pinchD0/Math.max(1,d)))));
-        if (c.twoFinger==='pan'&&ctx.panBy) ctx.panBy(e.clientX-pdx, e.clientY-pdy);
-        pdx=e.clientX; pdy=e.clientY;
-        return;
+      if(multiTouch||pointers.size>=2){
+        if(e.cancelable)e.preventDefault();
+        multiTouch=true;stopLong();
+        const p=pair();if(!p)return;
+        const d=Math.max(1,distance(p)),mid=center(p);
+        if(!ctx.nativeTouchControls&&previousDistance>0){
+          const ratio=d/previousDistance;
+          if(c.pinch==='zoom'&&ctx.zoomBy&&Number.isFinite(ratio)&&ratio>0){
+            const amount=modeGetter()==='model'?1-1/ratio:ratio-1;
+            ctx.zoomBy(Math.max(-.5,Math.min(.5,amount)));
+          }else if(c.pinch==='fov'&&ctx.setFov&&ctx.getFov&&Number.isFinite(ratio)&&ratio>0){
+            ctx.setFov(Math.max(20,Math.min(110,ctx.getFov()/ratio)));
+          }
+          if(c.twoFinger==='pan'&&ctx.panBy&&previousCentroid)ctx.panBy(mid.x-previousCentroid.x,mid.y-previousCentroid.y);
+        }
+        previousDistance=d;previousCentroid=mid;return;
       }
-      if (moved>8) clearTimeout(lpTimer);
-      if (c.hswipe==='rotate'&&ctx.rotateBy) ctx.rotateBy(dx*-0.0045, dy*-0.0045);
-      else if (c.hswipe==='orbit'&&ctx.orbitBy) ctx.orbitBy(dx,dy);
-      else if (c.hswipe==='pan'&&ctx.panBy) ctx.panBy(dx,dy);
-      else if (c.hswipe==='prevNext'&&ctx.swipeThreshold) ctx.swipeThreshold(dx);
+      if(e.pointerId!==primaryId||ctx.nativeTouchControls)return;
+      const dx=e.clientX-lastX,dy=e.clientY-lastY;
+      lastX=e.clientX;lastY=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+      if(moved>8)stopLong();
+      if(c.hswipe==='rotate'&&ctx.rotateBy)ctx.rotateBy(dx*-.0045,dy*-.0045);
+      else if(c.hswipe==='orbit'&&ctx.orbitBy)ctx.orbitBy(dx,dy);
+      else if(c.hswipe==='pan'&&ctx.panBy)ctx.panBy(dx,dy);
+      else if(c.hswipe==='prevNext'&&ctx.swipeThreshold)ctx.swipeThreshold(dx);
     });
-    const up=(e)=>{
+    const finish=(e,cancelled)=>{
+      if(!pointers.has(e.pointerId))return;
+      const wasMulti=multiTouch||pointers.size>1;
       pointers.delete(e.pointerId);
-      if (!down) return; down=false; clearTimeout(lpTimer);
-      if (pointers.size===0){ pinchD0=0; }
-      const dt=performance.now()-t0, dx=e.clientX-sx, dy=e.clientY-sy;
-      const c=cfg();
-      if (lpFired){ const ctx=ctxGetter(); if(ctx&&ctx.endSpeedBoost) ctx.endSpeedBoost(); lpFired=false; return; }
-      if (dt<280 && Math.abs(dx)<14 && Math.abs(dy)<14){          // TAP / DOUBLE-TAP
-        const now=performance.now();
-        if (now-lastTap<320){ lastTap=0; if(c.doubleTap&&c.doubleTap!=='none') emit(c.doubleTap,e.clientX,e.clientY); }
-        else { lastTap=now; const tt=now;
-          setTimeout(()=>{ if(lastTap===tt){ lastTap=0; if(c.tap&&c.tap!=='none') emit(c.tap,0,0); } },330); }
+      if(wasMulti){
+        stopLong();
+        if(pointers.size===0)reset();
+        else{const p=pair();previousDistance=p?Math.max(1,distance(p)):0;previousCentroid=p?center(p):null;}
         return;
       }
-      const horiz=Math.abs(dx)>64 && Math.abs(dx)>Math.abs(dy)*1.5;
-      if (horiz){
-        const a=c.hswipe;
-        if (a==='seek'){ const ctx=ctxGetter(); if(ctx&&ctx.seekBy) ctx.seekBy(dx>0?10:-10); }
-        else if (a==='prevNext'){ stepMedia(dx<0?1:-1); }
-        // rotate/orbit handled continuously during move
+      if(e.pointerId!==primaryId)return;
+      stopLong();
+      const ctx=context();
+      if(longPressFired){if(ctx&&ctx.endSpeedBoost)ctx.endSpeedBoost();reset();return;}
+      const dt=performance.now()-startTime,dx=e.clientX-startX,dy=e.clientY-startY;
+      reset();if(cancelled)return;
+      const c=cfg();
+      if(dt<280&&Math.abs(dx)<14&&Math.abs(dy)<14){
+        const now=performance.now();
+        if(now-lastTap<320){lastTap=0;if(c.doubleTap&&c.doubleTap!=='none')emit(c.doubleTap,e.clientX,e.clientY);}
+        else{lastTap=now;const tapAt=now;setTimeout(()=>{if(lastTap===tapAt){lastTap=0;if(c.tap&&c.tap!=='none')emit(c.tap,0,0);}},330);}
+        return;
+      }
+      if(Math.abs(dx)>64&&Math.abs(dx)>Math.abs(dy)*1.5){
+        if(c.hswipe==='seek'){const current=context();if(current&&current.seekBy)current.seekBy(dx>0?10:-10);}
+        else if(c.hswipe==='prevNext')stepMedia(dx<0?1:-1);
       }
     };
-    target.addEventListener('pointerup',up);
-    target.addEventListener('pointercancel',(e)=>{ pointers.delete(e.pointerId); down=false; clearTimeout(lpTimer); });
-    target.addEventListener('wheel',(e)=>{                    // mouse wheel zoom / FOV
-      const ctx=ctxGetter(); if(!ctx) return;
-      if (ctx.zoomBy && modeGetter()!=='pano'){ e.preventDefault(); ctx.zoomBy(-e.deltaY*0.0016); }
-      else if (ctx.setFov && ctx.getFov){ e.preventDefault(); ctx.setFov(Math.max(20,Math.min(110,ctx.getFov()+e.deltaY*0.05))); }
+    target.addEventListener('pointerup',e=>finish(e,false));
+    target.addEventListener('pointercancel',e=>finish(e,true));
+    target.addEventListener('lostpointercapture',e=>finish(e,true));
+    target.addEventListener('wheel',e=>{
+      const ctx=context();if(!ctx||ctx.nativeWheelControls)return;
+      if(ctx.zoomBy&&modeGetter()!=='pano'){e.preventDefault();ctx.zoomBy(-e.deltaY*.0016);}
+      else if(ctx.setFov&&ctx.getFov){e.preventDefault();ctx.setFov(Math.max(20,Math.min(110,ctx.getFov()+e.deltaY*.05)));}
     },{passive:false});
   },
   run(action, ctx, x, y){
@@ -4444,22 +4500,23 @@ Viewers.model = {
     const parserKey=LibLoader.parserFor(entry.ext);
     if(!parserKey)return Promise.reject(new Error('No parser is available for .'+entry.ext+' files. Supported model and animation formats: GLB, glTF, OBJ, STL, PLY, 3DS, LWO, FBX and BVH.'));
     const self=this;
-    return LibLoader.ensureUMD(parserKey).then(LoaderClass=>{
+    return LibLoader.ensureUMD(parserKey).then(async LoaderClass=>{
       self.initGL(canvas);
+      const manager=self.createBrowserLoadingManager(entry);
       const url=entryURL(entry);
-      if(entry.ext==='3ds')return new Promise((resolve,reject)=>new LoaderClass().load(url,resolve,undefined,error=>reject(new Error('3DS parse failed: '+((error&&error.message)||'invalid 3DS data')))));
-      if(entry.ext==='lwo')return new Promise((resolve,reject)=>new LoaderClass().load(url,data=>{
+      if(entry.ext==='3ds')return new Promise((resolve,reject)=>new LoaderClass(manager).load(url,resolve,undefined,error=>reject(new Error('3DS parse failed: '+((error&&error.message)||'invalid 3DS data')))));
+      if(entry.ext==='lwo')return new Promise((resolve,reject)=>new LoaderClass(manager).load(url,data=>{
         const group=new self.THREE.Group();group.name=entry.name;
         (data&&Array.isArray(data.meshes)?data.meshes:[]).forEach(mesh=>group.add(mesh));
         if(!group.children.length)return reject(new Error('LWO parsed but contained no displayable mesh layers.'));
         resolve(group);
       },undefined,error=>reject(new Error('LWO parse failed: '+((error&&error.message)||'invalid LightWave object')))));
-      if(entry.ext==='fbx')return new Promise((resolve,reject)=>new LoaderClass().load(url,object=>{
+      if(entry.ext==='fbx')return new Promise((resolve,reject)=>new LoaderClass(manager).load(url,object=>{
         object.name=object.name||entry.name;
         object.animations=Array.isArray(object.animations)?object.animations:[];
         resolve(object);
       },undefined,error=>reject(new Error('FBX parse failed: '+((error&&error.message)||'unsupported FBX variant or external texture dependency')))));
-      if(entry.ext==='bvh')return new Promise((resolve,reject)=>new LoaderClass().load(url,data=>{
+      if(entry.ext==='bvh')return new Promise((resolve,reject)=>new LoaderClass(manager).load(url,data=>{
         if(!data||!data.skeleton||!data.skeleton.bones||!data.skeleton.bones.length)return reject(new Error('BVH file parsed but did not contain a usable skeleton.'));
         const group=new self.THREE.Group();group.name=entry.name;
         const boneRoot=data.skeleton.bones[0];group.add(boneRoot);
@@ -4467,16 +4524,18 @@ Viewers.model = {
         resolve(group);
       },undefined,error=>reject(new Error('BVH parse failed: '+((error&&error.message)||'invalid BVH hierarchy or motion data')))));
       if(entry.ext==='obj')return self.loadOBJ(url,entry);
-      if(entry.ext==='stl')return new Promise((resolve,reject)=>new LoaderClass().load(url,geometry=>{
+      if(entry.ext==='stl')return new Promise((resolve,reject)=>new LoaderClass(manager).load(url,geometry=>{
         if(geometry.attributes.position&&!geometry.attributes.normal)geometry.computeVertexNormals();
         resolve(new self.THREE.Mesh(geometry,new self.THREE.MeshStandardMaterial({color:0xb8c4dd,metalness:.12,roughness:.68,side:self.THREE.DoubleSide})));
       },undefined,error=>reject(new Error('STL parse failed: '+((error&&error.message)||'read error')))));
-      if(entry.ext==='ply')return new Promise((resolve,reject)=>new LoaderClass().load(url,geometry=>{
+      if(entry.ext==='ply')return new Promise((resolve,reject)=>new LoaderClass(manager).load(url,geometry=>{
         if(geometry.attributes.position&&!geometry.attributes.normal)geometry.computeVertexNormals();
         const colored=!!geometry.attributes.color;
         resolve(new self.THREE.Mesh(geometry,new self.THREE.MeshStandardMaterial({vertexColors:colored,color:colored?0xffffff:0xb8c4dd,metalness:.08,roughness:.72,side:self.THREE.DoubleSide})));
       },undefined,error=>reject(new Error('PLY parse failed: '+((error&&error.message)||'read error')))));
-      return new Promise((resolve,reject)=>new LoaderClass().load(url,gltf=>{
+      const gltfLoader=new LoaderClass(manager);
+      gltfLoader.setDRACOLoader(await LibLoader.ensureDraco());
+      return new Promise((resolve,reject)=>gltfLoader.load(url,gltf=>{
         const scene=gltf.scene||gltf.scenes&&gltf.scenes[0];
         if(!scene)return reject(new Error('glTF parsed but did not contain a scene.'));
         scene.animations=Array.isArray(gltf.animations)?gltf.animations:[];
@@ -4524,6 +4583,29 @@ Viewers.model = {
     };
     addEventListener('resize',resize);this.cleanupFns.push(()=>removeEventListener('resize',resize));resize();
     if(!this.bound){Gesture.bind(canvas,()=>'model',()=>Viewers.model.fallbackCtx());this.bound=true;}
+  },
+  createBrowserLoadingManager(entry){
+    const manager=new this.THREE.LoadingManager(),byPath=new Map(),byName=new Map();
+    const key=value=>String(value||'').replace(/\\/g,'/').replace(/^\/+/,'').toLowerCase();
+    State.library.forEach(item=>{
+      if(!item.path||!item.file)return;
+      byPath.set(key(item.path),item);
+      const name=key(item.path.split('/').pop());
+      if(!byName.has(name))byName.set(name,item);
+    });
+    const basePath=String(entry.path||entry.name).split('/').map(encodeURIComponent).join('/');
+    manager.setURLModifier(raw=>{
+      const value=String(raw||'');
+      if(/^(data:|blob:|https?:|file:)/i.test(value))return value;
+      try{
+        const resolved=new URL(value,'https://replay-files.invalid/files/'+basePath);
+        if(resolved.hostname!=='replay-files.invalid'||!resolved.pathname.startsWith('/files/'))return value;
+        const relative=decodeURIComponent(resolved.pathname.slice('/files/'.length));
+        const match=byPath.get(key(relative))||byName.get(key(relative.split('/').pop()));
+        return match?entryURL(match):value;
+      }catch(_){return value;}
+    });
+    return manager;
   },
   loadOBJ(url){
     const THREE=this.THREE,loader=new THREE.OBJLoader();
