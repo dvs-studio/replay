@@ -14,7 +14,7 @@ Keep this mobile package independent from the desktop root app. It is plain HTML
 The gallery uses standard HTML file inputs. Android System WebView routes these through WebChromeClient.onShowFileChooser in the native wrapper. Folder selection supports:
 1. window.showDirectoryPicker where available.
 2. window.WtaDirectory when WebToApp Native Bridge Folder capability is enabled.
-3. window.ReplayDirectory, an adapter for the native ReplayBridge read-only SAF folder API.
+3. window.ReplayDirectory, an adapter for the native ReplayBridge SAF file and MediaStore APIs.
 4. a webkitdirectory input fallback when the host browser supports it.
 
 The native Android file manager is separate from the media gallery. It lists all items in a selected SAF tree, previews supported formats, and offers Open with / Share for unsupported files. It exposes rename, copy and move where provider permissions/capability flags allow them. There is no standalone Delete action. Folder scanning uses virtual native URLs, avoiding bulk materialization of every selected file into JS memory.
@@ -22,7 +22,7 @@ The native Android file manager is separate from the media gallery. It lists all
 Keep file input acceptance broad for image, audio, video, HTML and 3D formats. Preserve each file's relative path for HTML assets and model sidecars.
 
 ## Offline HTML viewer
-Viewers.html is separate from Viewers.image and the 3D renderer. In browser wrappers it parses HTML with DOMParser, rewrites selected local assets to Blob URLs and loads the sanitized document in a sandboxed iframe. In the native Kotlin app, it opens the selected SAF-tree path under https://replay-files.invalid/files/..., served by a second WebViewAssetLoader on an isolated origin; this supports normal relative navigation, local module graphs, fetch/XHR and WASM without starting a server.
+Viewers.html is separate from Viewers.image and the 3D renderer. In browser wrappers it parses HTML with DOMParser, rewrites selected local assets to Blob URLs and loads the sanitized document in a sandboxed iframe. In the native Kotlin app, it opens the selected SAF-tree path under https://replay-files.invalid/files/..., served by a second WebViewAssetLoader on an isolated origin; this supports normal relative navigation, local module graphs, fetch/XHR and WASM without starting a server. Shared MediaStore images, videos and audio are served through the /media/ route.
 
 Security boundaries:
 - Keep the browser-wrapper iframe sandbox without allow-same-origin. In the native app, allow-same-origin is permitted only on the separate replay-files.invalid origin, never on the parent appassets.androidplatform.net origin.
@@ -32,7 +32,7 @@ Security boundaries:
 - Revoke Blob URLs when leaving/replacing the HTML document.
 - Do not relax the CSP to make an example page work.
 
-Supported target: ordinary static HTML documents whose local dependencies have been imported in the same folder selection. Module dependency graphs, WASM, service workers, runtime fetch/XHR, local storage with an origin, or arbitrary server routes need a local HTTP origin.
+Native Android HTML preview supports relative navigation, same-origin local fetch/XHR, module resources and WASM through the virtual folder origin. The preview remains read-only, network-restricted and sandboxed. Service-worker and provider-specific behaviors still require device verification.
 
 ## WebToApp integration
 The upstream HTML app type imports a folder or ZIP. For directory browsing, the user must explicitly enable the Folder capability under Special settings → Native Bridge and use System WebView. GeckoView does not expose WtaDirectory. Keep the built-in HTML file input working when the bridge is disabled.
@@ -62,7 +62,7 @@ ReplayBridge methods: `directoryInfo`, `pickDirectory`, `listDirectory`, `readDi
 ## Required next steps
 1. Dispatch `.github/workflows/build-android.yml` on GitHub Actions to run Gradle `:app:assembleDebug` / `:app:assembleRelease` and `apksigner` verification (no JDK/Gradle/Android SDK is present in this web container).
 2. Test on a real Android phone: adaptive/monochrome/notification icons, Android picker callback, SAF tree grant, persistence after process death, HTML local assets (including `srcset`), lower-third HTML viewer controls, and viewer navigation.
-3. Implement `Android/LOCAL_HTTP_ORIGIN_DESIGN.md` when dynamic `fetch`/`XHR`, ES module imports, WASM, or service workers are required without weakening `Viewers.html`'s default CSP/sandbox.
+3. Keep `Android/LOCAL_HTTP_ORIGIN_DESIGN.md` aligned with the implemented virtual-origin, SAF and MediaStore architecture.
 4. Test WebToApp in System WebView with Folder enabled and disabled; verify the file-picker fallback.
 5. Verify the hosted URL path using `devilAPI/web2apk` after publishing `Android/site` via GitHub Pages.
 6. Profile memory when scanning large media folders.
