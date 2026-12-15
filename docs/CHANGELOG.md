@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.2-media-viewer — 2026-12-15
+- Repaired incremental multi-pointer pinch handling and pointer-release tracking in root and Android viewers; 3D camera input now uses its native OrbitControls path without duplicate wheel/pinch zoom.
+- Added Three.js r149 DRACOLoader and matching decoder assets to the source vendor build, standalone embedding, and Android runtime sync.
+- Improved model material normalization to retain supported PBR texture slots and multi-material slot order, with documented fallbacks for unsupported material models.
+- Added animated octahedral bone links and leaf markers for detected skeletons. This is a visual skeleton overlay, not cross-rig retargeting.
+- Corrected the native Android mixed-file chooser so model and HTML extensions are not narrowed to an image-only MIME selection.
+- Made eligible selected files await bounded temporary cache storage before preview; native URI and large direct-preview entries bypass duplicate web caching.
+- Android debug build and vendor/standalone generation workflows passed for commit 2e49fc3cbc757a9ccb96789010f3a769aea0734e; physical-device tests remain pending.
+
+
 ## 1.1.0 — 2026-12-14
 - Fixed browser/library scroll containers with constrained flex sizing and touch-safe vertical scrolling.
 - Added FBX and BVH loaders and integrated FBX/glTF animation clips plus BVH skeleton/motion preview.

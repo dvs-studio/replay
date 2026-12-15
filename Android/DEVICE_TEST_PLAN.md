@@ -1,6 +1,6 @@
 # Android Device Test Plan
 
-Status: implementation updates have been committed to `main`. GitHub Actions must validate HTML/JS syntax and the native debug build for the final commit. No physical Android device or external WebToApp/web2apk builder test has been completed. Treat provider-specific file operations, MediaStore permission combinations, video seeking and texture resolution as device acceptance tests, not as verified by CI.
+Status (2026-12-15): Android debug build, Android HTML/JS syntax validation, Three.js vendor generation and standalone rebuild passed in GitHub Actions for 2e49fc3cbc757a9ccb96789010f3a769aea0734e. No physical Android device or external WebToApp/web2apk builder test has been completed. Treat provider-specific file operations, pinch gestures, material appearance, bone overlay, MediaStore permission combinations, video seeking and texture resolution as device acceptance tests, not as verified by CI.
 
 ## Install and launch
 - Install the signed APK produced by Actions.
@@ -73,3 +73,24 @@ web2apk: publish Android/site with the Pages workflow; wrap its deployment URL; 
 - Run Build Replay Android with random signing and verify the generated PKCS12 keystore, alias, APK signature and certificate fingerprint. Random mode must use identical store/key passwords.
 - Confirm the second random-key APK cannot update the first without uninstall.
 - Add stable keystore secrets only in GitHub Settings → Secrets and variables → Actions; use stored signing and verify update behavior.
+
+
+## New 3D and gesture regression tests
+
+- Open an uncompressed GLB and a Draco-compressed GLB. Confirm the latter loads without an absent-decoder error in Android and root browser builds.
+- Test GLB with external .bin buffer and sibling texture files, including a folder containing untyped sidecar files.
+- Test an FBX ASCII and binary fixture, embedded and external textures, animation playback and model switching. Do not treat an FBX error mentioning Draco as proof that the FBX is Draco-compressed.
+- Use a model with multiple material slots/groups. Confirm that each slot remains assigned to its original group.
+- Test base colour, alpha/transparency, double-sided surfaces, normal/roughness/metalness maps, vertex colours and fallback materials.
+- Load a skinned GLB and FBX. Confirm octahedral bone links and leaf markers follow animation and disappear cleanly after switching models.
+- Test Mixamo/Rigify/Auto-Rig Pro retarget only after the supplied Mixamo fixture and target rigs are available. Record source rig, target rig and unmapped bones.
+- On a touch device, pinch inward/outward continuously without reset. Release either finger first, release both, trigger pointer cancel, then begin a fresh one-finger orbit. Repeat after repeated model switches.
+- On desktop, use wheel zoom and drag/orbit. Confirm zoom is applied once, not once by OrbitControls and again by Gesture.
+
+## Android storage-root assessment (future feature)
+
+- Verify ordinary SAF browsing works only within a user-selected persisted tree.
+- On Android 11+, verify the picker prevents selection of restricted shared-storage roots and protected application directories.
+- Do not mark root browsing complete through SAF if the system picker blocks that location.
+- If a reviewed All files access implementation is later approved, test permission-denied and permission-granted paths, Settings return, app resume and removable-volume behavior. Confirm the app still browses the SAF tree when special access is denied.
+- Keep standalone Delete absent throughout these tests.

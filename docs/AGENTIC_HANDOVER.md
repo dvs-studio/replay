@@ -26,12 +26,12 @@ The standalone HTML embeds the Three.js runtime and all supported loader wrapper
 ## Recent repairs and additions
 1. Repaired nested scrolling by giving the main home scroller and media grid explicit flex growth, min-height: 0, vertical overflow, touch scrolling and overscroll containment.
 2. Added FBXLoader and BVHLoader with official Three.js r149 sources; FBX support bundles its fflate and NURBS helper dependencies.
-3. Added BVH skeleton construction using the file's root bone plus SkeletonHelper, and connected its motion clip to AnimationMixer.
+3. Added a runtime-updated octahedral bone overlay for imported skeletons, with leaf-bone markers; animation clips remain connected to AnimationMixer.
 4. Retained GLTF animation clips rather than dropping them when selecting gltf.scene.
 5. Added model animation timeline, clip selector, play/pause and speed.
 6. Added turntable speed/direction/reset controls.
 7. Added a camera selector for cameras found in imported model scenes, with return to the orbit camera.
-8. Added robust material conversion: if a custom shader/material type cannot be rendered as a normal mesh material, preserve its base colour and available colour/alpha textures in MeshStandardMaterial.
+8. Added material conversion that preserves supported texture slots and multi-material slot order; unsupported legacy/custom materials receive a documented Standard/Physical fallback where possible.
 9. Improved model bounds handling and camera-distance framing, including geometry-less BVH skeletons.
 10. Replaced custom placeholder glyphs with Bootstrap Icons 1.11.3 MIT icon font; the font and CSS are embedded into the HTML.
 11. Added a single-file standalone builder which Base64-embeds Three.js and all required UMD add-ons.
@@ -52,10 +52,10 @@ FBX and BVH add-on wrappers are generated from official Three.js r149 modules by
 
 ## Honest limitations
 - Browser media decoder capabilities govern audio/video support.
-- External texture dependencies may not resolve from an isolated file selection because a blob URL does not provide the original directory structure.
+- External model sidecars are resolved through folder-aware LoadingManagers when the model was opened from an indexed folder; isolated single-file picks may not include every dependency.
 - Imported shader extensions that cannot compile are reduced to their base colour/available texture representation; this is a fallback, not full extension rendering.
 - The camera selector can preview cameras carried in the parsed scene; it cannot reconstruct camera metadata omitted by a parser.
-- Animation tracks play only when the imported file contains usable clip data. BVH previews its own skeleton; it is not a retargeting tool for an unrelated model.
+- Animation tracks play only when the imported file contains usable clip data. The octahedral overlay visualizes detected bones across supported model rigs; it is not yet a retargeting tool for an unrelated model.
 - Folder selection, file handles, orientation and fullscreen vary by browser.
 - WebXR headset presentation and casting are not claimed as complete.
 
@@ -99,6 +99,6 @@ Do not merge the Android clone back into the desktop root. Keep Android/site ass
 - .github/workflows/publish-android-site.yml publishes Android/site for the devilAPI web2apk URL workflow and browser testing. GitHub Pages must be enabled with GitHub Actions as the source.
 - Random-key APKs are not update-compatible with a subsequent random run. Use the stored key for stable updates and back it up securely off-repository.
 
-## Android validation still required
+## Android validation status — 2026-12-15
 
-See Android/DEVICE_TEST_PLAN.md. Local HTML/JS syntax checking and icon asset generation passed, but Gradle/Android SDK compilation in CI and physical Android device testing (file picker, tree-grant persistence, offline HTML assets, codec support, WebGL model viewer, WebToApp, and web2apk) are still required.
+The Android debug workflow and Three.js vendor/standalone workflow passed for code commit 2e49fc3cbc757a9ccb96789010f3a769aea0734e. The vendor workflow regenerated the standalone HTML and copied the pinned Draco loader/decoder into Android/site. These are CI results; physical-device pinch/model/material tests, SAF provider operations, WebToApp, and web2apk are still required. See Android/DEVELOPMENT_PROCEDURE.md and Android/DEVICE_TEST_PLAN.md.

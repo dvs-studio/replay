@@ -73,3 +73,18 @@ WebToApp and other browser wrappers retain the isolated static-asset fallback: t
 Edit the Android copy in site/ only for Android-specific viewer behavior. If root JS/ vendor runtime files change, copy the changed dependency blobs into site/JS/ and keep third-party notices synchronized. Root Universal-Media-Player.html remains the desktop baseline. Its vendor workflow regenerates the desktop Standalone HTML; it does not regenerate the Android copy.
 
 The native app loads Android/site as Android assets via WebViewAssetLoader. The main app bridge remains origin-locked to the top-level appassets document; it provides SAF list/read/rename/copy/move, MediaStore discovery and ACTION_VIEW/ACTION_SEND external handoff. No standalone delete command is exposed. Provider limitations are reported instead of bypassed. Toolchain: Android Gradle Plugin 8.7.3, Kotlin 2.0.21, Gradle 8.9, JDK 17, compile SDK 35, min SDK 24. CI verifies debug builds on Android changes and produces a signed release artifact on a manual run.
+
+
+## Full rebuild and AI Studio procedure
+
+See DEVELOPMENT_PROCEDURE.md for the complete native Android rebuild, SAF/MediaStore permissions, optional All files access assessment, file-manager operation rules, cache policy, HTML sandbox, 3D loader/rig plan and staged AI Studio implementation contract.
+
+Pinned toolchain: JDK 17, Gradle 8.9, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, SDK 35 and Build Tools 35.0.0.
+
+From the repository root:
+
+~~~bash
+gradle --no-daemon -p Android/native :app:assembleDebug
+~~~
+
+For an installed debug APK, use Android/native/app/build/outputs/apk/debug/app-debug.apk. For a signed release APK, use Actions → Build Replay Android → Run workflow and choose the appropriate signing mode. Random signing keys are disposable; use the securely stored certificate for update-compatible releases.
