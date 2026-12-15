@@ -1,6 +1,6 @@
 # Android Device Test Plan
 
-Status: HTML/JS syntax validation and icon asset generation passed locally on 2026-12-14 (`Android/site/index.html` script check via Node.js; adaptive/monochrome/notification drawables and 512px/mipmap PNGs verified). Native Gradle APK compilation was not run in this container (no JDK/Android SDK installed) and must be verified via `.github/workflows/build-android.yml`. No physical Android device, WebToApp, or web2apk builder test has been completed. The manual signed release workflow has not yet been dispatched.
+Status: implementation updates have been committed to `main`. GitHub Actions must validate HTML/JS syntax and the native debug build for the final commit. No physical Android device or external WebToApp/web2apk builder test has been completed. Treat provider-specific file operations, MediaStore permission combinations, video seeking and texture resolution as device acceptance tests, not as verified by CI.
 
 ## Install and launch
 - Install the signed APK produced by Actions.
@@ -9,11 +9,17 @@ Status: HTML/JS syntax validation and icon asset generation passed locally on 20
 - Rotate portrait/landscape, background/restore, relaunch after force-stop.
 - Verify status/navigation bars and Android back behavior.
 
-## Read-only filesystem access
-- Confirm no broad storage permission dialog appears and no MANAGE_EXTERNAL_STORAGE/write permission is declared.
-- Pick a test folder and confirm the app can list and read nested files only inside that granted tree.
-- Attempt traversal paths (../, encoded traversal, backslashes) and confirm they are rejected.
-- Confirm release-folder-access removes the persisted read grant.
+## SAF file manager and controlled file operations
+- Confirm there is no MANAGE_EXTERNAL_STORAGE or WRITE_EXTERNAL_STORAGE permission request.
+- Pick a folder through ACTION_OPEN_DOCUMENT_TREE and grant read/write when the provider offers it; confirm the app can browse only inside that selected tree.
+- Confirm list, open, and read operations work at the selected root and in nested directories.
+- Rename a file and a folder; verify provider-supported names update in place and unsupported operations return a clear message.
+- Copy a file, then copy a nested directory containing several files; verify destination content and names.
+- Move a file and directory. Test providers supporting DocumentsContract.moveDocument and providers that require the explicit copy-then-remove fallback.
+- Verify no standalone Delete action is present in the UI or bridge. Confirm a Move removes its source only after a successful copy when the provider lacks native move support.
+- Test duplicate names, read-only folders, failed copy streams, moving/copying a folder into itself or a descendant, cloud providers and SD cards.
+- Attempt traversal paths (../, encoded traversal, backslashes and null bytes) and confirm they are rejected.
+- Revoke/release the folder grant and verify file-manager operations stop working until another folder is selected.
 
 ## Native file picker
 - Select one image, several images, audio, video, GLB, FBX and an HTML document.
@@ -21,9 +27,17 @@ Status: HTML/JS syntax validation and icon asset generation passed locally on 20
 - Cancel the picker and check callbacks are cleared.
 - Test Downloads, Documents, SD card and cloud document providers.
 
-## Folder access
+## MediaStore discovery and folder scan
+- On Android 12, grant READ_EXTERNAL_STORAGE only when prompted by Scan shared media; verify visible images, video and audio are indexed.
+- On Android 13, grant each requested READ_MEDIA_IMAGES, READ_MEDIA_VIDEO and READ_MEDIA_AUDIO permission independently; verify partial permissions only expose accessible categories.
+- On Android 14+, test full access and selected-photos/video access using READ_MEDIA_VISUAL_USER_SELECTED. Confirm permission changes are reflected on the next foreground scan.
+- Verify MediaStore items preview using the virtual `/media/` origin and do not require a separate folder grant.
+- Confirm documents, archives, fonts, model files and other non-media items remain discoverable through SAF folder browsing rather than MediaStore.
+
+## Folder scan
 - Open a folder using ACTION_OPEN_DOCUMENT_TREE.
-- Browse root, nested folders and files.
+- Browse root, nested folders and files; test the 6,000-entry scan cap and 2,500-entry single-folder display cap.
+- Confirm native SAF folder scan indexes by virtual URL without materializing every media file into memory.
 - Confirm the selected HTML opens first when the folder includes one.
 - Verify relative paths, such as index.html, css/site.css and img/header.png.
 - Force-stop and relaunch; verify persisted SAF permission remains valid.
@@ -43,8 +57,10 @@ Prepare a folder containing index.html, about.html, css/style.css, js/app.js, im
 ## Media and 3D
 - Image: PNG, JPEG, GIF, WebP, AVIF; fit, zoom, pan and rotate.
 - Audio: MP3, AAC/M4A, WAV, FLAC/OGG where device codecs permit.
-- Video: H.264 MP4 and WebM where supported.
-- 3D: GLB, glTF dependencies, OBJ+MTL+textures, STL, PLY, FBX clips and BVH.
+- Video: H.264 MP4 and WebM where supported; test MediaStore playback, seeking and range behavior.
+- Unsupported types: choose Ask each time, Open with external app, and Keep in Replay in Interface Settings. Confirm Android's chooser receives a read-granted content URI. Test Share separately.
+- 3D: GLB, glTF external buffers/textures, FBX embedded/external textures, STL, PLY and BVH. Put textures beside the model, then test correct relative paths and intentionally stale/absolute paths to verify basename fallback scans the same folder. Confirm no remote model texture URL is fetched.
+- OBJ: current Android package includes OBJ geometry loader but not MTLLoader; verify current geometry rendering and record MTL texture support as a remaining loader-package limitation.
 - Switch models repeatedly and observe WebGL context/memory cleanup.
 - Test low-memory device with lowPower and pixel ratio cap enabled.
 
