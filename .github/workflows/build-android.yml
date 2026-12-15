@@ -112,12 +112,16 @@ jobs:
             KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
           else
             STORE_PASS="$(openssl rand -hex 24)"
-            KEY_PASS="$(openssl rand -hex 24)"
+            # The JDK default keystore format is PKCS12. PKCS12 uses the store
+            # password to protect the private key; a distinct -keypass is ignored.
+            KEY_PASS="$STORE_PASS"
             KEY_ALIAS="replay"
-            keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storepass "$STORE_PASS" \
+            keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$KEYSTORE" -storepass "$STORE_PASS" \
               -alias "$KEY_ALIAS" -keypass "$KEY_PASS" -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=DV Studio Replay, OU=Android, O=DV Studio, L=Local, ST=None, C=US"
           fi
+          # Fail early with a useful diagnostic if the keystore password or alias is wrong.
+          keytool -list -keystore "$KEYSTORE" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" >/dev/null
           "$TOOLS/zipalign" -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/replay-aligned.apk"
           "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" \
