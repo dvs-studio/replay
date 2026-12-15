@@ -3545,8 +3545,10 @@ function nativeEntryForItem(item, api){
   return entry;
 }
 async function runNativeExternalAction(api, path, share){
-  const result=share?await api.share(path):await api.openExternal(path);
-  if(!result||!result.ok)toast((result&&result.message)||'Android could not hand this file to another application.',3800);
+  try{
+    const result=share?await api.share(path):await api.openExternal(path);
+    if(!result||!result.ok)toast((result&&result.message)||'Android could not hand this file to another application.',3800);
+  }catch(error){toast('External app handoff failed: '+(error.message||error),3800);}
 }
 function openUnsupportedNativeItem(item, api, restoreManager){
   const mode=State.settings.unsupportedFileAction||'ask';
@@ -3589,6 +3591,7 @@ async function openAndroidFileManager(startPath){
   const refreshButton=el('button',{class:'btn',text:'Refresh',onclick:()=>refresh()});
   const useFolderButton=el('button',{class:'btn primary hidden',text:'Use this folder',onclick:()=>finishTarget()});
   const footer=[useFolderButton,refreshButton,closeButton];
+  body.append(header,status,targetNote,list,actions);
   function showManagerDialog(){Dialogs.open('File manager',body,footer);}
   function parentPath(path){const p=String(path||'').replace(/\/+$/,'');const i=p.lastIndexOf('/');return i<0?'':p.slice(0,i);}
   function pathName(path){return path?path.split('/').pop():'Selected folder';}
@@ -3623,11 +3626,8 @@ async function openAndroidFileManager(startPath){
     await refresh();
   }
   async function finishTarget(){
-    if(!state.selected||state.selected.directory){
-      const source=state.targetSource;
-      if(!source){toast('Select a file or folder first.');return;}
-    }
     const source=state.targetSource;
+    if(!source){toast('Select a file or folder first.');return;}
     const destination=state.path;
     if(!source){toast('The source item is no longer selected.');return;}
     const result=state.targetMode==='copy'
@@ -3653,7 +3653,7 @@ async function openAndroidFileManager(startPath){
       actions.append(button('Open with…',()=>runNativeExternalAction(api,item.path,false)));
       actions.append(button('Share…',()=>runNativeExternalAction(api,item.path,true)));
     }
-    const canWrite=!!info.writable && item.writable!==false;
+    const canWrite=!!info.writable;
     if(canWrite){
       actions.append(button('Rename…',showRename));
       actions.append(button('Copy to…',()=>{state.targetSource=item;state.targetSourceParent=state.path;beginTarget('copy');}));
