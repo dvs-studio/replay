@@ -5082,11 +5082,46 @@ Viewers.model = {
     if(!this.bound){Gesture.bind(canvas,()=>'model',()=>Viewers.model.fallbackCtx());this.bound=true;}
   },
   loadOBJ(url,manager){
-    const THREE=this.THREE,loader=new THREE.OBJLoader(manager);
-    return new Promise((resolve,reject)=>loader.load(url,object=>{
-      object.traverse(mesh=>{if(mesh.isMesh&&!mesh.material)mesh.material=new THREE.MeshStandardMaterial({color:0xc7d2e8,roughness:.72,metalness:.06,side:THREE.DoubleSide});});
-      resolve(object);
-    },undefined,error=>reject(new Error('OBJ parse failed: '+((error&&error.message)||'read error')))));
+    const THREE=this.THREE;
+    return new Promise((resolve,reject)=>{
+      new THREE.FileLoader(manager).load(url,text=>{
+        const finish=materials=>{
+          try{
+            if(materials)materials.preload();
+            const loader=new THREE.OBJLoader(manager);
+            if(materials)loader.setMaterials(materials);
+            const object=loader.parse(text);
+            object.traverse(mesh=>{
+              if(mesh.isMesh&&!mesh.material)mesh.material=new THREE.MeshStandardMaterial({
+                color:0xc7d2e8,roughness:.72,metalness:.06,side:THREE.DoubleSide
+              });
+            });
+            resolve(object);
+          }catch(error){reject(new Error('OBJ parse failed: '+((error&&error.message)||'invalid geometry or material')));}
+        };
+        const materialLine=String(text).split(/\\r?\\n/).map(line=>line.match(/^\\s*mtllib\\s+(.+?)\\s*$/i)).find(Boolean);
+        if(!materialLine){finish(null);return;}
+        const reference=materialLine[1].trim().replace(/^["']|["']$/g,'').replace(/\\\\/g,'/');
+        LibLoader.ensureUMD('MTLLoader').then(()=>{
+          let materialUrl;
+          try{materialUrl=new URL(reference,url).href;}
+          catch(_){
+            const base=String(url).slice(0,String(url).lastIndexOf('/')+1);
+            materialUrl=base+encodeURIComponent(reference.split('/').pop());
+          }
+          try{materialUrl=manager.resolveURL(materialUrl);}catch(_){}
+          const materialLoader=new THREE.MTLLoader(manager);
+          try{materialLoader.setResourcePath(new URL('.',materialUrl).href);}catch(_){}
+          materialLoader.load(materialUrl,creator=>finish(creator),undefined,error=>{
+            console.warn('OBJ material library could not be loaded; showing geometry with fallback material.',error);
+            finish(null);
+          });
+        }).catch(error=>{
+          console.warn('MTLLoader unavailable; showing OBJ geometry with fallback material.',error);
+          finish(null);
+        });
+      },undefined,error=>reject(new Error('OBJ read failed: '+((error&&error.message)||'file could not be read'))));
+    });
   },
   prepareMaterials(root){
     const THREE=this.THREE;
