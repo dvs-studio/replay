@@ -1,9 +1,14 @@
 package com.dvstudio.replay
 
+import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ContentUris
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.Base64
 import android.webkit.ValueCallback
@@ -14,6 +19,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import androidx.documentfile.provider.DocumentFile
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
@@ -32,12 +39,15 @@ class MainActivity : Activity() {
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var pendingFolderReply: JavaScriptReplyProxy? = null
     private var pendingFolderMessageId: String? = null
+    private var pendingMediaReply: JavaScriptReplyProxy? = null
     private val preferences by lazy { getSharedPreferences("replay-directory", MODE_PRIVATE) }
 
     companion object {
         private const val REQUEST_FILES = 7101
         private const val REQUEST_DIRECTORY = 7102
+        private const val REQUEST_MEDIA_ACCESS = 7103
         private const val DIRECTORY_KEY = "tree_uri"
+        private const val DIRECTORY_FLAGS_KEY = "tree_flags"
         private const val START_URL = "https://appassets.androidplatform.net/assets/index.html"
         private const val BRIDGE_ORIGIN = "https://appassets.androidplatform.net"
         private const val PREVIEW_HOST = "replay-files.invalid"
@@ -61,6 +71,7 @@ class MainActivity : Activity() {
         val previewAssetLoader = WebViewAssetLoader.Builder()
             .setDomain(PREVIEW_HOST)
             .addPathHandler("/files/", ReadOnlyTreePathHandler())
+            .addPathHandler("/media/", MediaStorePathHandler())
             .build()
 
         webView.settings.apply {
@@ -147,7 +158,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 runCatching {
                     val picker = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                     }
                     startActivityForResult(picker, REQUEST_DIRECTORY)
                 }.onFailure {
@@ -156,10 +167,19 @@ class MainActivity : Activity() {
             }
             return
         }
+        if (method == "requestMediaIndex") {
+            requestMediaIndex(replyProxy)
+            return
+        }
         val result = when (method) {
             "directoryInfo" -> directoryInfo()
             "listDirectory" -> listDirectory(args.optString("path"))
             "readDirectoryFile" -> readDirectoryFile(args.optString("path"), args.optLong("offset", 0), args.optInt("length", 196608))
+            "renameDirectoryItem" -> renameDirectoryItem(args.optString("path"), args.optString("newName"))
+            "copyDirectoryItem" -> copyDirectoryItem(args.optString("path"), args.optString("destination"), args.optString("newName"))
+            "moveDirectoryItem" -> moveDirectoryItem(args.optString("path"), args.optString("destination"))
+            "openExternalFile" -> openExternalFile(args.optString("path"), false)
+            "shareDirectoryFile" -> openExternalFile(args.optString("path"), true)
             "releaseDirectory" -> releaseDirectory()
             else -> errorJson("UNKNOWN_METHOD", "Unsupported folder operation.")
         }
@@ -191,8 +211,12 @@ class MainActivity : Activity() {
 
     private fun directoryInfo(): JSONObject {
         val root = rootDocument()
-        return JSONObject().put("ok", true).put("granted", root != null && root.canRead())
-            .put("readOnly", true).put("name", root?.name ?: "")
+        val grantedFlags = preferences.getInt(DIRECTORY_FLAGS_KEY, 0)
+        val readGranted = grantedFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0
+        val writeGranted = grantedFlags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0
+        return JSONObject().put("ok", true).put("granted", root != null && root.canRead() && readGranted)
+            .put("readOnly", !writeGranted).put("writable", root != null && root.canWrite() && writeGranted)
+            .put("name", root?.name ?: "")
     }
 
     private fun listDirectory(relativePath: String): JSONObject {
@@ -210,7 +234,11 @@ class MainActivity : Activity() {
                     .put("path", path)
                     .put("directory", item.isDirectory)
                     .put("size", if (item.isFile) item.length() else 0)
-                    .put("mime", item.type ?: ""))
+                    .put("mime", item.type ?: "")
+                    .put("writable", item.canWrite())
+                    .put("supportsRename", documentFlags(item.uri) and DocumentsContract.Document.FLAG_SUPPORTS_RENAME != 0)
+                    .put("supportsCopy", documentFlags(item.uri) and DocumentsContract.Document.FLAG_SUPPORTS_COPY != 0)
+                    .put("supportsMove", documentFlags(item.uri) and DocumentsContract.Document.FLAG_SUPPORTS_MOVE != 0))
             }
             JSONObject().put("ok", true).put("entries", entries).put("truncated", children.size > 2500)
         }.getOrElse { errorJson("LIST_FAILED", it.message ?: "Folder listing failed.") }
@@ -251,17 +279,299 @@ class MainActivity : Activity() {
     private fun releaseDirectory(): JSONObject {
         val uri = storedTreeUri()
         if (uri != null) {
-            runCatching {
-                contentResolver.releasePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
+            val flags = preferences.getInt(DIRECTORY_FLAGS_KEY, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            runCatching { contentResolver.releasePersistableUriPermission(uri, flags) }
         }
-        preferences.edit().remove(DIRECTORY_KEY).apply()
+        preferences.edit().remove(DIRECTORY_KEY).remove(DIRECTORY_FLAGS_KEY).apply()
         return JSONObject().put("ok", true).put("released", true)
     }
 
+
+
+
+    private fun documentFlags(uri: Uri): Int {
+        return runCatching {
+            contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(0) else 0
+            } ?: 0
+        }.getOrDefault(0)
+    }
+
+    private fun splitRelativePath(path: String): Pair<String, String>? {
+        if (path.isBlank() || path.contains('\\') || path.contains('\u0000')) return null
+        val parts = path.split('/')
+        if (parts.any { it.isBlank() || it == "." || it == ".." }) return null
+        val name = parts.last()
+        if (name.length > 240 || name.contains('/') || name.contains('\\')) return null
+        return parts.dropLast(1).joinToString("/") to name
+    }
+
+    private fun validDisplayName(name: String): Boolean {
+        return name.isNotBlank() && name.length <= 240 && name != "." && name != ".." &&
+            !name.contains('/') && !name.contains('\\') && !name.contains('\u0000')
+    }
+
+    private fun mimeForName(name: String, fallback: String? = null): String {
+        if (!fallback.isNullOrBlank() && fallback != "application/octet-stream") return fallback
+        val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return explicitMime(ext)
+            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+            ?: "application/octet-stream"
+    }
+
+    private fun renameDirectoryItem(relativePath: String, newName: String): JSONObject {
+        return runCatching {
+            val parts = splitRelativePath(relativePath)
+                ?: return errorJson("INVALID_PATH", "Choose a file or folder inside the selected directory.")
+            if (!validDisplayName(newName)) return errorJson("INVALID_NAME", "Enter a valid file or folder name.")
+            val parent = resolveDocument(parts.first)
+                ?: return errorJson("NOT_FOUND", "The parent folder could not be found.")
+            if (!parent.isDirectory || !parent.canWrite()) return errorJson("NOT_WRITABLE", "Android did not grant write access to this folder.")
+            if (parent.findFile(newName) != null) return errorJson("NAME_EXISTS", "An item with that name already exists.")
+            val source = parent.findFile(parts.second)
+                ?: return errorJson("NOT_FOUND", "The selected item no longer exists.")
+            val flags = documentFlags(source.uri)
+            if (flags and DocumentsContract.Document.FLAG_SUPPORTS_RENAME == 0) {
+                return errorJson("UNSUPPORTED", "This storage provider does not support renaming this item.")
+            }
+            val renamed = DocumentsContract.renameDocument(contentResolver, source.uri, newName)
+                ?: return errorJson("RENAME_FAILED", "Android's storage provider could not rename this item.")
+            val nextPath = listOf(parts.first, newName).filter { it.isNotEmpty() }.joinToString("/")
+            JSONObject().put("ok", true).put("path", nextPath).put("name", newName).put("uri", renamed.toString())
+        }.getOrElse { errorJson("RENAME_FAILED", it.message ?: "Rename failed.") }
+    }
+
+    private fun copyDocumentTo(source: DocumentFile, targetParent: DocumentFile, name: String, depth: Int, counter: IntArray): DocumentFile? {
+        if (depth > 48 || ++counter[0] > 10000 || !targetParent.canWrite() || targetParent.findFile(name) != null) return null
+        if (source.isDirectory) {
+            val destination = targetParent.createDirectory(name) ?: return null
+            for (child in source.listFiles()) {
+                val childName = child.name ?: continue
+                if (copyDocumentTo(child, destination, childName, depth + 1, counter) == null) return null
+            }
+            return destination
+        }
+        if (!source.isFile || !source.canRead()) return null
+        val destination = targetParent.createFile(mimeForName(source.name ?: name, source.type), name) ?: return null
+        val input = contentResolver.openInputStream(source.uri) ?: return null
+        val output = contentResolver.openOutputStream(destination.uri, "w") ?: return null
+        input.use { from -> output.use { to -> from.copyTo(to, 128 * 1024) } }
+        return destination
+    }
+
+    private fun copyDirectoryItem(relativePath: String, destinationPath: String, requestedName: String): JSONObject {
+        return runCatching {
+            val parts = splitRelativePath(relativePath)
+                ?: return errorJson("INVALID_PATH", "Choose a file or folder inside the selected directory.")
+            val sourceParent = resolveDocument(parts.first)
+                ?: return errorJson("NOT_FOUND", "The source folder could not be found.")
+            val source = sourceParent.findFile(parts.second)
+                ?: return errorJson("NOT_FOUND", "The source item no longer exists.")
+            val destination = resolveDocument(destinationPath)
+                ?: return errorJson("DESTINATION_NOT_FOUND", "The destination folder could not be found.")
+            if (!destination.isDirectory || !destination.canWrite()) return errorJson("NOT_WRITABLE", "The destination folder is not writable.")
+            val name = requestedName.takeIf { it.isNotBlank() } ?: (source.name ?: parts.second)
+            if (!validDisplayName(name)) return errorJson("INVALID_NAME", "The destination name is invalid.")
+            if (destination.findFile(name) != null) return errorJson("NAME_EXISTS", "An item with that name already exists; choose another name.")
+            val flags = documentFlags(source.uri)
+            val copiedUri = if (flags and DocumentsContract.Document.FLAG_SUPPORTS_COPY != 0 &&
+                source.uri.authority == destination.uri.authority) {
+                DocumentsContract.copyDocument(contentResolver, source.uri, destination.uri)
+            } else null
+            val copied = copiedUri?.let { DocumentFile.fromSingleUri(this, it) }
+                ?: copyDocumentTo(source, destination, name, 0, intArrayOf(0))
+                ?: return errorJson("COPY_FAILED", "The storage provider could not copy this item.")
+            val parentPath = destinationPath.trim('/')
+            val resultPath = listOf(parentPath, copied.name ?: name).filter { it.isNotEmpty() }.joinToString("/")
+            JSONObject().put("ok", true).put("path", resultPath).put("name", copied.name ?: name)
+        }.getOrElse { errorJson("COPY_FAILED", it.message ?: "Copy failed.") }
+    }
+
+    private fun moveDirectoryItem(relativePath: String, destinationPath: String): JSONObject {
+        return runCatching {
+            val parts = splitRelativePath(relativePath)
+                ?: return errorJson("INVALID_PATH", "Choose a file or folder inside the selected directory.")
+            val sourceParent = resolveDocument(parts.first)
+                ?: return errorJson("NOT_FOUND", "The source folder could not be found.")
+            val source = sourceParent.findFile(parts.second)
+                ?: return errorJson("NOT_FOUND", "The source item no longer exists.")
+            val destination = resolveDocument(destinationPath)
+                ?: return errorJson("DESTINATION_NOT_FOUND", "The destination folder could not be found.")
+            if (!destination.isDirectory || !destination.canWrite()) return errorJson("NOT_WRITABLE", "The destination folder is not writable.")
+            if (destination.uri == source.uri) return errorJson("INVALID_DESTINATION", "An item cannot be moved into itself.")
+            val name = source.name ?: parts.second
+            if (destination.findFile(name) != null) return errorJson("NAME_EXISTS", "An item with that name already exists in the destination.")
+            val flags = documentFlags(source.uri)
+            val movedUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                flags and DocumentsContract.Document.FLAG_SUPPORTS_MOVE != 0 &&
+                source.uri.authority == destination.uri.authority) {
+                DocumentsContract.moveDocument(contentResolver, source.uri, sourceParent.uri, destination.uri)
+            } else null
+            val movedName: String
+            if (movedUri != null) {
+                movedName = DocumentFile.fromSingleUri(this, movedUri)?.name ?: name
+            } else {
+                val canDeleteAsPartOfMove = flags and DocumentsContract.Document.FLAG_SUPPORTS_DELETE != 0
+                val copied = if (canDeleteAsPartOfMove) copyDocumentTo(source, destination, name, 0, intArrayOf(0)) else null
+                if (copied == null) return errorJson("UNSUPPORTED", "This provider does not support moving this item. Copy is available separately when supported.")
+                val removed = runCatching { DocumentsContract.deleteDocument(contentResolver, source.uri) }.getOrDefault(false)
+                if (!removed) return errorJson("MOVE_PARTIAL", "The copy was created, but the provider would not remove the original. The original was left untouched.")
+                movedName = copied.name ?: name
+            }
+            val resultPath = listOf(destinationPath.trim('/'), movedName).filter { it.isNotEmpty() }.joinToString("/")
+            JSONObject().put("ok", true).put("path", resultPath).put("name", movedName)
+        }.getOrElse { errorJson("MOVE_FAILED", it.message ?: "Move failed.") }
+    }
+
+    private fun openExternalFile(relativePath: String, share: Boolean): JSONObject {
+        return runCatching {
+            val file = resolveDocument(relativePath)
+                ?: return errorJson("NOT_FOUND", "The selected file could not be found.")
+            if (!file.isFile || !file.canRead()) return errorJson("NOT_READABLE", "The selected item cannot be opened.")
+            val mime = mimeForName(file.name ?: "", file.type)
+            val intent = if (share) {
+                Intent(Intent.ACTION_SEND).apply {
+                    type = mime
+                    putExtra(Intent.EXTRA_STREAM, file.uri)
+                }
+            } else {
+                Intent(Intent.ACTION_VIEW).apply { setDataAndType(file.uri, mime) }
+            }
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            intent.clipData = ClipData.newUri(contentResolver, file.name ?: "Replay file", file.uri)
+            startActivity(Intent.createChooser(intent, if (share) "Share file" else "Open with"))
+            JSONObject().put("ok", true)
+        }.getOrElse { errorJson("OPEN_EXTERNAL_FAILED", it.message ?: "No compatible external app was found.") }
+    }
+
+    private fun mediaPermissions(): Array<String> = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_AUDIO,
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+        )
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_AUDIO
+        )
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    private fun hasMediaPermission(): Boolean {
+        if (Build.VERSION.SDK_INT >= 34) {
+            return listOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_AUDIO,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            ).any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            return listOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_AUDIO
+            ).any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        }
+        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestMediaIndex(reply: JavaScriptReplyProxy) {
+        if (hasMediaPermission()) {
+            reply.postMessage(scanMediaStore().toString())
+            return
+        }
+        pendingMediaReply = reply
+        requestPermissions(mediaPermissions(), REQUEST_MEDIA_ACCESS)
+    }
+
+    private fun scanMediaStore(): JSONObject {
+        if (!hasMediaPermission()) return errorJson("MEDIA_PERMISSION_REQUIRED", "Allow access to shared media to scan the device media library.")
+        if (Build.VERSION.SDK_INT < 29) return errorJson("MEDIA_INDEX_UNAVAILABLE", "The indexed shared-media browser requires Android 10 or later; use Open folder on this device.")
+        return runCatching {
+            val baseUri = MediaStore.Files.getContentUri("external")
+            val projection = arrayOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.MIME_TYPE,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                MediaStore.Files.FileColumns.MEDIA_TYPE,
+                MediaStore.MediaColumns.DATE_MODIFIED
+            )
+            val types = "\${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?, ?)"
+            val args = arrayOf(
+                MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+                MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
+                MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO.toString()
+            )
+            val rows = JSONArray()
+            contentResolver.query(baseUri, projection, types, args, "\${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { cursor ->
+                var count = 0
+                while (cursor.moveToNext() && count < 3000) {
+                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID))
+                    val name = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)) ?: continue
+                    val mime = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)) ?: mimeForName(name)
+                    val sizeIndex = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                    val size = if (sizeIndex >= 0) cursor.getLong(sizeIndex) else 0L
+                    val pathIndex = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                    val relative = if (pathIndex >= 0) cursor.getString(pathIndex).orEmpty() else ""
+                    val mediaType = cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE))
+                    val itemPath = relative.trimStart('/') + name
+                    rows.put(JSONObject().put("id", id).put("name", name).put("mime", mime)
+                        .put("size", size).put("path", itemPath).put("mediaType", mediaType))
+                    count++
+                }
+            } ?: return errorJson("MEDIA_SCAN_FAILED", "Android could not query the shared media index.")
+            JSONObject().put("ok", true).put("count", rows.length()).put("items", rows)
+        }.getOrElse { errorJson("MEDIA_SCAN_FAILED", it.message ?: "Shared media scan failed.") }
+    }
+
+    private fun findMediaStoreItem(path: String): Pair<Uri, String>? {
+        if (Build.VERSION.SDK_INT < 29 || path.contains('\\') || path.contains('\u0000')) return null
+        val clean = path.trim('/')
+        val split = clean.lastIndexOf('/')
+        val name = if (split >= 0) clean.substring(split + 1) else clean
+        val relative = if (split >= 0) clean.substring(0, split + 1) else ""
+        if (name.isBlank() || name == "." || name == ".." || clean.split('/').any { it == "." || it == ".." }) return null
+        val base = MediaStore.Files.getContentUri("external")
+        val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.MIME_TYPE)
+        val selection = "\${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND \${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+        return contentResolver.query(base, projection, selection, arrayOf(relative, name), null)?.use { cursor ->
+            if (!cursor.moveToFirst()) null else {
+                val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID))
+                val mime = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)) ?: mimeForName(name)
+                ContentUris.withAppendedId(base, id) to mime
+            }
+        }
+    }
+
+    private inner class MediaStorePathHandler : WebViewAssetLoader.PathHandler {
+        override fun handle(path: String): WebResourceResponse {
+            val decoded = Uri.decode(path)
+            val found = runCatching { findMediaStoreItem(decoded) }.getOrNull()
+                ?: return errorResponse(404, "Not Found", "The indexed media item was not found or is not accessible.")
+            val stream = runCatching { contentResolver.openInputStream(found.first) }.getOrNull()
+                ?: return errorResponse(404, "Not Found", "Android could not read this shared media item.")
+            val mime = found.second
+            val textMime = mime.startsWith("text/") || mime == "image/svg+xml"
+            return WebResourceResponse(
+                mime, if (textMime) "UTF-8" else null, 200, "OK",
+                mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"), stream
+            )
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_MEDIA_ACCESS) {
+            val reply = pendingMediaReply
+            pendingMediaReply = null
+            if (reply != null) runCatching { reply.postMessage(scanMediaStore().toString()) }
+        }
+    }
 
     private inner class ReadOnlyTreePathHandler : WebViewAssetLoader.PathHandler {
         override fun handle(path: String): WebResourceResponse {
@@ -344,12 +654,13 @@ class MainActivity : Activity() {
 
     private fun finishFolderRequest(uri: Uri?, resultFlags: Int) {
         val readGranted = resultFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0
+        val grantFlags = resultFlags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         if (uri != null && readGranted) {
-            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                .onSuccess { preferences.edit().putString(DIRECTORY_KEY, uri.toString()).apply() }
-                .onFailure { preferences.edit().remove(DIRECTORY_KEY).apply() }
+            runCatching { contentResolver.takePersistableUriPermission(uri, grantFlags) }
+                .onSuccess { preferences.edit().putString(DIRECTORY_KEY, uri.toString()).putInt(DIRECTORY_FLAGS_KEY, grantFlags).apply() }
+                .onFailure { preferences.edit().remove(DIRECTORY_KEY).remove(DIRECTORY_FLAGS_KEY).apply() }
         } else {
-            preferences.edit().remove(DIRECTORY_KEY).apply()
+            preferences.edit().remove(DIRECTORY_KEY).remove(DIRECTORY_FLAGS_KEY).apply()
         }
         val id = pendingFolderMessageId
         val reply = pendingFolderReply
@@ -357,7 +668,9 @@ class MainActivity : Activity() {
         pendingFolderReply = null
         if (id != null && reply != null) {
             val granted = uri != null && readGranted && rootDocument()?.canRead() == true
-            val result = JSONObject().put("granted", granted).put("readOnly", true).put("name", uri?.lastPathSegment ?: "")
+            val flags = preferences.getInt(DIRECTORY_FLAGS_KEY, 0)
+            val writable = granted && (flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0) && rootDocument()?.canWrite() == true
+            val result = JSONObject().put("granted", granted).put("readOnly", !writable).put("writable", writable).put("name", rootDocument()?.name ?: uri?.lastPathSegment ?: "")
             runCatching { reply.postMessage(JSONObject().put("id", id).put("result", result).toString()) }
         }
     }
