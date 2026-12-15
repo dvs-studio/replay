@@ -49,4 +49,5 @@
 - Added configurable unsupported-file handling: ask each time, automatically open externally, or keep in Replay; manual Open with and Share remain available.
 - Added a Three.js LoadingManager resolver for SAF-backed models, using relative sidecar URLs and same-folder basename fallback for stale texture paths.
 - Updated Android README, native virtual-origin design, agent handoff and device acceptance plan.
-- CI compilation and physical-device provider tests remain required; MediaStore video seeking/range support and OBJ+MTL texture mapping are explicitly device/dependency follow-ups.
+- Added the Three.js r149 MTLLoader UMD add-on and OBJ `mtllib` parsing so OBJ material libraries and external texture maps use the same-folder SAF URL resolver.
+- CI compilation and physical-device provider tests remain required; MediaStore video seeking/range support and provider-specific operations remain device follow-ups.
