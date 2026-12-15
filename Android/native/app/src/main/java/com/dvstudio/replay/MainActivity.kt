@@ -191,6 +191,18 @@ class MainActivity : Activity() {
         return runCatching { Uri.parse(value) }.getOrNull()
     }
 
+    private fun storedTreeFlags(): Int {
+        val uri = storedTreeUri() ?: return 0
+        val saved = preferences.getInt(DIRECTORY_FLAGS_KEY, -1)
+        if (saved >= 0) return saved
+        val persisted = contentResolver.persistedUriPermissions.firstOrNull { it.uri == uri } ?: return 0
+        var flags = 0
+        if (persisted.isReadPermission) flags = flags or Intent.FLAG_GRANT_READ_URI_PERMISSION
+        if (persisted.isWritePermission) flags = flags or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        preferences.edit().putInt(DIRECTORY_FLAGS_KEY, flags).apply()
+        return flags
+    }
+
     private fun rootDocument(): DocumentFile? {
         val uri = storedTreeUri() ?: return null
         return DocumentFile.fromTreeUri(this, uri)
@@ -211,7 +223,7 @@ class MainActivity : Activity() {
 
     private fun directoryInfo(): JSONObject {
         val root = rootDocument()
-        val grantedFlags = preferences.getInt(DIRECTORY_FLAGS_KEY, 0)
+        val grantedFlags = storedTreeFlags()
         val readGranted = grantedFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0
         val writeGranted = grantedFlags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0
         return JSONObject().put("ok", true).put("granted", root != null && root.canRead() && readGranted)
@@ -235,10 +247,7 @@ class MainActivity : Activity() {
                     .put("directory", item.isDirectory)
                     .put("size", if (item.isFile) item.length() else 0)
                     .put("mime", item.type ?: "")
-                    .put("writable", item.canWrite())
-                    .put("supportsRename", documentFlags(item.uri) and DocumentsContract.Document.FLAG_SUPPORTS_RENAME != 0)
-                    .put("supportsCopy", documentFlags(item.uri) and DocumentsContract.Document.FLAG_SUPPORTS_COPY != 0)
-                    .put("supportsMove", documentFlags(item.uri) and DocumentsContract.Document.FLAG_SUPPORTS_MOVE != 0))
+                    .put("writable", item.canWrite()))
             }
             JSONObject().put("ok", true).put("entries", entries).put("truncated", children.size > 2500)
         }.getOrElse { errorJson("LIST_FAILED", it.message ?: "Folder listing failed.") }
@@ -279,7 +288,7 @@ class MainActivity : Activity() {
     private fun releaseDirectory(): JSONObject {
         val uri = storedTreeUri()
         if (uri != null) {
-            val flags = preferences.getInt(DIRECTORY_FLAGS_KEY, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val flags = storedTreeFlags().takeIf { it != 0 } ?: Intent.FLAG_GRANT_READ_URI_PERMISSION
             runCatching { contentResolver.releasePersistableUriPermission(uri, flags) }
         }
         preferences.edit().remove(DIRECTORY_KEY).remove(DIRECTORY_FLAGS_KEY).apply()
@@ -668,7 +677,7 @@ class MainActivity : Activity() {
         pendingFolderReply = null
         if (id != null && reply != null) {
             val granted = uri != null && readGranted && rootDocument()?.canRead() == true
-            val flags = preferences.getInt(DIRECTORY_FLAGS_KEY, 0)
+            val flags = storedTreeFlags()
             val writable = granted && (flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0) && rootDocument()?.canWrite() == true
             val result = JSONObject().put("granted", granted).put("readOnly", !writable).put("writable", writable).put("name", rootDocument()?.name ?: uri?.lastPathSegment ?: "")
             runCatching { reply.postMessage(JSONObject().put("id", id).put("result", result).toString()) }
