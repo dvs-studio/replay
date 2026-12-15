@@ -3522,6 +3522,204 @@ function installReplayDirectoryAdapter(){
     }
   };
 }
+
+async function ensureAndroidFileApi(){
+  installReplayDirectoryAdapter();
+  const api=window.ReplayDirectory;
+  if(!api||!api.pick||!api.list||!api.rename||!api.copy||!api.move){
+    toast('The native Android file manager is available in the Replay Android app.');
+    return null;
+  }
+  let info=await api.info().catch(()=>({granted:false}));
+  if(!info.granted){
+    const grant=await api.pick();
+    if(!grant||!grant.granted)return null;
+    info=await api.info().catch(()=>grant);
+  }
+  return {api,info};
+}
+function nativeEntryForItem(item, api){
+  const mock={name:item.name,size:Number(item.size)||0,type:item.mime||'',lastModified:0};
+  const entry=makeEntry(mock,item.path,true);
+  entry.nativeUrl=api.previewUrl(item.path);
+  return entry;
+}
+async function runNativeExternalAction(api, path, share){
+  const result=share?await api.share(path):await api.openExternal(path);
+  if(!result||!result.ok)toast((result&&result.message)||'Android could not hand this file to another application.',3800);
+}
+function openUnsupportedNativeItem(item, api, restoreManager){
+  const mode=State.settings.unsupportedFileAction||'ask';
+  if(mode==='external'){runNativeExternalAction(api,item.path,false);return;}
+  if(mode==='keep'){toast('Replay cannot preview this file type. It remains available in the file manager.');return;}
+  const body=el('div',{class:'hintLine',text:'Replay does not have a viewer for “'+item.name+'”. You can pass the original file to another installed application without copying it.'});
+  Dialogs.open('Unsupported file',body,[
+    el('button',{class:'btn',text:'Share…',onclick:()=>{Dialogs.close();runNativeExternalAction(api,item.path,true);}}),
+    el('button',{class:'btn primary',text:'Open with…',onclick:()=>{Dialogs.close();runNativeExternalAction(api,item.path,false);}}),
+    el('button',{class:'btn',text:'Back',onclick:restoreManager})
+  ]);
+}
+async function openNativeTreeItem(item, api, restoreManager){
+  if(item.directory)return;
+  const entry=nativeEntryForItem(item,api);
+  const old=State.library.findIndex(e=>e.nativePath&&e.path===entry.path);
+  if(old>=0){releaseEntry(State.library[old]);State.library.splice(old,1);}
+  State.library.push(entry);
+  renderBrowser();renderHomeExtras();
+  if(entry.kind==='other'){
+    openUnsupportedNativeItem(item,api,restoreManager);
+    return;
+  }
+  switchHome('browser');
+  openFromLibrary(entry);
+}
+async function openAndroidFileManager(startPath){
+  const access=await ensureAndroidFileApi();
+  if(!access)return;
+  const {api,info}=access;
+  const state={path:String(startPath||''),selected:null,targetMode:null,loading:false};
+  const body=el('div',{style:'display:flex;flex-direction:column;gap:.65em;min-height:15em;max-height:68vh;overflow:hidden'});
+  const header=el('div',{style:'display:flex;align-items:center;gap:.5em;flex-wrap:wrap'});
+  const pathLabel=el('div',{style:'font-size:.82em;color:var(--muted);overflow-wrap:anywhere;flex:1',text:'/'+state.path});
+  const list=el('div',{style:'overflow:auto;min-height:9em;border:1px solid var(--line);border-radius:.7em;padding:.35em'});
+  const status=el('div',{class:'hintLine',text:info.writable?'Folder access: read and write. Replay does not expose a Delete action.':'Folder access: read-only. Choose a writable folder to rename, copy or move.'});
+  const actions=el('div',{style:'display:flex;gap:.4em;flex-wrap:wrap'});
+  const targetNote=el('div',{class:'hintLine',text:''});
+  const closeButton=el('button',{class:'btn',text:'Close',onclick:()=>Dialogs.close()});
+  const refreshButton=el('button',{class:'btn',text:'Refresh',onclick:()=>refresh()});
+  const useFolderButton=el('button',{class:'btn primary hidden',text:'Use this folder',onclick:()=>finishTarget()});
+  const footer=[useFolderButton,refreshButton,closeButton];
+  function showManagerDialog(){Dialogs.open('File manager',body,footer);}
+  function parentPath(path){const p=String(path||'').replace(/\/+$/,'');const i=p.lastIndexOf('/');return i<0?'':p.slice(0,i);}
+  function pathName(path){return path?path.split('/').pop():'Selected folder';}
+  function button(label,fn,primary){
+    return el('button',{class:'btn'+(primary?' primary':''),text:label,onclick:fn});
+  }
+  function showRename(){
+    const input=el('input',{type:'text',class:'txt',value:state.selected.name,style:'width:100%;box-sizing:border-box'});
+    const content=el('div',{style:'display:flex;flex-direction:column;gap:.5em'},[
+      el('div',{class:'hintLine',text:'Rename “'+state.selected.name+'”. The file contents will not be changed.'}),input
+    ]);
+    Dialogs.open('Rename item',content,[
+      button('Cancel',showManagerDialog),
+      button('Rename',async()=>{
+        const name=input.value.trim();
+        if(!name)return;
+        const result=await api.rename(state.selected.path,name);
+        if(!result||!result.ok){toast((result&&result.message)||'Rename failed.');return;}
+        const suffix=result.path||([state.path,name].filter(Boolean).join('/'));
+        state.selected.path=suffix;state.selected.name=result.name||name;
+        state.selected=null;showManagerDialog();await refresh();
+        toast('Renamed successfully.');
+      },true)
+    ]);
+  }
+  async function beginTarget(mode){
+    state.targetMode=mode;
+    state.path='';
+    state.selected=null;
+    targetNote.textContent=mode==='copy'?'Choose the destination folder for the copy.':'Choose the destination folder for the move.';
+    useFolderButton.classList.remove('hidden');
+    await refresh();
+  }
+  async function finishTarget(){
+    if(!state.selected||state.selected.directory){
+      const source=state.targetSource;
+      if(!source){toast('Select a file or folder first.');return;}
+    }
+    const source=state.targetSource;
+    const destination=state.path;
+    if(!source){toast('The source item is no longer selected.');return;}
+    const result=state.targetMode==='copy'
+      ? await api.copy(source.path,destination,'')
+      : await api.move(source.path,destination);
+    if(!result||!result.ok){toast((result&&result.message)||'File operation failed.',4200);return;}
+    toast(state.targetMode==='copy'?'Copy completed.':'Move completed.');
+    state.path=state.targetSourceParent||'';
+    state.targetMode=null;state.targetSource=null;state.targetSourceParent=null;
+    state.selected=null;useFolderButton.classList.add('hidden');targetNote.textContent='';
+    await refresh();
+  }
+  async function renderActions(){
+    actions.replaceChildren();
+    const item=state.selected;
+    if(!item||state.targetMode)return;
+    const kind=item.directory?'folder':classify({name:item.name,mime:item.mime||'',ext:ext(item.name)});
+    if(!item.directory){
+      actions.append(button(kind==='other'?'Open preview / Open with…':'Preview',()=>{
+        if(kind==='other')openUnsupportedNativeItem(item,api,showManagerDialog);
+        else openNativeTreeItem(item,api,showManagerDialog);
+      },true));
+      actions.append(button('Open with…',()=>runNativeExternalAction(api,item.path,false)));
+      actions.append(button('Share…',()=>runNativeExternalAction(api,item.path,true)));
+    }
+    const canWrite=!!info.writable && item.writable!==false;
+    if(canWrite){
+      actions.append(button('Rename…',showRename));
+      actions.append(button('Copy to…',()=>{state.targetSource=item;state.targetSourceParent=state.path;beginTarget('copy');}));
+      actions.append(button('Move to…',()=>{state.targetSource=item;state.targetSourceParent=state.path;beginTarget('move');}));
+    }
+  }
+  async function refresh(){
+    if(state.loading)return;
+    state.loading=true;list.replaceChildren();actions.replaceChildren();
+    pathLabel.textContent='/'+state.path;
+    if(state.targetMode)targetNote.textContent=(state.targetMode==='copy'?'Copy destination: ':'Move destination: ')+'/'+state.path;
+    const parent=state.path?button('↑ Up',async()=>{state.path=parentPath(state.path);state.selected=null;await refresh();}):null;
+    header.replaceChildren();
+    if(parent)header.append(parent);
+    header.append(pathLabel);
+    status.textContent=info.writable
+      ? 'Read and write folder grant. Rename, copy and move are available when the storage provider allows them. Delete is not exposed.'
+      : 'Read-only folder grant. Browse, preview and Open with are available; choose a different folder grant for file operations.';
+    try{
+      const result=await api.list(state.path);
+      if(!result||!result.ok)throw new Error((result&&result.message)||'Could not list this folder.');
+      const entries=(result.entries||[]).slice().sort((a,b)=>(a.directory===b.directory?0:(a.directory?-1:1))||a.name.localeCompare(b.name));
+      if(!entries.length)list.append(el('div',{class:'hintLine',text:'This folder is empty.'}));
+      entries.forEach(item=>{
+        const row=el('div',{style:'display:flex;align-items:center;gap:.45em;padding:.36em;border-bottom:1px solid var(--line);border-radius:.45em'});
+        const pick=el('button',{class:'btn'+(state.selected&&state.selected.path===item.path?' primary':''),style:'flex:1;min-width:0;text-align:left;overflow-wrap:anywhere',text:(item.directory?'📁 ':'')+item.name,onclick:()=>{
+          state.selected=item;
+          renderActions();
+        }});
+        row.append(pick);
+        if(item.directory)row.append(button('Open',async()=>{state.path=item.path;state.selected=null;await refresh();}));
+        list.append(row);
+      });
+      if(result.truncated)list.append(el('div',{class:'hintLine',text:'This folder contains more than the displayed 2,500 entries.'}));
+      if(state.selected&&!state.targetMode)renderActions();
+      if(state.targetMode)actions.textContent='Destination: /'+state.path;
+    }catch(error){list.append(el('div',{class:'hintLine',text:error.message||'Folder listing failed.'}));}
+    state.loading=false;
+  }
+  state.targetSource=null;state.targetSourceParent=null;
+  showManagerDialog();
+  await refresh();
+}
+async function scanSharedMediaLibrary(){
+  installReplayDirectoryAdapter();
+  const api=window.ReplayDirectory;
+  if(!api||!api.scanMediaIndex){toast('Shared media scanning requires the native Replay Android app.');return;}
+  try{
+    const result=await api.scanMediaIndex();
+    if(!result||!result.ok){toast((result&&result.message)||'Shared media scan was not available.',4200);return;}
+    const entries=[];
+    (result.items||[]).forEach(item=>{
+      const mock={name:item.name,size:Number(item.size)||0,type:item.mime||'',lastModified:0};
+      const entry=makeEntry(mock,item.path,false);
+      entry.nativeMedia=true;
+      entry.nativeUrl=api.previewMediaUrl(item.path);
+      const old=State.library.findIndex(e=>e.nativeMedia&&e.path===entry.path);
+      if(old>=0){releaseEntry(State.library[old]);State.library.splice(old,1);}
+      State.library.push(entry);entries.push(entry);
+    });
+    renderBrowser();renderHomeExtras();switchHome('browser');
+    if(entries.length){setQueue(entries,0);toast('Indexed '+entries.length+' shared media items.');}
+    else toast('No shared images, videos or audio were visible to the granted media permissions.');
+  }catch(error){console.error(error);toast('Shared media scan failed: '+(error.message||error),4200);}
+}
+
 async function ingestDirectoryFiles(files,paths,opts){
   const added=addToLibrary(files,paths,opts);
   const first=added.find(item=>item.kind==='html')||added.find(item=>item.kind!=='other')||added[0];
