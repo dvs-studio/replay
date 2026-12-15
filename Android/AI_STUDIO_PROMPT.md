@@ -39,7 +39,7 @@ Inspect the actual Kotlin, HTML and workflow source after reading. Documentation
 - Octahedral bone links and leaf markers display detected skeletons.
 - Eligible selected files wait for the bounded temporary cache before preview; native URI entries and large direct-preview entries bypass duplicate IndexedDB caching.
 
-The latest code commit 2e49fc3cbc757a9ccb96789010f3a769aea0734e passed the Android debug build workflow and the Three.js vendor/standalone workflow on 2026-12-15. Treat those as CI results only; they do not replace device tests.
+The latest code commit 113d20ec8db678fc2a95e02692cc9c37c7875c68 passed the Android debug build workflow and the Three.js vendor/standalone workflow on 2026-12-15. Treat those as CI results only; they do not replace device tests.
 
 ## Required work
 

@@ -87,7 +87,7 @@ ReplayBridge methods: `directoryInfo`, `pickDirectory`, `listDirectory`, `readDi
 - The Android native file chooser uses a broad MIME request for mixed extensions, including GLB, FBX and HTML.
 - Selected local File previews wait for the bounded IndexedDB cache; SAF/MediaStore URI items and large direct previews bypass duplicate caching.
 
-Latest CI evidence: Android debug build and Three vendor/standalone workflow both passed for 2e49fc3cbc757a9ccb96789010f3a769aea0734e. Physical Android verification is still outstanding.
+Latest CI evidence: Android debug build and Three vendor/standalone workflow both passed for 113d20ec8db678fc2a95e02692cc9c37c7875c68. Physical Android verification is still outstanding.
 
 ## Android storage decision
 

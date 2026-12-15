@@ -7,7 +7,7 @@
 - Added animated octahedral bone links and leaf markers for detected skeletons. This is a visual skeleton overlay, not cross-rig retargeting.
 - Corrected the native Android mixed-file chooser so model and HTML extensions are not narrowed to an image-only MIME selection.
 - Made eligible selected files await bounded temporary cache storage before preview; native URI and large direct-preview entries bypass duplicate web caching.
-- Android debug build and vendor/standalone generation workflows passed for commit 2e49fc3cbc757a9ccb96789010f3a769aea0734e; physical-device tests remain pending.
+- Android debug build and vendor/standalone generation workflows passed for commit 113d20ec8db678fc2a95e02692cc9c37c7875c68; physical-device tests remain pending.
 
 
 ## 1.1.0 — 2026-12-14

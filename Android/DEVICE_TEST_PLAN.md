@@ -1,6 +1,6 @@
 # Android Device Test Plan
 
-Status (2026-12-15): Android debug build, Android HTML/JS syntax validation, Three.js vendor generation and standalone rebuild passed in GitHub Actions for 2e49fc3cbc757a9ccb96789010f3a769aea0734e. No physical Android device or external WebToApp/web2apk builder test has been completed. Treat provider-specific file operations, pinch gestures, material appearance, bone overlay, MediaStore permission combinations, video seeking and texture resolution as device acceptance tests, not as verified by CI.
+Status (2026-12-15): Android debug build, Android HTML/JS syntax validation, Three.js vendor generation and standalone rebuild passed in GitHub Actions for 113d20ec8db678fc2a95e02692cc9c37c7875c68. No physical Android device or external WebToApp/web2apk builder test has been completed. Treat provider-specific file operations, pinch gestures, material appearance, bone overlay, MediaStore permission combinations, video seeking and texture resolution as device acceptance tests, not as verified by CI.
 
 ## Install and launch
 - Install the signed APK produced by Actions.

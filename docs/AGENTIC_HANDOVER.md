@@ -101,4 +101,4 @@ Do not merge the Android clone back into the desktop root. Keep Android/site ass
 
 ## Android validation status — 2026-12-15
 
-The Android debug workflow and Three.js vendor/standalone workflow passed for code commit 2e49fc3cbc757a9ccb96789010f3a769aea0734e. The vendor workflow regenerated the standalone HTML and copied the pinned Draco loader/decoder into Android/site. These are CI results; physical-device pinch/model/material tests, SAF provider operations, WebToApp, and web2apk are still required. See Android/DEVELOPMENT_PROCEDURE.md and Android/DEVICE_TEST_PLAN.md.
+The Android debug workflow and Three.js vendor/standalone workflow passed for code commit 113d20ec8db678fc2a95e02692cc9c37c7875c68. The vendor workflow regenerated the standalone HTML and copied the pinned Draco loader/decoder into Android/site. These are CI results; physical-device pinch/model/material tests, SAF provider operations, WebToApp, and web2apk are still required. See Android/DEVELOPMENT_PROCEDURE.md and Android/DEVICE_TEST_PLAN.md.
