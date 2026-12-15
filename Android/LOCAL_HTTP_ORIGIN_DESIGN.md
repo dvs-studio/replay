@@ -45,7 +45,7 @@ Status: implemented in the Android native project. CI validates syntax and compi
 - The model viewer creates a Three.js LoadingManager for SAF-backed native model entries.
 - It resolves normal relative resource URLs through the virtual folder origin.
 - Before parsing, it indexes the model's immediate parent folder. If a texture/buffer URL contains an old absolute path or stale folder component, it tries a same-folder filename match.
-- This assists loaders that request external sidecar resources (notably glTF/FBX paths supported by the installed loaders). The Android package currently does not bundle MTLLoader, so OBJ+MTL material textures are not yet covered by this fallback until that loader is added.
+- This assists loaders that request external sidecar resources, including glTF, FBX and OBJ+MTL. Android includes the Three.js r149 MTLLoader UMD add-on; OBJ `mtllib` files and their texture maps use the same LoadingManager URL modifier. The current OBJ integration loads the first `mtllib` directive; multiple material-library directives should be tested against representative assets.
 
 ## Validation
 
