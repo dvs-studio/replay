@@ -111,7 +111,7 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (uri.host == "appassets.androidplatform.net" && uri.path?.startsWith("/assets/") == true) return false
-                if (uri.host == PREVIEW_HOST && uri.path?.startsWith("/files/") == true) return false
+                if (uri.host == PREVIEW_HOST && (uri.path?.startsWith("/files/") == true || uri.path?.startsWith("/media/") == true)) return false
                 if (view.url?.startsWith(PREVIEW_ORIGIN) == true) return true
                 if (uri.scheme == "http" || uri.scheme == "https" || uri.scheme == "mailto" || uri.scheme == "tel") {
                     return runCatching {
@@ -510,14 +510,14 @@ class MainActivity : Activity() {
                 MediaStore.Files.FileColumns.MEDIA_TYPE,
                 MediaStore.MediaColumns.DATE_MODIFIED
             )
-            val types = "\${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?, ?)"
+            val types = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?, ?)"
             val args = arrayOf(
                 MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
                 MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
                 MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO.toString()
             )
             val rows = JSONArray()
-            contentResolver.query(baseUri, projection, types, args, "\${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { cursor ->
+            contentResolver.query(baseUri, projection, types, args, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { cursor ->
                 var count = 0
                 while (cursor.moveToNext() && count < 3000) {
                     val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID))
@@ -547,7 +547,7 @@ class MainActivity : Activity() {
         if (name.isBlank() || name == "." || name == ".." || clean.split('/').any { it == "." || it == ".." }) return null
         val base = MediaStore.Files.getContentUri("external")
         val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.MIME_TYPE)
-        val selection = "\${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND \${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
         return contentResolver.query(base, projection, selection, arrayOf(relative, name), null)?.use { cursor ->
             if (!cursor.moveToFirst()) null else {
                 val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID))
