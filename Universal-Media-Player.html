@@ -3130,7 +3130,8 @@ const TempGalleryStore = {
     const db = await this.open();
     if (!db) return;
     const now = Date.now();
-    const candidates = (entries||[]).filter(e=> e && e.file && e.kind!=='other' && e.size>0 && e.size<=this.MAX_FILE_BYTES);
+    const cacheAssets=['html','htm','xhtml','css','js','mjs','json','txt','xml','bin','mtl','ktx2','basis'];
+    const candidates = (entries||[]).filter(e=> e && e.file && (e.kind!=='other'||cacheAssets.includes(e.ext)) && e.size>0 && e.size<=this.MAX_FILE_BYTES);
     if (!candidates.length) return;
     try{
       let existing = await this.readAllRaw(db);
@@ -3714,6 +3715,7 @@ function openCurrent(){
   $('#nowPlaying').textContent=entry.name;
   renderBrowser();
 }
+let previewToken=0;
 function startReview(entry, viewerName){
   const prev=State.activeViewer;
   if (prev && prev!==viewerName && Viewers[prev] && Viewers[prev].unmount) Viewers[prev].unmount();
@@ -3726,15 +3728,19 @@ function startReview(entry, viewerName){
   $('#btnStereo').classList.toggle('hidden', viewerName!=='pano');
   SidePanel.hide();
   setLoading(true);
-  const V=Viewers[viewerName];
-  Promise.resolve(V.mount(entry))
-    .then(()=>{ setLoading(false); Chrome.show(); buildController(entry,viewerName); })
-    .catch(err=>{ setLoading(false); console.error(err);
-      toast('Could not open “'+entry.name+'”: '+((err&&err.message)||err), 4600);
+  const V=Viewers[viewerName],token=++previewToken;
+  const cacheReady=(entry.file&&!entry.nativePath&&!entry.nativeMedia&&!entry.cachedTemp&&!entry.largeDirect)
+    ?TempGalleryStore.saveEntries([entry]):Promise.resolve();
+  Promise.resolve(cacheReady)
+    .then(()=>token===previewToken?V.mount(entry):null)
+    .then(()=>{if(token!==previewToken)return;setLoading(false);Chrome.show();buildController(entry,viewerName);})
+    .catch(err=>{if(token!==previewToken)return;setLoading(false);console.error(err);
+      toast('Could not open “'+entry.name+'”: '+((err&&err.message)||err),4600);
       SidePanel.show([['File',entry.name],['Type',(FORMAT_LABEL[entry.kind]||entry.kind)],['Status',((err&&err.message)||String(err))]],'Problem');
     });
 }
 function exitReview(){
+  previewToken++;
   if (!State.reviewing) return;
   const V=Viewers[State.activeViewer]; if (V&&V.unmount) V.unmount();
   Stereo.close();
