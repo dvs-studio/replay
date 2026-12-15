@@ -60,7 +60,7 @@ Prepare a folder containing index.html, about.html, css/style.css, js/app.js, im
 - Video: H.264 MP4 and WebM where supported; test MediaStore playback, seeking and range behavior.
 - Unsupported types: choose Ask each time, Open with external app, and Keep in Replay in Interface Settings. Confirm Android's chooser receives a read-granted content URI. Test Share separately.
 - 3D: GLB, glTF external buffers/textures, FBX embedded/external textures, STL, PLY and BVH. Put textures beside the model, then test correct relative paths and intentionally stale/absolute paths to verify basename fallback scans the same folder. Confirm no remote model texture URL is fetched.
-- OBJ: current Android package includes OBJ geometry loader but not MTLLoader; verify current geometry rendering and record MTL texture support as a remaining loader-package limitation.
+- OBJ: test OBJ+MTL material mapping, texture maps in the same folder, texture paths containing subfolders, and stale absolute/Windows texture paths. Verify same-folder basename fallback recovers stale references.
 - Switch models repeatedly and observe WebGL context/memory cleanup.
 - Test low-memory device with lowPower and pixel ratio cap enabled.
 
