@@ -120,8 +120,29 @@ jobs:
               -alias "$KEY_ALIAS" -keypass "$KEY_PASS" -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=DV Studio Replay, OU=Android, O=DV Studio, L=Local, ST=None, C=US"
           fi
-          # Fail early with a useful diagnostic if the keystore password or alias is wrong.
-          keytool -list -keystore "$KEYSTORE" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" >/dev/null
+          # Detect the keystore format. PKCS12 has one effective password for
+          # the store and private key; JKS can use a separate key password.
+          KEYSTORE_INFO="$(keytool -list -keystore "$KEYSTORE" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" 2>&1)" || {
+            printf '%s\n' "$KEYSTORE_INFO"
+            echo "Keystore validation failed: check the store password and key alias."
+            exit 1
+          }
+          KEYSTORE_TYPE="$(printf '%s\n' "$KEYSTORE_INFO" | sed -n 's/^Keystore type: //p' | head -n 1)"
+          case "$KEYSTORE_TYPE" in
+            PKCS12)
+              if [[ "$SIGNING_MODE" == "stored" && -n "$ANDROID_KEY_PASSWORD" && "$ANDROID_KEY_PASSWORD" != "$STORE_PASS" ]]; then
+                echo "::warning::PKCS12 does not support a distinct key password here; using the keystore password for the private key."
+              fi
+              KEY_PASS="$STORE_PASS"
+              ;;
+            JKS)
+              KEY_PASS="${ANDROID_KEY_PASSWORD:-$STORE_PASS}"
+              ;;
+            *)
+              echo "Unsupported or unrecognized keystore type: ${KEYSTORE_TYPE:-unknown}"
+              exit 1
+              ;;
+          esac
           "$TOOLS/zipalign" -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/replay-aligned.apk"
           "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" \
