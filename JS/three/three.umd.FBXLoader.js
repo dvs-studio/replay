@@ -1,5 +1,5 @@
 (() => {
-  // ../../../../../../../tmp/replay-three-bundle-9c2125as/three-shim.mjs
+  // ../../../../../../../tmp/replay-three-bundle-qj6t87x6/three-shim.mjs
   var AmbientLight = globalThis.THREE.AmbientLight;
   var AnimationClip = globalThis.THREE.AnimationClip;
   var Bone = globalThis.THREE.Bone;
@@ -2932,7 +2932,7 @@
     return a1.slice(0, index).concat(a2).concat(a1.slice(index));
   }
 
-  // ../../../../../../../tmp/replay-three-bundle-9c2125as/FBXLoader-entry.mjs
+  // ../../../../../../../tmp/replay-three-bundle-qj6t87x6/FBXLoader-entry.mjs
   globalThis.THREE.FBXLoader = FBXLoader;
 })();
 /*!
