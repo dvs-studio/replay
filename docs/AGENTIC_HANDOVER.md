@@ -36,6 +36,12 @@ The standalone HTML embeds the Three.js runtime and all supported loader wrapper
 10. Replaced custom placeholder glyphs with Bootstrap Icons 1.11.3 MIT icon font; the font and CSS are embedded into the HTML.
 11. Added a single-file standalone builder which Base64-embeds Three.js and all required UMD add-ons.
 
+## Surface normals
+The desktop viewer's Surface normals control is independent from the Textured/Base solid/Wireframe display mode. It supports the original imported mesh normals, generated smooth normals, and flat-shaded rendering. Smooth mode optionally uses a numeric crease angle (0.5°–180°) and can preserve imported split-normal discontinuities as sharp edges. The original geometry is restored for non-smooth modes; derived smooth geometries are cached and released with their model.
+
+## Future rig-name normalization / Mixamo association
+Wait for the user's Mixamo sample before implementing or claiming compatibility. Design the mapping as a semantic skeleton normalizer, not a blind rename: normalize case, namespaces and common prefixes/suffixes; classify likely deform/controller/helper bones; map alias families (Mixamo, Rigify, Auto-Rig Pro, Maya, 3ds Max and game-export conventions) using hierarchy, parent/child topology, rest-pose directions, skinning influence and animation track names; preserve the original bone names and store canonical semantic roles separately. Ambiguous candidates must remain unresolved rather than being forced into the wrong role. Controller/DEF/ORG/MCH-style bones must be considered separately from deform bones. Validate against the supplied sample's skeleton and clips before committing a mapping table.
+
 ## Model and animation parser matrix
 | Format | Loader | Capability |
 |---|---|---|

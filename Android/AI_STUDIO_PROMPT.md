@@ -26,6 +26,9 @@ Inspect the actual Kotlin, HTML and workflow source after reading. Documentation
 
 ## Current baseline already implemented
 
+Android status confirmation (2026-12-16): this is a source-implemented Kotlin/WebView Android app with its own `Android/site/index.html`, SAF/MediaStore/ReplayBridge implementation, local Three.js runtime and APK build workflow. Do not claim desktop feature parity for newly added desktop surface-normal controls unless deliberately ported and device-tested.
+
+
 - Kotlin WebView host and Android Gradle project.
 - Android document file picker and folder picker.
 - SAF tree grants and native ReplayBridge file operations, subject to provider support.

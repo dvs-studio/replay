@@ -27,6 +27,9 @@
 | appendMediaTurntable | Shared image/video turntable toggle and speed selector |
 | UIScale, Dialogs | UI scale and application settings |
 
+## Surface normals
+The 3D viewer has an independent Surface normals selector: Mesh normals restores the imported geometry and its original material flat-shading flags; Smooth creates a cached non-indexed geometry with area-weighted normals shared through smooth triangle-edge adjacency; Flat enables material flat shading on the original geometry. Smooth mode can optionally apply a numeric dihedral-angle crease threshold and preserve explicit imported normal discontinuities (split/hard-normal seams). This does not rewrite the source geometry, bone weights, UVs, tangents or animation tracks. Generated geometries are cached per settings and disposed with the viewer/model.
+
 ## Model handling
 The model root is inspected with Box3 bounds. It is scaled proportionally, centered at its bounds midpoint, then framed using a bounding sphere and the view camera FOV. If imported content has no mesh geometry (BVH), the code builds bounds from its bone world positions.
 

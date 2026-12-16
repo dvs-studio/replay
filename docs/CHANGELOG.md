@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.7-surface-normal-display — 2026-12-16
+- Added a separate Surface normals selector to the desktop/root 3D viewer: Mesh normals (default/imported), Smooth and Flat. This is independent of the existing Textured/Base solid/Wireframe material display.
+- Smooth mode generates cached crease-aware vertex normals from triangle adjacency. Optional angle-based creases use a numeric 0.5°–180° threshold; optional preservation of authored normal seams keeps imported split/hard normals. The default Mesh normals mode restores the original geometry and material flat-shading state without rewriting imported normals.
+- Flat mode uses flat-shaded materials and the original geometry. Derived smooth geometries are cached per angle/options and disposed when the model is replaced or the viewer closes.
+- Android status review: the repository contains a separate Kotlin/WebView application (`Android/native/`), a separate Android web client (`Android/site/index.html`), SAF/MediaStore/ReplayBridge integration, and an APK build workflow. This is implemented source code, not only an AI Studio prompt; CI success still does not replace physical-device acceptance testing. New surface-normal controls have not been ported to Android.
+- Mixamo/Rigify/Auto-Rig Pro/Maya/3ds Max/game-rig semantic bone mapping remains staged for the user's sample model. Do not invent a definitive alias map before inspecting the supplied skeleton, namespaces, controller/deform bones, rest hierarchy and animation tracks.
+
+
 ## 1.2.6-root-script-parse-fix — 2026-12-16
 - Removed a duplicated `const tag` declaration in the global keydown handler. The duplicate caused a JavaScript parse error that stopped the inline application script from loading; the vendor workflow now checks this alongside the standalone build.
 

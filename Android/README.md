@@ -46,6 +46,9 @@ Create an Android keystore off-repository and store its Base64 contents and pass
 
 Never commit a keystore or place passwords in workflow files. Select signing_mode=stored for a stable update certificate.
 
+## Verified implementation state — 2026-12-16
+This repository contains a real native Android project (`native/`, Kotlin + Gradle), a separate Android web client (`site/index.html`), local vendor runtime files, SAF/MediaStore/ReplayBridge code, and a GitHub Actions APK build workflow. It is not just an AI Studio prompt or a packaged web shortcut. The CI build verifies source syntax and APK compilation; physical-device acceptance for storage providers, WebView, and third-party wrappers remains a separate task. The desktop Mesh/Smooth/Flat surface-normal feature is not yet ported to Android.
+
 ## Structure
 
 - site/index.html — Android web application.

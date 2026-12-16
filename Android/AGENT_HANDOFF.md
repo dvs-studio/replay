@@ -7,6 +7,9 @@ Web entry: Android/site/index.html
 Native host: Android/native/
 Build workflow: .github/workflows/build-android.yml
 
+## Implementation status verification — 2026-12-16
+The Android programme is implemented in source, not only described by this handoff: `Android/native/` contains a Kotlin Activity and Gradle application; `Android/site/index.html` contains the separate player UI/viewers; and `.github/workflows/build-android.yml` performs HTML/vendor checks and builds a debug APK on Android source pushes (or a signed release APK on manual dispatch). CI build success verifies compilation and syntax, not real-device SAF/WebView/provider behavior; follow `Android/DEVICE_TEST_PLAN.md` for acceptance testing. The desktop Mesh/Smooth/Flat surface-normal control is not yet present in the Android viewer.
+
 ## Architecture
 Keep this mobile package independent from the desktop root app. It is plain HTML/CSS/JavaScript for WebToApp local HTML project imports, devilAPI/web2apk HTTPS URL wrapping after GitHub Pages deployment, and the included native Kotlin WebView APK. Do not introduce a mandatory npm, React, Flutter or server build. Third-party runtime dependencies are copied under site/JS.
 

@@ -1,6 +1,6 @@
 # Replay Android — Development and Rebuild Procedure
 
-Status: implementation guide for the existing Replay Android project. The native debug APK build and JavaScript/vendor checks passed in GitHub Actions on 2026-12-15. Physical-device and external wrapper acceptance tests remain open.
+Status: implemented Android source project (Kotlin host + separate HTML/JS client). Android debug APK build and JavaScript/vendor checks passed in GitHub Actions on 2026-12-15. Physical-device and external wrapper acceptance tests remain open. The desktop Surface normals selector added on 2026-12-16 is not yet ported to Android.
 
 ## 1. Product scope and architecture
 
