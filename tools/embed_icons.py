@@ -18,7 +18,9 @@ ICON_CLASS = {
     "BACK":"arrow-left", "FULLSCR":"fullscreen", "PLAY":"play-fill", "PAUSE":"pause-fill",
     "PREV":"skip-start-fill", "NEXT":"skip-end-fill", "VOLHI":"volume-up-fill",
     "VOLMUTE":"volume-mute-fill", "FIT":"arrows-fullscreen", "ACTUAL":"aspect-ratio",
-    "ROTATE":"arrow-clockwise", "HORIZON":"compass", "GYRO":"phone-landscape", "PROJ":"box",
+    "ROTATE":"arrow-clockwise", "REVROTATE":"arrow-repeat", "HORIZON":"compass",
+    "GYRO":"phone-landscape", "PROJ":"box", "ZOOMOUT":"zoom-out",
+    "VIDEO":"film", "MODEL3D":"box",
 }
 START = "/*__REPLAY_BOOTSTRAP_ICONS_START__*/"
 END = "/*__REPLAY_BOOTSTRAP_ICONS_END__*/"

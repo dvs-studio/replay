@@ -48,6 +48,14 @@ button{ font:inherit; color:inherit; background:none; border:none; cursor:pointe
 input,select{ font:inherit; color:inherit; }
 ::-webkit-scrollbar{ width:.45em; height:.45em; } ::-webkit-scrollbar-thumb{ background:var(--bg3); border-radius:.3em; }
 :focus-visible{ outline:.12em solid var(--accent); outline-offset:.1em; }
+button:disabled, select:disabled, .cBtn:disabled, .mi:disabled, .iconBtn:disabled, .rTopBtn:disabled, .bigBtn:disabled, .pill:disabled{
+  opacity:.42; cursor:not-allowed; pointer-events:auto;
+}
+button:disabled:hover, select:disabled:hover, .cBtn:disabled:hover, .iconBtn:disabled:hover, .rTopBtn:disabled:hover, .bigBtn:disabled:hover{
+  border-color:transparent; background:var(--bg2);
+}
+.mi:disabled:hover{ background:none; color:var(--dim); }
+.pill:disabled:hover{ border-color:var(--line); }
 
 /*@@UTILITIES@@*/
 .hidden,[hidden]{ display:none !important; }
@@ -327,6 +335,8 @@ select.ddl{ background:var(--bg2); border:1px solid var(--line); border-radius:.
 }
 @media (prefers-reduced-motion:reduce){ *{ animation-duration:.001s !important; transition-duration:.001s !important; } }
   .modelTimeline{min-width:7em;max-width:26em;}
+
+
 
 
 
@@ -2461,7 +2471,7 @@ select.ddl{ background:var(--bg2); border:1px solid var(--line); border-radius:.
         Images JPG · PNG · GIF · WebP · AVIF · BMP · SVG &nbsp;|&nbsp; Video MP4 · WebM · Ogg
         &nbsp;|&nbsp; Audio MP3 · WAV · Ogg · AAC<br>
         360° equirectangular &amp; 180° panoramas (photo/video, mono/stereo)
-        &nbsp;|&nbsp; 3D GLB · glTF · OBJ · STL · PLY · 3DS · LWO — unsupported formats are reported, never guessed
+        &nbsp;|&nbsp; 3D GLB · glTF · OBJ · STL · PLY · 3DS · LWO · FBX · BVH — unsupported formats are reported, never guessed
       </div>
       <div id="heroRecent" class="hidden">
         <div class="rowTitle"><span class="icn" data-icon="RECENT"></span> Recent media</div>
@@ -2741,11 +2751,19 @@ function el(tag, attrs, kids){
     else if (k==='html') n.innerHTML=attrs[k];
     else if (k==='text') n.textContent=attrs[k];
     else if (k==='style') n.setAttribute('style',attrs[k]);
+    else if (k==='disabled') n.disabled=!!attrs[k];
+    else if (k==='data' && attrs[k] && typeof attrs[k]==='object'){
+      Object.keys(attrs[k]).forEach(dk=>{ n.dataset[dk]=String(attrs[k][dk]); });
+    }
     else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]);
     else n.setAttribute(k, attrs[k]);
   }
   (kids||[]).forEach(c=> c && n.append(c.nodeType? c : document.createTextNode(String(c==null?'':c))));
   return n;
+}
+function debounce(fn, ms){
+  let t=null;
+  return (...args)=>{ clearTimeout(t); t=setTimeout(()=>fn(...args), ms||150); };
 }
 function ext(name){ const m=/\.([A-Za-z0-9]+)$/.exec(name||''); return m? m[1].toLowerCase():''; }
 function fmtBytes(b){ if(b==null) return '—'; const u=['B','KB','MB','GB']; let i=0;
@@ -2796,7 +2814,7 @@ function detectStereoLayout(entry){
 }
 
 // Icon registry — Base64-embedded SVG assets injected at boot ({"UI":{"MENU":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","FILE":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","FOLDER":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","BROWSER":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","RECENT":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","PLAYLIST":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","SEARCH":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","PLUS":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","TRASH":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","GRIDVIEW":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","LISTVIEW":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","CLOSE":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","CHEVRON":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","STAR":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","PANO":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","RESETCAM":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","IMAGE":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","STEREO":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","SCREEN":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","SLIDERS":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","ZOOMIN":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","SETTINGS":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","TOUCH":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","DRAG":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","PERF":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","DIAG":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","INFO":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","AUDIO":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","BACK":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","FULLSCR":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","PLAY":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>","PAUSE":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>"},"LOGO_B64":"PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjNWFjOGZhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYmY1YWYyIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3QgeD0iNSIgeT0iNSIgd2lkdGg9IjExOCIgaGVpZ2h0PSIxMTgiIHJ4PSIzMCIgZmlsbD0iIzExMTcyMiIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjUiLz48cGF0aCBkPSJNNDggMzR2NjBsNDctMzB6IiBmaWxsPSJ1cmwoI2cpIi8+PHBhdGggZD0iTTI2IDI2aDc2IiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuMiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="}).
-const ICONS = {"UI":{"ACTUAL":"<i class=\"bi bi-aspect-ratio\" aria-hidden=\"true\"></i>","AUDIO":"<i class=\"bi bi-music-note-beamed\" aria-hidden=\"true\"></i>","BACK":"<i class=\"bi bi-arrow-left\" aria-hidden=\"true\"></i>","BROWSER":"<i class=\"bi bi-collection\" aria-hidden=\"true\"></i>","CHEVRON":"<i class=\"bi bi-chevron-right\" aria-hidden=\"true\"></i>","CLOSE":"<i class=\"bi bi-x-lg\" aria-hidden=\"true\"></i>","DIAG":"<i class=\"bi bi-activity\" aria-hidden=\"true\"></i>","DRAG":"<i class=\"bi bi-arrows-move\" aria-hidden=\"true\"></i>","FILE":"<i class=\"bi bi-file-earmark\" aria-hidden=\"true\"></i>","FIT":"<i class=\"bi bi-arrows-fullscreen\" aria-hidden=\"true\"></i>","FOLDER":"<i class=\"bi bi-folder2-open\" aria-hidden=\"true\"></i>","FULLSCR":"<i class=\"bi bi-fullscreen\" aria-hidden=\"true\"></i>","GRIDVIEW":"<i class=\"bi bi-grid-3x3-gap\" aria-hidden=\"true\"></i>","GYRO":"<i class=\"bi bi-phone-landscape\" aria-hidden=\"true\"></i>","HORIZON":"<i class=\"bi bi-compass\" aria-hidden=\"true\"></i>","IMAGE":"<i class=\"bi bi-image\" aria-hidden=\"true\"></i>","INFO":"<i class=\"bi bi-info-circle\" aria-hidden=\"true\"></i>","LISTVIEW":"<i class=\"bi bi-list-ul\" aria-hidden=\"true\"></i>","MENU":"<i class=\"bi bi-list\" aria-hidden=\"true\"></i>","NEXT":"<i class=\"bi bi-skip-end-fill\" aria-hidden=\"true\"></i>","PANO":"<i class=\"bi bi-globe2\" aria-hidden=\"true\"></i>","PAUSE":"<i class=\"bi bi-pause-fill\" aria-hidden=\"true\"></i>","PERF":"<i class=\"bi bi-speedometer2\" aria-hidden=\"true\"></i>","PLAY":"<i class=\"bi bi-play-fill\" aria-hidden=\"true\"></i>","PLAYLIST":"<i class=\"bi bi-music-note-list\" aria-hidden=\"true\"></i>","PLUS":"<i class=\"bi bi-plus-lg\" aria-hidden=\"true\"></i>","PREV":"<i class=\"bi bi-skip-start-fill\" aria-hidden=\"true\"></i>","PROJ":"<i class=\"bi bi-box\" aria-hidden=\"true\"></i>","RECENT":"<i class=\"bi bi-clock-history\" aria-hidden=\"true\"></i>","RESETCAM":"<i class=\"bi bi-arrow-counterclockwise\" aria-hidden=\"true\"></i>","ROTATE":"<i class=\"bi bi-arrow-clockwise\" aria-hidden=\"true\"></i>","SCREEN":"<i class=\"bi bi-display\" aria-hidden=\"true\"></i>","SEARCH":"<i class=\"bi bi-search\" aria-hidden=\"true\"></i>","SETTINGS":"<i class=\"bi bi-gear\" aria-hidden=\"true\"></i>","SLIDERS":"<i class=\"bi bi-sliders\" aria-hidden=\"true\"></i>","STAR":"<i class=\"bi bi-star-fill\" aria-hidden=\"true\"></i>","STEREO":"<i class=\"bi bi-badge-3d\" aria-hidden=\"true\"></i>","TOUCH":"<i class=\"bi bi-hand-index-thumb\" aria-hidden=\"true\"></i>","TRASH":"<i class=\"bi bi-trash3\" aria-hidden=\"true\"></i>","VOLHI":"<i class=\"bi bi-volume-up-fill\" aria-hidden=\"true\"></i>","VOLMUTE":"<i class=\"bi bi-volume-mute-fill\" aria-hidden=\"true\"></i>","ZOOMIN":"<i class=\"bi bi-zoom-in\" aria-hidden=\"true\"></i>"},"LOGO_B64":"PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjNWFjOGZhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYmY1YWYyIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3QgeD0iNSIgeT0iNSIgd2lkdGg9IjExOCIgaGVpZ2h0PSIxMTgiIHJ4PSIzMCIgZmlsbD0iIzExMTcyMiIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjUiLz48cGF0aCBkPSJNNDggMzR2NjBsNDctMzB6IiBmaWxsPSJ1cmwoI2cpIi8+PHBhdGggZD0iTTI2IDI2aDc2IiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuMiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="};
+const ICONS = {"UI":{"ACTUAL":"<i class=\"bi bi-aspect-ratio\" aria-hidden=\"true\"></i>","AUDIO":"<i class=\"bi bi-music-note-beamed\" aria-hidden=\"true\"></i>","BACK":"<i class=\"bi bi-arrow-left\" aria-hidden=\"true\"></i>","BROWSER":"<i class=\"bi bi-collection\" aria-hidden=\"true\"></i>","CHEVRON":"<i class=\"bi bi-chevron-right\" aria-hidden=\"true\"></i>","CLOSE":"<i class=\"bi bi-x-lg\" aria-hidden=\"true\"></i>","DIAG":"<i class=\"bi bi-activity\" aria-hidden=\"true\"></i>","DRAG":"<i class=\"bi bi-arrows-move\" aria-hidden=\"true\"></i>","FILE":"<i class=\"bi bi-file-earmark\" aria-hidden=\"true\"></i>","FIT":"<i class=\"bi bi-arrows-fullscreen\" aria-hidden=\"true\"></i>","FOLDER":"<i class=\"bi bi-folder2-open\" aria-hidden=\"true\"></i>","FULLSCR":"<i class=\"bi bi-fullscreen\" aria-hidden=\"true\"></i>","GRIDVIEW":"<i class=\"bi bi-grid-3x3-gap\" aria-hidden=\"true\"></i>","GYRO":"<i class=\"bi bi-phone-landscape\" aria-hidden=\"true\"></i>","HORIZON":"<i class=\"bi bi-compass\" aria-hidden=\"true\"></i>","IMAGE":"<i class=\"bi bi-image\" aria-hidden=\"true\"></i>","INFO":"<i class=\"bi bi-info-circle\" aria-hidden=\"true\"></i>","LISTVIEW":"<i class=\"bi bi-list-ul\" aria-hidden=\"true\"></i>","MENU":"<i class=\"bi bi-list\" aria-hidden=\"true\"></i>","MODEL3D":"<i class=\"bi bi-box\" aria-hidden=\"true\"></i>","NEXT":"<i class=\"bi bi-skip-end-fill\" aria-hidden=\"true\"></i>","PANO":"<i class=\"bi bi-globe2\" aria-hidden=\"true\"></i>","PAUSE":"<i class=\"bi bi-pause-fill\" aria-hidden=\"true\"></i>","PERF":"<i class=\"bi bi-speedometer2\" aria-hidden=\"true\"></i>","PLAY":"<i class=\"bi bi-play-fill\" aria-hidden=\"true\"></i>","PLAYLIST":"<i class=\"bi bi-music-note-list\" aria-hidden=\"true\"></i>","PLUS":"<i class=\"bi bi-plus-lg\" aria-hidden=\"true\"></i>","PREV":"<i class=\"bi bi-skip-start-fill\" aria-hidden=\"true\"></i>","PROJ":"<i class=\"bi bi-box\" aria-hidden=\"true\"></i>","RECENT":"<i class=\"bi bi-clock-history\" aria-hidden=\"true\"></i>","RESETCAM":"<i class=\"bi bi-arrow-counterclockwise\" aria-hidden=\"true\"></i>","REVROTATE":"<i class=\"bi bi-arrow-repeat\" aria-hidden=\"true\"></i>","ROTATE":"<i class=\"bi bi-arrow-clockwise\" aria-hidden=\"true\"></i>","SCREEN":"<i class=\"bi bi-display\" aria-hidden=\"true\"></i>","SEARCH":"<i class=\"bi bi-search\" aria-hidden=\"true\"></i>","SETTINGS":"<i class=\"bi bi-gear\" aria-hidden=\"true\"></i>","SLIDERS":"<i class=\"bi bi-sliders\" aria-hidden=\"true\"></i>","STAR":"<i class=\"bi bi-star-fill\" aria-hidden=\"true\"></i>","STEREO":"<i class=\"bi bi-badge-3d\" aria-hidden=\"true\"></i>","TOUCH":"<i class=\"bi bi-hand-index-thumb\" aria-hidden=\"true\"></i>","TRASH":"<i class=\"bi bi-trash3\" aria-hidden=\"true\"></i>","VIDEO":"<i class=\"bi bi-film\" aria-hidden=\"true\"></i>","VOLHI":"<i class=\"bi bi-volume-up-fill\" aria-hidden=\"true\"></i>","VOLMUTE":"<i class=\"bi bi-volume-mute-fill\" aria-hidden=\"true\"></i>","ZOOMIN":"<i class=\"bi bi-zoom-in\" aria-hidden=\"true\"></i>","ZOOMOUT":"<i class=\"bi bi-zoom-out\" aria-hidden=\"true\"></i>"},"LOGO_B64":"PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjNWFjOGZhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYmY1YWYyIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3QgeD0iNSIgeT0iNSIgd2lkdGg9IjExOCIgaGVpZ2h0PSIxMTgiIHJ4PSIzMCIgZmlsbD0iIzExMTcyMiIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjUiLz48cGF0aCBkPSJNNDggMzR2NjBsNDctMzB6IiBmaWxsPSJ1cmwoI2cpIi8+PHBhdGggZD0iTTI2IDI2aDc2IiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIuMiIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="};
 function iconSVG(name){ return ICONS.UI[name] || ICONS.UI.FILE; }
 function hydrateIcons(root){
   $$('[data-icon]', root||document).forEach(n=>{
@@ -2867,15 +2885,30 @@ const Diag = {
   memory(){ return (performance && performance.memory)
       ? {used:performance.memory.usedJSHeapSize,total:performance.memory.totalJSHeapSize,limit:performance.memory.jsHeapSizeLimit}
       : null; },
+  folderInputSupported(){
+    try{ const inp=document.createElement('input'); return ('webkitdirectory' in inp)||('directory' in inp); }catch(e){ return false; }
+  },
+  folderSupported(){
+    return this.summary().dirPicker || this.folderInputSupported();
+  },
+  fullscreenSupported(){
+    return !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  },
+  gyroSupported(){
+    return typeof DeviceOrientationEvent!=='undefined' &&
+      (window.isSecureContext || location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1');
+  },
   summary(){
     const g=this.gpu||this.probe();
+    let inTop=true;
+    try{ inTop = (window.self === window.top); }catch(e){ inTop=false; }
     return {
       webgl: g.webgl2?'WebGL 2':(g.webgl1?'WebGL 1':'None'),
       gpu:g.renderer, maxTex:g.maxTexSize,
       cores:navigator.hardwareConcurrency||'?', ram:navigator.deviceMemory?navigator.deviceMemory+' GB':'?',
       secure:(location.protocol==='file:'?'file:// (some APIs restricted)':location.protocol),
-      dirPicker: typeof window.showDirectoryPicker==='function',
-      fsApi: typeof document.fullscreenEnabled!=='undefined' || typeof document.webkitFullscreenEnabled!=='undefined',
+      dirPicker: typeof window.showDirectoryPicker==='function' && inTop,
+      fsApi: !!(document.fullscreenEnabled || document.webkitFullscreenEnabled),
       gyro: typeof DeviceOrientationEvent!=='undefined',
       gyroPerm: typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function',
       three: (window.THREE&&window.THREE.REVISION)||'not loaded'
@@ -3328,7 +3361,7 @@ async function readExifOrientation(entry){
 function updateCardDom(entry){
   if (!entry.thumbUrl) return;
   $$('#mediaGrid .mcard[data-entry-id="'+entry.id+'"] .thumb img[data-thumb]').forEach(img=>{
-    img.src=entry.thumbUrl; img.style.opacity=1;
+    img.src=entry.thumbUrl; img.style.display=''; img.style.opacity=1;
     const ph=img.parentElement.querySelector('.icn'); if(ph) ph.remove();
   });
 }
@@ -3380,6 +3413,7 @@ function renderBrowser(){
     grid.append(card);
   });
   hydrateIcons(grid);
+  if (typeof syncCapabilityControls==='function') syncCapabilityControls();
 }
 function switchHome(view){
   $('#hero').classList.toggle('hidden', view!=='home');
@@ -3449,8 +3483,53 @@ function renderHomeExtras(){
 }
 
 /*@@MENU@@*/
-function openMenu(){ $('#menuDrawer').classList.add('open'); $('#menuScrim').classList.add('show');
-  renderRecentLists(); renderPlaylists(); }
+function syncCapabilityControls(){
+  const s=Diag.summary();
+  const folderOk=Diag.folderSupported();
+  const webglOk=s.webgl!=='None';
+  const fsOk=Diag.fullscreenSupported();
+  const hasLib=State.library.length>0;
+  const hasCur=!!PlayerCore.currentEntry();
+  const hasRecent=Array.isArray(State.settings.recent)&&State.settings.recent.length>0;
+
+  const setDisabled=(sel, disabled, reason, fallbackTitle)=>{
+    $$(sel).forEach(n=>{
+      n.disabled=!!disabled;
+      if (disabled && reason) n.title=reason;
+      else if (fallbackTitle) n.title=fallbackTitle;
+      else n.removeAttribute('title');
+    });
+  };
+  setDisabled('#heroOpenFolder, #btnAddFolder, [data-act="openFolder"]', !folderOk,
+    'Folder selection is not supported in this browser.', '');
+  const hb=$('#btnAddFolder'); if(hb && folderOk) hb.title='Add folder';
+  setDisabled('#btnClearAll', !hasLib, 'Media library is already empty.', 'Clear list');
+  setDisabled('[data-act="clearRecent"]', !hasRecent, 'No recent items to clear.', '');
+  setDisabled('[data-act="addCurrentToPlaylist"]', !hasCur, 'Open a media file first to add it to a playlist.', '');
+  setDisabled('[data-act="vm360"]', !webglOk, '360° viewer requires WebGL, which is unavailable in this browser.', '');
+  setDisabled('#btnFullscreen', !fsOk, 'Fullscreen is unavailable in this browser or embed context.', 'Fullscreen (F)');
+
+  const cur=PlayerCore.currentEntry();
+  const effectivePano=cur ? pickViewerFor(cur)==='pano' : State.forceMode==='pano';
+  const mAuto=$('[data-act="vmAuto"]'), mStd=$('[data-act="vmStandard"]'), m360=$('[data-act="vm360"]');
+  if (mAuto) mAuto.classList.toggle('on', !State.forceMode && !effectivePano);
+  if (mStd) mStd.classList.toggle('on', State.forceMode==='standard' || (!effectivePano && State.forceMode!==null));
+  if (m360) m360.classList.toggle('on', effectivePano);
+
+  const note=$('#folderSupportNote');
+  if (note){
+    note.textContent = s.dirPicker
+      ? 'Native folder picker supported — recursive scan available.'
+      : (Diag.folderInputSupported()
+        ? 'Native directory API unavailable here; “Open folder” uses browser folder upload selection.'
+        : 'Folder selection is unavailable in this browser.');
+  }
+}
+function openMenu(){
+  syncCapabilityControls();
+  $('#menuDrawer').classList.add('open'); $('#menuScrim').classList.add('show');
+  renderRecentLists(); renderPlaylists();
+}
 function closeMenu(){ $('#menuDrawer').classList.remove('open'); $('#menuScrim').classList.remove('show'); }
 function wireMenu(){
   $('#btnMenu').addEventListener('click', openMenu);
@@ -3458,15 +3537,12 @@ function wireMenu(){
   $('#menuScrim').addEventListener('click', closeMenu);
   $$('.secHead').forEach(h=> h.addEventListener('click',()=> h.parentElement.classList.toggle('open')));
   $('#menuScroll').addEventListener('click',(ev)=>{
-    const mi=ev.target.closest('.mi'); if(!mi||!mi.dataset.act) return;
+    const mi=ev.target.closest('.mi'); if(!mi||!mi.dataset.act||mi.disabled) return;
     const act=mi.dataset.act;
+    closeMenu();
     MenuActions[act] && MenuActions[act]();
-    if (!['newPlaylist','addCurrentToPlaylist','vmStereo'].includes(act)) closeMenu();
   });
-  const s=Diag.summary();
-  $('#folderSupportNote').textContent = s.dirPicker
-    ? 'Native folder picker supported — recursive scan available.'
-    : 'Native folder picker unavailable here; “Open folder” falls back to multi-file selection.';
+  syncCapabilityControls();
 }
 let NEXT_PICK_MODE = 'replace';
 function triggerFilePicker(mode){
@@ -3474,19 +3550,50 @@ function triggerFilePicker(mode){
   $('#filePicker').click();
 }
 function triggerFolderPicker(mode){
+  if (!Diag.folderSupported()){ toast('Folder selection is not supported in this browser.'); return; }
   NEXT_PICK_MODE = mode || 'replace';
   Diag.summary().dirPicker ? showDirectoryPickerFlow(NEXT_PICK_MODE) : $('#folderPicker').click();
 }
 const MenuActions = {
   openFiles:()=>triggerFilePicker('replace'),
   openFolder:()=>triggerFolderPicker('replace'),
-  browser:()=>{ closeMenu(); switchHome('browser'); },
-  clearRecent:()=>{ State.settings.recent=[]; saveSettings(); renderRecentLists(); },
+  browser:()=>{ switchHome('browser'); },
+  clearRecent:()=>{ State.settings.recent=[]; saveSettings(); renderRecentLists(); renderHomeExtras(); syncCapabilityControls(); toast('Recent items cleared'); },
   newPlaylist:()=>Dialogs.newPlaylist(),
   addCurrentToPlaylist:()=>Dialogs.addCurrentToPlaylist(),
-  vmAuto:()=>{ State.forceMode=null; const cur=PlayerCore.currentEntry(); if(cur) cur.forcedPano=false; toast('Viewing mode: standard centered default (360° opt-in)'); if(State.reviewing) reapplyViewerForCurrent(); },
-  vmStandard:()=>{ State.forceMode='standard'; const cur=PlayerCore.currentEntry(); if(cur) cur.forcedPano=false; toast('Viewing mode: standard centered'); if(State.reviewing) reapplyViewerForCurrent(); },
-  vm360:()=>{ State.forceMode='pano'; toast('Viewing mode: 360° for photo/video'); if(State.reviewing) reapplyViewerForCurrent(); },
+  vmAuto:()=>{
+    State.forceMode=null;
+    const cur=PlayerCore.currentEntry();
+    if(cur) cur.forcedPano=false;
+    if (State.reviewing && cur && !['image','video'].includes(cur.kind)){
+      toast('Viewing mode reset to auto (standard centered default for photos and videos)');
+      return;
+    }
+    toast('Viewing mode: standard centered default (360° opt-in)');
+    if(State.reviewing) reapplyViewerForCurrent();
+  },
+  vmStandard:()=>{
+    State.forceMode='standard';
+    const cur=PlayerCore.currentEntry();
+    if(cur) cur.forcedPano=false;
+    if (State.reviewing && cur && !['image','video'].includes(cur.kind)){
+      toast('Viewing mode: standard (3D/audio already use dedicated viewers)');
+      return;
+    }
+    toast('Viewing mode: standard centered');
+    if(State.reviewing) reapplyViewerForCurrent();
+  },
+  vm360:()=>{
+    if (Diag.summary().webgl==='None'){ toast('360° viewer requires WebGL, which is unavailable in this browser.'); return; }
+    const cur=PlayerCore.currentEntry();
+    if (State.reviewing && cur && !['image','video'].includes(cur.kind)){
+      toast('360° viewing applies to photos and videos only.');
+      return;
+    }
+    State.forceMode='pano';
+    toast('Viewing mode: 360° for photo/video');
+    if(State.reviewing) reapplyViewerForCurrent();
+  },
   vmStereo:()=>Dialogs.stereo(),
   dlgDisplay:()=>Dialogs.display(),
   dlgUiScale:()=>Dialogs.uiScale(),
@@ -3685,7 +3792,8 @@ const Chrome = {
 const Fullscreen = {
   el(){ return document.fullscreenElement||document.webkitFullscreenElement||null; },
   toggle(){
-    if (this.el()){ const ex=document.exitFullscreen||document.webkitExitFullscreen; ex && ex.call(document); return; }
+    if (!Diag.fullscreenSupported()){ toast('Fullscreen is unavailable in this browser or embed context.'); return; }
+    if (Fullscreen.el()){ const ex=document.exitFullscreen||document.webkitExitFullscreen; ex && ex.call(document); return; }
     const t=$('#reviewLayer');
     const rq=t.requestFullscreen||t.webkitRequestFullscreen;
     if (rq) { try{ const p=rq.call(t); p&&p.catch&&p.catch(e=>toast('Fullscreen blocked: '+e.message)); }catch(e){ toast('Fullscreen failed: '+e.message); } }
@@ -3732,6 +3840,7 @@ function startReview(entry, viewerName){
   $('#reviewTitle').textContent=entry.name;
   $('#reviewMeta').textContent=(FORMAT_LABEL[entry.kind]||entry.kind)+' · '+fmtBytes(entry.size);
   $('#btnStereo').classList.toggle('hidden', viewerName!=='pano');
+  $('#ctrlMain').innerHTML=''; $('#ctrlOpts').innerHTML=''; $('#ctrlInfo').textContent='';
   SidePanel.hide();
   setLoading(true);
   const V=Viewers[viewerName],token=++previewToken;
@@ -3741,12 +3850,15 @@ function startReview(entry, viewerName){
     .then(()=>token===previewToken?V.mount(entry):null)
     .then(()=>{if(token!==previewToken)return;setLoading(false);Chrome.show();buildController(entry,viewerName);})
     .catch(err=>{if(token!==previewToken)return;setLoading(false);console.error(err);
+      $('#ctrlMain').innerHTML=''; $('#ctrlOpts').innerHTML=''; $('#ctrlInfo').textContent='Could not load media';
+      Chrome.show();
       toast('Could not open “'+entry.name+'”: '+((err&&err.message)||err),4600);
       SidePanel.show([['File',entry.name],['Type',(FORMAT_LABEL[entry.kind]||entry.kind)],['Status',((err&&err.message)||String(err))]],'Problem');
     });
 }
 function exitReview(){
   previewToken++;
+  closeMenu();
   if (!State.reviewing) return;
   const V=Viewers[State.activeViewer]; if (V&&V.unmount) V.unmount();
   Stereo.close();
@@ -3758,6 +3870,7 @@ function exitReview(){
   SidePanel.hide();
   $('#nowPlaying').textContent='';
   if (Fullscreen.el()){ const ex=document.exitFullscreen||document.webkitExitFullscreen; ex&&ex.call(document); }
+  syncCapabilityControls();
 }
 function exitReviewAndClear(){
   exitReview();
@@ -3767,35 +3880,57 @@ function exitReviewAndClear(){
   const dp=$('#folderPicker'); if(dp) dp.value='';
   renderBrowser(); renderHomeExtras();
   switchHome('home');
+  syncCapabilityControls();
   TempGalleryStore.clear().then(()=> toast('Cleared active items — select supported media to preview'));
 }
 function setLoading(on){ $('#loadingOverlay').classList.toggle('active',!!on); }
 function reapplyViewerForCurrent(){ if(State.library[State.currentIndex]) openCurrent(); }
+function activeQueue(){
+  return (State.navQueue&&State.navQueue.length)? State.navQueue.filter(e=>State.library.includes(e)) : State.library;
+}
+function playableQueueCount(){
+  const q=activeQueue();
+  if (!q.length) return 0;
+  return State.settings.skipIncompatible ? q.filter(e=>e.kind!=='other').length : q.length;
+}
 function stepMedia(dir){
-  const q=State.navQueue&&State.navQueue.length? State.navQueue.filter(e=>State.library.includes(e)) : State.library;
+  const q=activeQueue();
   if (!q.length) return;
   const cur=State.library[State.currentIndex];
+  if (playableQueueCount()<=1 && cur && (!State.settings.skipIncompatible || cur.kind!=='other')){
+    toast('Only one playable item in queue.');
+    return;
+  }
   let i=q.indexOf(cur); if(i<0)i=0;
   let guard=0;
   do { i=(i+dir+q.length)%q.length; guard++; }
   while (guard<q.length && State.settings.skipIncompatible && q[i].kind==='other');
+  if (q[i]===cur) return;
   State.currentIndex=State.library.indexOf(q[i]);
   openCurrent();
 }
 
 /*@@CONTROLLER_BUILD@@*/
-function cBtn(icon,title,onclick,on){
-  const b=el('button',{class:'cBtn'+(on?' on':''),title:title,onclick:onclick});
+function cBtn(icon,title,onclick,on,disabled){
+  const b=el('button',{class:'cBtn'+(on?' on':''),title:title,disabled:!!disabled,onclick:onclick});
   b.append(el('span',{class:'icn','data-icon':icon})); return b;
 }
 function buildController(entry, viewer){
+  if (!entry || !viewer) return;
   const main=$('#ctrlMain'), opts=$('#ctrlOpts');
   main.innerHTML=''; opts.innerHTML='';
   const ctx=(Viewers[viewer]&&Viewers[viewer].ctx)||{};
+  const navDisabled = playableQueueCount()<=1;
+  const prevTitle = navDisabled ? 'Only one playable item in queue' : 'Previous media';
+  const nextTitle = navDisabled ? 'Only one playable item in queue' : 'Next media';
+  const fsDisabled = !Diag.fullscreenSupported();
+  const fsTitle = fsDisabled ? 'Fullscreen unavailable in this browser or embed' : 'Fullscreen (F)';
+  const webglDisabled = Diag.summary().webgl==='None';
+
   if (viewer==='video'||viewer==='audio'){
     const play=cBtn('PLAY','Play/Pause (Space)',()=>ctx.togglePlay()); play.id='btnPlay'; play.classList.add('play'); main.append(play);
-    main.append(cBtn('PREV','Previous media',()=>stepMedia(-1)));
-    main.append(cBtn('NEXT','Next media',()=>stepMedia(1)));
+    main.append(cBtn('PREV',prevTitle,()=>stepMedia(-1),false,navDisabled));
+    main.append(cBtn('NEXT',nextTitle,()=>stepMedia(1),false,navDisabled));
     main.append(el('span',{class:'timeLbl',id:'tCur',text:'0:00'}));
     const tl=el('input',{type:'range',class:'slider',id:'timeline',min:0,max:1000,value:0,title:'Timeline'});
     tl.addEventListener('input',()=>{ ctx.seekTo(+tl.value/1000); paintSlider(tl); Chrome.arm(); });
@@ -3813,65 +3948,72 @@ function buildController(entry, viewer){
     });
     main.append(spd);
     main.append(el('div',{class:'spacer'}));
-    main.append(cBtn('FULLSCR','Fullscreen (F)',()=>Fullscreen.toggle()));
+    main.append(cBtn('FULLSCR',fsTitle,()=>Fullscreen.toggle(),false,fsDisabled));
     if (viewer==='video'){
-      opts.append(cBtn('PANO','Open in 360° / 3D view',()=>{
+      opts.append(cBtn('PANO', webglDisabled ? '360° view requires WebGL (unavailable)' : 'Open in 360° / 3D view',()=>{
         entry.forcedPano=true;
         if (State.forceMode==='standard') State.forceMode=null;
         reapplyViewerForCurrent();
         toast('360° / 3D view activated');
-      }));
+      },false,webglDisabled));
       opts.append(el('div',{class:'spacer'}));
     }
     opts.append(el('span',{class:'cLabel',text:'Timeline seek · double-tap play/pause · long-press ×2 boost'}));
   }
   else if (viewer==='image'){
-    main.append(cBtn('PREV','Previous image',()=>stepMedia(-1)));
-    const zs=el('input',{type:'range',class:'slider',id:'zoomSlider',min:10,max:800,value:100,title:'Zoom %'});
+    main.append(cBtn('PREV',navDisabled ? 'Only one playable item in queue' : 'Previous image',()=>stepMedia(-1),false,navDisabled));
+    const initZoom=ctx.getZoom ? Math.round(ctx.getZoom()*100) : 100;
+    const zs=el('input',{type:'range',class:'slider',id:'zoomSlider',min:10,max:800,value:Math.max(10,Math.min(800,initZoom)),title:'Zoom %'});
     zs.addEventListener('input',()=>{ ctx.setZoom(+zs.value/100); paintSlider(zs); });
+    paintSlider(zs);
     main.append(el('span',{class:'icn','data-icon':'ZOOMOUT'}),zs,el('span',{class:'icn','data-icon':'ZOOMIN'}));
-    main.append(cBtn('NEXT','Next image',()=>stepMedia(1)));
-    main.append(el('span',{class:'timeLbl',id:'zoomPct',text:'100%'}));
+    main.append(cBtn('NEXT',navDisabled ? 'Only one playable item in queue' : 'Next image',()=>stepMedia(1),false,navDisabled));
+    main.append(el('span',{class:'timeLbl',id:'zoomPct',text:initZoom+'%'}));
     main.append(el('div',{class:'spacer'}));
-    main.append(cBtn('FULLSCR','Fullscreen (F)',()=>Fullscreen.toggle()));
+    main.append(cBtn('FULLSCR',fsTitle,()=>Fullscreen.toggle(),false,fsDisabled));
     opts.append(cBtn('FIT','Fit to screen',()=>ctx.fit()));
     opts.append(cBtn('ACTUAL','Actual size (100%)',()=>ctx.actualSize()));
     opts.append(cBtn('ROTATE','Rotate 90°',()=>ctx.rotate90()));
     opts.append(cBtn('RESETCAM','Reset view',()=>ctx.resetCamera()));
-    opts.append(cBtn('PANO','Open in 360° / 3D view',()=>{
+    opts.append(cBtn('PANO', webglDisabled ? '360° view requires WebGL (unavailable)' : 'Open in 360° / 3D view',()=>{
       entry.forcedPano=true;
       if (State.forceMode==='standard') State.forceMode=null;
       reapplyViewerForCurrent();
       toast('360° / 3D view activated');
-    }));
+    },false,webglDisabled));
     opts.append(el('div',{class:'spacer'}));
     opts.append(el('span',{class:'cLabel',text:'Drag pan · pinch zoom · swipe next/prev'}));
   }
   else if (viewer==='pano'){
     if (entry.kind==='video'){
-      const play=cBtn('PLAY','Play/Pause',()=>ctx.togglePlay()); play.id='btnPlay'; play.classList.add('play'); main.append(play);
+      const play=cBtn('PLAY','Play/Pause (Space)',()=>ctx.togglePlay()); play.id='btnPlay'; play.classList.add('play'); main.append(play);
       main.append(el('span',{class:'timeLbl',id:'tCur',text:'0:00'}));
-      const tl=el('input',{type:'range',class:'slider',id:'timeline',min:0,max:1000,value:0});
+      const tl=el('input',{type:'range',class:'slider',id:'timeline',min:0,max:1000,value:0,title:'Timeline'});
       tl.addEventListener('input',()=>{ ctx.seekTo(+tl.value/1000); paintSlider(tl); Chrome.arm(); });
       main.append(tl, el('span',{class:'timeLbl',id:'tDur',text:'0:00'}));
+      if (Viewers.pano.video && !Viewers.pano.video.paused) setTimeout(()=>setPlayIcon(true),0);
     }
-    main.append(cBtn('PREV','Previous',()=>stepMedia(-1)));
+    main.append(cBtn('PREV',prevTitle,()=>stepMedia(-1),false,navDisabled));
     const fov=el('input',{type:'range',class:'slider',id:'fovSlider',min:20,max:110,
       value:Math.round(ctx.getFov?ctx.getFov():State.settings.fovDefault),title:'Field of view'});
     fov.addEventListener('input',()=>{ ctx.setFov(+fov.value); paintSlider(fov); const v=$('#fovVal'); if(v)v.textContent=Math.round(+fov.value)+'°'; });
     paintSlider(fov);
     main.append(el('span',{class:'cLabel',text:'FOV'}),fov,el('span',{class:'timeLbl',id:'fovVal',text:Math.round(fov.value)+'°'}));
-    main.append(cBtn('NEXT','Next',()=>stepMedia(1)));
+    main.append(cBtn('NEXT',nextTitle,()=>stepMedia(1),false,navDisabled));
     main.append(el('div',{class:'spacer'}));
-    main.append(cBtn('FULLSCR','Fullscreen (F)',()=>Fullscreen.toggle()));
+    main.append(cBtn('FULLSCR',fsTitle,()=>Fullscreen.toggle(),false,fsDisabled));
     opts.append(cBtn('RESETCAM','Reset orientation',()=>ctx.resetCamera()));
-    const hz=cBtn('HORIZON','Horizon lock',()=>{ const on=ctx.toggleHorizon(); hz.classList.toggle('on',on); });
-    hz.classList.toggle('on', State.settings.horizonLock); opts.append(hz);
-    const gy=cBtn('GYRO','Gyroscope navigation',()=>ctx.toggleGyro().then(ok=>{ gy.classList.toggle('on',ok===true); toast(ok===true?'Gyroscope enabled':(ok===false?'Gyroscope unavailable / denied':'Gyroscope off')); }));
+    const hz=cBtn('HORIZON','Horizon lock',()=>{ const on=ctx.toggleHorizon(); hz.classList.toggle('on',on); toast('Horizon lock: '+(on?'on':'off')); }, State.settings.horizonLock);
+    opts.append(hz);
+    const gyroOk=Diag.gyroSupported();
+    const gy=cBtn('GYRO', gyroOk ? 'Gyroscope navigation' : 'Gyroscope requires HTTPS / DeviceOrientation API',
+      ()=>ctx.toggleGyro().then(ok=>{ gy.classList.toggle('on',ok===true); toast(ok===true?'Gyroscope enabled':(ok===false?'Gyroscope unavailable / denied':'Gyroscope off')); }),
+      !!Viewers.pano.gyroOn, !gyroOk);
     opts.append(gy);
-    const pj=cBtn('PROJ','Cycle projection',()=>{ const p=ctx.cycleProjection(); pj.title='Projection: '+p; pj.classList.toggle('on',p!=='rectilinear'); });
+    const curProj=State.settings.panoProjection||'rectilinear';
+    const pj=cBtn('PROJ','Projection: '+curProj,()=>{ const p=ctx.cycleProjection(); pj.title='Projection: '+p; pj.classList.toggle('on',p!=='rectilinear'); toast('Projection: '+(p==='littleplanet'?'Little Planet':'Rectilinear')); }, curProj!=='rectilinear');
     opts.append(pj);
-    opts.append(cBtn('STEREO','Stereoscopic mode (optional)',()=>Dialogs.stereo()));
+    opts.append(cBtn('STEREO','Stereoscopic mode (optional)',()=>Dialogs.stereo(), State.settings.stereoMode&&State.settings.stereoMode!=='off'));
     opts.append(cBtn(entry.kind==='video'?'SCREEN':'IMAGE','Return to standard centered view',()=>{
       entry.forcedPano=false;
       if (State.forceMode==='pano') State.forceMode=null;
@@ -3885,26 +4027,25 @@ function buildController(entry, viewer){
     main.append(cBtn('RESETCAM','Reset camera & frame model',()=>ctx.resetCamera()));
     const animations=ctx.animationOptions?ctx.animationOptions():[];
     if(animations.length){
-      const play=cBtn('PLAY','Play / pause animation',()=>{
-        const on=ctx.toggleAnimation();play.classList.toggle('on',on);
-        play.querySelector('.icn').innerHTML=iconSVG(on?'PAUSE':'PLAY');
-      });
+      const animState=ctx.animationState();
+      const play=cBtn(animState.playing?'PAUSE':'PLAY','Play / pause animation (Space)',()=>ctx.togglePlay(), animState.playing);
       play.id='btnModelAnimation';main.append(play);
-      const state=ctx.animationState();
-      const current=el('span',{class:'timeLbl',id:'animTime',text:'0:00'});
-      const duration=el('span',{class:'timeLbl',id:'animDuration',text:fmtTime(state.duration)});
+      const current=el('span',{class:'timeLbl',id:'animTime',text:fmtTime(animState.time||0)});
+      const duration=el('span',{class:'timeLbl',id:'animDuration',text:fmtTime(animState.duration)});
       const timeline=el('input',{type:'range',class:'slider modelTimeline',id:'modelAnimTimeline',min:0,max:1000,value:0,title:'Animation timeline'});
       timeline.addEventListener('input',()=>{
         const info=ctx.animationState(),seconds=(+timeline.value/1000)*info.duration;
         ctx.seekAnimation(seconds);current.textContent=fmtTime(seconds);paintSlider(timeline);
       });
+      paintSlider(timeline);
       main.append(current,timeline,duration);
       const rate=el('select',{class:'ddl',title:'Animation speed'});
       [.25,.5,1,1.5,2].forEach(speed=>rate.append(el('option',{value:speed,text:'×'+speed})));
-      rate.value='1';rate.addEventListener('change',()=>ctx.setAnimationSpeed(+rate.value));opts.append(rate);
+      rate.value=String(animState.speed||1);rate.addEventListener('change',()=>ctx.setAnimationSpeed(+rate.value));opts.append(rate);
       if(animations.length>1){
         const clips=el('select',{class:'ddl',title:'Animation clip'});
         animations.forEach(item=>clips.append(el('option',{value:item.index,text:item.name+' · '+fmtTime(item.duration)})));
+        clips.value=String(animState.index||0);
         clips.addEventListener('change',()=>{
           ctx.setAnimationClip(+clips.value);
           const next=ctx.animationState();duration.textContent=fmtTime(next.duration);current.textContent='0:00';
@@ -3916,18 +4057,18 @@ function buildController(entry, viewer){
     }
     main.append(el('span',{class:'cLabel',text:'Orbit · pan · zoom · animation'}));
     main.append(el('div',{class:'spacer'}));
-    main.append(cBtn('PREV','Previous',()=>stepMedia(-1)));
-    main.append(cBtn('NEXT','Next',()=>stepMedia(1)));
-    main.append(cBtn('FULLSCR','Fullscreen (F)',()=>Fullscreen.toggle()));
+    main.append(cBtn('PREV',prevTitle,()=>stepMedia(-1),false,navDisabled));
+    main.append(cBtn('NEXT',nextTitle,()=>stepMedia(1),false,navDisabled));
+    main.append(cBtn('FULLSCR',fsTitle,()=>Fullscreen.toggle(),false,fsDisabled));
     const shade=el('div',{class:'seg',id:'shadeSeg'});
     [['IMAGE','Textured'],['GRIDVIEW','Base solid'],['DIAG','Wireframe']].forEach(([icon,label],index)=>{
       const button=cBtn(icon,label,()=>{
         ctx.setShading(index);$$('#shadeSeg .cBtn').forEach((item,i)=>item.classList.toggle('on',i===index));
-      });
-      if(index===0)button.classList.add('on');shade.append(button);
+      }, index===(Viewers.model.shading||0));
+      shade.append(button);
     });
     opts.append(shade);
-    const boneSelect=el('select',{class:'ddl',title:'Bone presentation'});
+    const boneSelect=el('select',{class:'ddl',id:'modelBoneSelect',title:'Bone presentation'});
     ctx.bonePresentationOptions().forEach(option=>boneSelect.append(el('option',{value:option.value,text:option.label})));
     boneSelect.value=ctx.bonePresentation||'overlay';
     boneSelect.disabled=!ctx.bonePresentationAvailable();
@@ -3937,18 +4078,20 @@ function buildController(entry, viewer){
       toast(mode==='skeleton'?'Showing skeleton only':mode==='off'?'Bone display hidden':'Showing model with octahedral skeleton');
     });
     opts.append(boneSelect);
-    const grid=cBtn('GRIDVIEW','Toggle ground grid',()=>{const on=ctx.toggleGrid();grid.classList.toggle('on',on);});
-    if(ctx.gridOn&&ctx.gridOn())grid.classList.add('on');opts.append(grid);
-    const turntable=cBtn('ROTATE','Turntable rotation',()=>{const on=ctx.toggleSpin();turntable.classList.toggle('on',on);});
+    const grid=cBtn('GRIDVIEW','Toggle ground grid',()=>{const on=ctx.toggleGrid();grid.classList.toggle('on',on);toast('Ground grid: '+(on?'on':'off'));}, !!(ctx.gridOn&&ctx.gridOn()));
+    opts.append(grid);
+    const turntable=cBtn('ROTATE','Turntable rotation',()=>{const on=ctx.toggleSpin();turntable.classList.toggle('on',on);toast('Turntable: '+(on?'on':'off'));}, !!(ctx.spinning&&ctx.spinning()));
+    turntable.id='btnModelTurntable';
     opts.append(turntable);
     const turnSpeed=el('select',{class:'ddl',title:'Turntable speed'});
     [['0.2','Slow'],['0.45','Normal'],['0.8','Fast'],['1.25','Very fast']].forEach(([value,label])=>turnSpeed.append(el('option',{value,text:label})));
-    turnSpeed.value='0.45';turnSpeed.addEventListener('change',()=>ctx.setTurntableSpeed(+turnSpeed.value));opts.append(turnSpeed);
-    opts.append(cBtn('ROTATE','Reverse turntable direction',()=>ctx.reverseTurntable()));
-    opts.append(cBtn('RESETCAM','Reset turntable angle',()=>ctx.resetTurntable()));
+    turnSpeed.value=String(Viewers.model.spinSpeed||0.45);turnSpeed.addEventListener('change',()=>ctx.setTurntableSpeed(+turnSpeed.value));opts.append(turnSpeed);
+    const rev=cBtn('REVROTATE','Reverse turntable direction',()=>{const dir=ctx.reverseTurntable();rev.classList.toggle('on',dir<0);toast('Turntable direction: '+(dir<0?'counter-clockwise':'clockwise'));}, Viewers.model.spinDirection<0);
+    opts.append(rev);
+    opts.append(cBtn('RESETCAM','Reset turntable angle',()=>{ ctx.resetTurntable(); toast('Turntable angle reset'); }));
     const cameras=ctx.cameraOptions?ctx.cameraOptions():[];
     if(cameras.length){
-      const cameraSelect=el('select',{class:'ddl',title:'Preview from an embedded model camera'});
+      const cameraSelect=el('select',{class:'ddl',id:'modelCameraSelect',title:'Preview from an embedded model camera'});
       cameraSelect.append(el('option',{value:'orbit',text:'Orbit camera'}));
       cameras.forEach(camera=>cameraSelect.append(el('option',{value:String(camera.index),text:camera.name+' · '+camera.type})));
       cameraSelect.addEventListener('change',()=>toast('Camera view: '+ctx.setPresentationCamera(cameraSelect.value)));
@@ -3958,11 +4101,12 @@ function buildController(entry, viewer){
       style:'width:2.2em;height:2.2em;border:1px solid var(--line);background:none;border-radius:.5em;cursor:pointer;padding:0',
       oninput:event=>ctx.setBackground(event.target.value)});
     opts.append(background);
-    opts.append(cBtn('INFO','Model information',()=>SidePanel.show(ctx.info(),'Model info')));
+    opts.append(cBtn('INFO','Model information',()=> $('#sidePanel').classList.contains('open') ? SidePanel.hide() : SidePanel.show(ctx.info(),'Model info')));
     opts.append(el('div',{class:'spacer'}));
     opts.append(el('span',{class:'cLabel',text:'Turntable · camera presentation · shading'}));
   }
   hydrateIcons(main); hydrateIcons(opts);
+  syncCapabilityControls();
   const info=$('#ctrlInfo');
   info.textContent = (FORMAT_LABEL[entry.kind]||entry.kind)+' · '+entry.ext.toUpperCase()+
     (entry.naturalWidth? ' · '+entry.naturalWidth+'×'+entry.naturalHeight:'')+
@@ -4084,20 +4228,23 @@ Viewers.video = {
     v.style.transform=''; delete v.dataset.z;
     this.v=v;
     v.src=entryURL(entry);
-    v.volume=State.settings.defaultVolume; v.playbackRate=1;
+    v.volume=State.settings.defaultVolume; v.muted=v.volume<=0; v.playbackRate=1;
     entry.videoWidth=v.videoWidth; entry.videoHeight=v.videoHeight;
     const self=this;
     const on=(t,ev,fn)=>{ t.addEventListener(ev,fn); this.cleanupFns.push(()=>t.removeEventListener(ev,fn)); };
     return new Promise((resolve,reject)=>{
+      let done=false;
+      const to=setTimeout(()=>{ if(!done && !self.ctx){ done=true; reject(new Error(self.decodeErrorText(v,entry))); } }, 8000);
+      this.cleanupFns.push(()=>clearTimeout(to));
       const ok=()=>{
+        if(done) return; done=true; clearTimeout(to);
         entry.videoWidth=v.videoWidth; entry.videoHeight=v.videoHeight;
         $('#reviewMeta').textContent='Video · '+fmtBytes(entry.size)+' · '+(v.videoWidth||'?')+'×'+(v.videoHeight||'?');
         self.buildCtx(entry);
         resolve();
       };
       on(v,'loadedmetadata',ok);
-      on(v,'error',()=>reject(new Error(self.decodeErrorText(v,entry))));
-      setTimeout(()=>{ if(!self.ctx) reject(new Error(self.decodeErrorText(v,entry))); }, 8000);
+      on(v,'error',()=>{ if(done)return; done=true; clearTimeout(to); reject(new Error(self.decodeErrorText(v,entry))); });
       v.load();
     });
   },
@@ -4176,11 +4323,15 @@ Viewers.audio = {
     a.src=entryURL(entry); a.volume=State.settings.defaultVolume;
     this.a=a; stage.insertBefore(a, stage.firstChild);
     const self=this;
+    this.cleanupFns.forEach(f=>f()); this.cleanupFns=[];
     return new Promise((resolve,reject)=>{
-      const ok=()=>{ self.setupGraph(entry); self.buildCtx(entry); resolve(); };
+      let done=false;
+      const to=setTimeout(()=>{ if(!done && !self.ctx){ done=true; reject(new Error('Audio load timed out — format likely unsupported by this browser.')); } },8000);
+      const ok=()=>{ if(done)return; done=true; clearTimeout(to); self.setupGraph(entry); self.buildCtx(entry); resolve(); };
+      const err=()=>{ if(done)return; done=true; clearTimeout(to); reject(new Error('Audio decoder could not open this file ('+(entry.mime||entry.ext)+').')); };
       a.addEventListener('loadedmetadata',ok,{once:true});
-      a.addEventListener('error',()=>reject(new Error('Audio decoder could not open this file ('+(entry.mime||entry.ext)+').')), {once:true});
-      setTimeout(()=>{ if(!self.ctx) reject(new Error('Audio load timed out — format likely unsupported by this browser.')); },8000);
+      a.addEventListener('error',err,{once:true});
+      this.cleanupFns.push(()=>{ done=true; clearTimeout(to); a.removeEventListener('loadedmetadata',ok); a.removeEventListener('error',err); });
       a.load();
     });
   },
@@ -4348,15 +4499,18 @@ Viewers.pano = {
       const url=entryURL(entry);
       v.src=url;
       const on=(ev,fn)=>{ v.addEventListener(ev,fn); Viewers.pano.cleanupFns.push(()=>v.removeEventListener(ev,fn)); };
-      on('error',()=>reject(new Error('Panorama video codec unsupported in this browser.')));
-      v.addEventListener('loadeddata',()=>{
+      let done=false;
+      const to=setTimeout(()=>{ if(!done && !Viewers.pano.tex){ done=true; reject(new Error('Panorama video load timed out — format likely unsupported.')); } },9000);
+      Viewers.pano.cleanupFns.push(()=>{ done=true; clearTimeout(to); });
+      on('error',()=>{ if(done)return; done=true; clearTimeout(to); reject(new Error('Panorama video codec unsupported in this browser.')); });
+      on('loadeddata',()=>{
+        if(done) return; done=true; clearTimeout(to);
         entry.videoWidth=v.videoWidth; entry.videoHeight=v.videoHeight;
         const tex=new THREE.VideoTexture(v);
         Viewers.pano.applyTexFilters(tex);
         Viewers.pano.setSource(tex, v.videoWidth/v.videoHeight);
         resolve();
-      },{once:true});
-      setTimeout(()=>{ if(!Viewers.pano.tex) reject(new Error('Panorama video load timed out — format likely unsupported.')); },9000);
+      });
       v.load();
     });
   },
@@ -4409,8 +4563,8 @@ Viewers.pano = {
       rotateBy(dx,dy){ self.applyLook(dx,dy); },
       orbitBy(dx,dy){ self.applyLook(dx*-0.0045,dy*-0.0045); },
       panBy(dx,dy){ self.applyLook(dx*.004,dy*.004); },
-      zoomBy(d){ self.setFov(self.fov-d*8); },
-      resetCamera(){ self.yaw=0; self.pitch=0; self.setFov(State.settings.fovDefault||75); },
+      zoomBy(d){ this.setFov(self.fov-d*8); },
+      resetCamera(){ self.yaw=0; self.pitch=0; this.setFov(State.settings.fovDefault||75); },
       toggleHorizon(){ State.settings.horizonLock=!State.settings.horizonLock; saveSettings(); return State.settings.horizonLock; },
       cycleProjection(){
         const order=['rectilinear','littleplanet'];
@@ -4805,6 +4959,7 @@ Viewers.model = {
   frameCamera(){
     if(!this.camera||!this.modelBox)return;
     this.activeCamera=null;if(this.controls)this.controls.enabled=true;
+    const cs=$('#modelCameraSelect'); if(cs) cs.value='orbit';
     const THREE=this.THREE,center=this.modelBox.getCenter(new THREE.Vector3()),sphere=this.modelBox.getBoundingSphere(new THREE.Sphere());
     const radius=Math.max(sphere.radius,.05),fov=(this.camera.fov||48)*Math.PI/180,distance=Math.max(radius/Math.sin(fov/2)*1.38,.45);
     this.camera.position.copy(center).add(new THREE.Vector3(distance*.9,distance*.62,distance*1.12));
@@ -4905,19 +5060,29 @@ Viewers.model = {
       mode:'model',resetCamera(){self.frameCamera();},
       setShading(mode){
         self.shading=mode;
+        const restoreBase=(material,saved)=>{
+          if(!saved)return;
+          material.color.copy(saved.color);material.roughness=saved.roughness;material.metalness=saved.metalness;
+          ['map','emissiveMap','normalMap','roughnessMap','metalnessMap','aoMap'].forEach(k=>{ if(k in material) material[k]=saved[k]; });
+          if('vertexColors' in material) material.vertexColors=saved.vertexColors;
+        };
         self.root.traverse(object=>{
           if(!object.isMesh)return;
           const list=Array.isArray(object.material)?object.material:[object.material];
           list.forEach(material=>{
             const saved=self.origMats.get(object.uuid+material.uuid);
             if(mode===0){
-              if(saved){material.color.copy(saved.color);material.wireframe=saved.wireframe;material.roughness=saved.roughness;material.metalness=saved.metalness;material.map=saved.map;}
-              material.wireframe=false;
+              restoreBase(material,saved);
+              material.wireframe=saved?saved.wireframe:false;
             }else if(mode===1){
               material.wireframe=false;
-              if(!material.userData.__replaySolidColor)material.userData.__replaySolidColor=material.color.clone();
-              material.color.setHex(0xb8c4dd);material.roughness=.58;material.metalness=.08;material.map=null;
-            }else material.wireframe=true;
+              material.color.setHex(0xb8c4dd);material.roughness=.58;material.metalness=.08;
+              ['map','emissiveMap','normalMap','roughnessMap','metalnessMap','aoMap'].forEach(k=>{ if(k in material) material[k]=null; });
+              if('vertexColors' in material) material.vertexColors=false;
+            }else{
+              restoreBase(material,saved);
+              material.wireframe=true;
+            }
             material.needsUpdate=true;
           });
         });
@@ -4934,6 +5099,12 @@ Viewers.model = {
         const vector=self.camera.position.clone().sub(target);
         vector.multiplyScalar(1-Math.max(-.5,Math.min(.5,amount)));self.camera.position.copy(target.add(vector));
       },
+      togglePlay(){
+        const on=self.toggleAnimation();
+        const btn=$('#btnModelAnimation');
+        if(btn){ btn.classList.toggle('on',on); const ic=btn.querySelector('.icn'); if(ic) ic.innerHTML=iconSVG(on?'PAUSE':'PLAY'); }
+        return on;
+      },
       toggleAnimation(){return self.toggleAnimation();},seekAnimation(value){return self.seekAnimation(value);},
       setAnimationClip(value){return self.setAnimationClip(value);},setAnimationSpeed(value){return self.setAnimationSpeed(value);},
       animationOptions(){return self.animationOptions();},animationState(){return self.animationState();},
@@ -4948,7 +5119,10 @@ Viewers.model = {
       list.forEach(material=>{
         if(!material.color)material.color=new self.THREE.Color(0xb8c4dd);
         self.origMats.set(object.uuid+material.uuid,{color:material.color.clone(),wireframe:!!material.wireframe,
-          roughness:material.roughness,metalness:material.metalness,map:material.map||null});
+          roughness:material.roughness,metalness:material.metalness,map:material.map||null,
+          emissiveMap:material.emissiveMap||null,normalMap:material.normalMap||null,
+          roughnessMap:material.roughnessMap||null,metalnessMap:material.metalnessMap||null,
+          aoMap:material.aoMap||null,vertexColors:!!material.vertexColors});
       });
     });
     Chrome.arm();
@@ -5187,13 +5361,16 @@ const Dialogs = {
     const entry=PlayerCore.currentEntry();
     const b=el('div');
     const hint=detectStereoLayout(entry||{});
+    const webglOff=Diag.summary().webgl==='None';
     b.append(el('div',{class:'hintLine',text:'Stereoscopic viewing is optional and never automatic.'+(hint?(' A “'+hint+'” layout was guessed from the filename.'):' No stereo layout detected in the filename — mono is assumed.')}));
+    if (webglOff) b.append(el('div',{class:'hintLine noTxt',text:'WebGL is unavailable in this browser — 360° stereoscopic output is disabled.'}));
+    else if (State.activeViewer!=='pano') b.append(el('div',{class:'hintLine',text:'Open a photo or video and activate 360° view to preview stereoscopic output.'}));
     const row=el('div',{class:'pillRow'});
     [['off','Mono (default)'],['sbs','Side-by-side'],['tb','Top-and-bottom'],['lefteye','Left eye only'],['righteye','Right eye only'],['anaglyph','Anaglyph red/cyan']]
       .forEach(([m,l])=>{
-        row.append(el('button',{class:'pill'+(State.settings.stereoMode===m?' on':''),text:l,onclick:(ev)=>{
-          Stereo.open(m); $('#dialogBox .pill').forEach(p=>p.classList.remove('on')); ev.currentTarget.classList.add('on');
-          buildController(PlayerCore.currentEntry(), State.activeViewer);
+        row.append(el('button',{class:'pill'+(State.settings.stereoMode===m?' on':''),text:l,disabled:webglOff,title:webglOff?'WebGL unavailable':'',onclick:(ev)=>{
+          Stereo.open(m); $$('#dialogBox .pill').forEach(p=>p.classList.remove('on')); ev.currentTarget.classList.add('on');
+          if (State.reviewing && PlayerCore.currentEntry() && State.activeViewer) buildController(PlayerCore.currentEntry(), State.activeViewer);
         }}));
       });
     b.append(row);
@@ -5227,11 +5404,11 @@ const Dialogs = {
       ['Protocol',s.secure],
       ['WebGL', s.webgl + (s.webgl==='None'?' — 3D/360 disabled':'')],
       ['GPU renderer',s.gpu],
-      ['Max texture size',s.maxTexSize?s.maxTexSize.toLocaleString()+' px':'?'],
+      ['Max texture size',s.maxTex?s.maxTex.toLocaleString()+' px':'?'],
       ['Three.js',s.three],
       ['CPU cores',s.cores],['Device memory',s.ram],
-      ['Folder picker (FS Access API)',s.dirPicker?'supported':'fallback multi-file'],
-      ['Fullscreen API',s.fsApi?'supported':'limited'],
+      ['Folder picker (FS Access API)',s.dirPicker?'supported':(Diag.folderInputSupported()?'fallback multi-file/dir':'not supported')],
+      ['Fullscreen API',s.fsApi?'supported':'limited / unavailable'],
       ['Device orientation',s.gyro?(s.gyroPerm?'available (iOS permission flow)':'available'):'not available'],
       ['Media codecs…','']
     ].concat(Object.keys(c).map(k=>['· '+k, c[k]?'✓ decodable':'✗ not decodable']));
@@ -5239,9 +5416,24 @@ const Dialogs = {
     rows.forEach(([k,v])=> t.append(el('tr',{},[el('td',{text:k}), el('td',{class:/^✓/.test(v)?'okTxt':(/^✗/.test(v)?'noTxt':''), text:v})])));
     const tf=el('table',{class:'diagTable'});
     tf.append(el('tr',{},[el('td',{text:'Image format probes'}),el('td',{text:Object.keys(f).map(k=>k+(f[k]?' ✓':' ✗')).join(' · ')})]));
+    const copyText=()=>{
+      const txt=JSON.stringify({summary:s,codecs:c,formats:f},null,2);
+      const fallback=()=>{
+        try{
+          const ta=el('textarea',{style:'position:fixed;opacity:0'});
+          ta.value=txt; document.body.append(ta); ta.select();
+          const ok=document.execCommand&&document.execCommand('copy');
+          ta.remove();
+          toast(ok?'Report copied':'Clipboard blocked by browser');
+        }catch(e){ toast('Clipboard blocked by browser'); }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(txt).then(()=>toast('Report copied')).catch(fallback);
+      } else fallback();
+    };
     this.open('Browser Diagnostics', el('div',{},[t,tf,
       el('div',{class:'hintLine',text:'Unsupported files are reported with the exact failing layer (container, codec, decoder or parser) instead of being silently mis-rendered.'})]),
-      [ el('button',{class:'btn',text:'Copy report',onclick:()=>{ try{ navigator.clipboard.writeText(JSON.stringify({summary:s,codecs:c,formats:f},null,2)); toast('Report copied'); }catch(e){ toast('Clipboard blocked by browser'); } }}),
+      [ el('button',{class:'btn',text:'Copy report',onclick:copyText}),
         el('button',{class:'btn primary',text:'Close',onclick:()=>Dialogs.close()}) ]);
   },
 
@@ -5252,7 +5444,7 @@ const Dialogs = {
         el('img',{alt:'',src:'data:image/svg+xml;base64,'+ICONS.LOGO_B64,style:'width:3.4em;height:3.4em'}),
         el('div',{},[ el('b',{text:'Universal Media Player “Replay”'}), el('div',{class:'tiny',text:'Version '+VERSION+' · '+BUILD_DATE+' · single-file HTML5 app'}) ]) ]),
       el('div',{class:'hintLine',text:'A local-first universal viewer: images, video, audio, 360°/180° equirectangular media (mono & stereo) and 3D models. Built as one HTML file with third-party libraries (Three.js r149 UMD builds) loaded from the neighbouring JS folder. No media ever leaves the device.'}),
-      el('div',{class:'hintLine',text:'Format support is honest: browser decoders handle image/video/audio containers; bundled parsers cover GLB/glTF/OBJ/STL/PLY/3DS/LWO. FBX and USDZ need optional parsers (see docs/AGENTIC_HANDOVER.md).'}),
+      el('div',{class:'hintLine',text:'Format support is honest: browser decoders handle image/video/audio containers; bundled parsers cover GLB/glTF/OBJ/STL/PLY/3DS/LWO/FBX/BVH. USDZ and KTX2/Basis/Meshopt extensions remain unconfigured in this build (see docs/AGENTIC_HANDOVER.md).'}),
       el('div',{class:'hintLine',text:'Documentation: docs/README.md · IMPLEMENTATION.md · CODE_BOOKMARKS.md · CHANGELOG.md · AGENTIC_HANDOVER.md'})
     );
     this.open('About', b, [ el('button',{class:'btn primary',text:'Close',onclick:()=>Dialogs.close()}) ]);
@@ -5260,23 +5452,42 @@ const Dialogs = {
 
   newPlaylist(){
     const inp=el('input',{type:'text',placeholder:'Playlist name',id:'plNameInput'});
+    const submit=()=>{
+      const n=(inp.value||'').trim();
+      if(!n){ toast('Enter a playlist name'); inp.focus(); return; }
+      State.settings.playlists[n]=State.settings.playlists[n]||[];
+      const after=this._afterPlaylist; this._afterPlaylist=null;
+      saveSettings(); renderPlaylists(); renderHomeExtras();
+      Dialogs.close();
+      if (typeof after==='function') after(n);
+      else toast('Playlist “'+n+'” created');
+    };
+    inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); submit(); } });
     this.open('New Playlist', el('div',{class:'fld'},[el('label',{text:'Name'}),inp]),
-      [ el('button',{class:'btn',text:'Cancel',onclick:()=>Dialogs.close()}),
-        el('button',{class:'btn primary',text:'Create',onclick:()=>{
-          const n=(inp.value||'').trim(); if(!n) return;
-          State.settings.playlists[n]=State.settings.playlists[n]||[]; saveSettings(); renderPlaylists(); renderHomeExtras();
-          Dialogs.close(); toast('Playlist “'+n+'” created'); } }) ]);
+      [ el('button',{class:'btn',text:'Cancel',onclick:()=>{ this._afterPlaylist=null; Dialogs.close(); }}),
+        el('button',{class:'btn primary',text:'Create',onclick:submit}) ]);
+    this._onClose=()=>{ this._afterPlaylist=null; };
     setTimeout(()=>inp.focus(),50);
   },
   addCurrentToPlaylist(){
     const entry=PlayerCore.currentEntry();
     if (!entry){ toast('Open some media first.'); return; }
     const names=Object.keys(State.settings.playlists||{});
-    if (!names.length){ this.newPlaylist(); this._afterPlaylist=(n)=>{ State.settings.playlists[n].push(entry.id); saveSettings(); toast('Added to “'+n+'”'); }; return; }
+    if (!names.length){
+      this._afterPlaylist=(n)=>{
+        if(!State.settings.playlists[n].includes(entry.id)){
+          State.settings.playlists[n].push(entry.id);
+          saveSettings(); renderPlaylists(); renderHomeExtras();
+        }
+        toast('Created “'+n+'” and added “'+entry.name+'”');
+      };
+      this.newPlaylist();
+      return;
+    }
     const list=el('div');
     names.forEach(n=> list.append(el('button',{class:'mi',onclick:()=>{
       if(!State.settings.playlists[n].includes(entry.id)){ State.settings.playlists[n].push(entry.id); saveSettings(); toast('Added “'+entry.name+'” to “'+n+'”'); }
-      else toast('Already in “'+n+'”.'); renderPlaylists(); Dialogs.close(); }},
+      else toast('Already in “'+n+'”.'); renderPlaylists(); renderHomeExtras(); Dialogs.close(); }},
       [ el('span',{class:'icn','data-icon':'PLAYLIST'}), el('span',{class:'nm',text:n}) ])));
     this.open('Add “'+entry.name+'” to playlist', list, [ el('button',{class:'btn',text:'Cancel',onclick:()=>Dialogs.close()}) ]);
     hydrateIcons(list);
@@ -5313,17 +5524,20 @@ const Dialogs = {
 function wireGlobalEvents(){
   // File pickers
   $('#filePicker').addEventListener('change',e=>{
+    if (!e.target.files || !e.target.files.length) return;
     const replaceSession = NEXT_PICK_MODE !== 'append';
     NEXT_PICK_MODE = 'replace';
     PlayerCore.openFiles(e.target.files, { replaceSession });
     e.target.value='';
   });
   $('#folderPicker').addEventListener('change',e=>{
+    if (!e.target.files || !e.target.files.length) return;
     const replaceSession = NEXT_PICK_MODE !== 'append';
     NEXT_PICK_MODE = 'replace';
     const files=e.target.files, paths=[]; Array.from(files).forEach(f=>paths.push(f.webkitRelativePath||f.name));
     const added=addToLibrary(files,paths,{ replaceSession });
     if (added.length){ switchHome('browser'); openFromLibrary(added[0]); toast('Folder loaded: '+added.length+' media items'); }
+    else toast('No supported media found in that folder.');
     e.target.value='';
   });
   // Hero buttons
@@ -5340,14 +5554,17 @@ function wireGlobalEvents(){
   $('#btnClearAll').addEventListener('click',()=>{
     if (State.reviewing) exitReview();
     State.library.forEach(releaseEntry);
-    State.library=[]; State.currentIndex=-1; State.navQueue=null;
+    State.library=[]; State.currentIndex=-1; State.navQueue=null; State.forceMode=null;
+    const fp=$('#filePicker'); if(fp) fp.value='';
+    const dp=$('#folderPicker'); if(dp) dp.value='';
     TempGalleryStore.clear().then(()=> toast('Library and temporary browser cache cleared'));
-    renderBrowser(); renderHomeExtras();
+    renderBrowser(); renderHomeExtras(); syncCapabilityControls();
   });
   // Review chrome
   $('#btnBack').addEventListener('click',exitReviewAndClear);
-  $('#btnFullscreen').addEventListener('click',Fullscreen.toggle);
+  $('#btnFullscreen').addEventListener('click',()=>Fullscreen.toggle());
   $('#btnInfo').addEventListener('click',()=>{
+    if ($('#sidePanel').classList.contains('open')){ SidePanel.hide(); return; }
     const e=PlayerCore.currentEntry(); if(!e) return;
     const V=Viewers[State.activeViewer];
     const rows=(V&&V.ctx&&V.ctx.info)? V.ctx.info() :
@@ -5355,8 +5572,8 @@ function wireGlobalEvents(){
        ['Path',e.path],['Modified',e.lastModified?new Date(e.lastModified).toLocaleString():'?']];
     SidePanel.show(rows,'Media info');
   });
-  $('#btnSpClose').addEventListener('click',SidePanel.hide);
-  $('#btnStereo').addEventListener('click',Dialogs.stereo);
+  $('#btnSpClose').addEventListener('click',()=>SidePanel.hide());
+  $('#btnStereo').addEventListener('click',()=>Dialogs.stereo());
   // Keep chrome visible while interacting with it
   ['#controller','#reviewTop'].forEach(sel=> $(sel).addEventListener('pointerenter',Chrome.arm));
   $('#controller').addEventListener('pointerdown',Chrome.arm);
@@ -5368,6 +5585,10 @@ function wireGlobalEvents(){
       return;
     }
     if (!State.reviewing){ return; }
+    const tag=e.target&&e.target.tagName;
+    if ((tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT') && e.key!=='Escape') return;
+    const tag=e.target&&e.target.tagName;
+    if ((tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT') && e.key!=='Escape') return;
     switch(e.key){
       case 'Escape': exitReviewAndClear(); break;
       case ' ': e.preventDefault(); PlayerCore.togglePlayCurrent(); break;

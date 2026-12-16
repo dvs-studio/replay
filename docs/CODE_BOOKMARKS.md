@@ -20,8 +20,10 @@ Production app code is in Universal-Media-Player.html. The standalone app is gen
 - Viewers.model.installAnimations, setAnimationClip, toggleAnimation, seekAnimation — animation system.
 - Viewers.model.setPresentationCamera, cameraOptions — imported camera presentation.
 - Viewers.model.startLoop — animation mixer, turntable and render loop.
-- buildController — context-aware lower-third control builder.
-- UIScale, Dialogs.uiScale — UI scaling.
+- buildController — context-aware lower-third control builder (`#modelBoneSelect`, `#modelCameraSelect`, `#shadeSeg`).
+- syncCapabilityControls — runtime enable/disable + tooltip sync for capability-dependent buttons, menus, and selectors.
+- debounce — search input debouncer used by `wireGlobalEvents()`.
+- UIScale, Dialogs.uiScale — UI scaling and dialogs (`Dialogs.stereo`, `Dialogs.newPlaylist`, `Dialogs.diagnostics`).
 - TempGalleryStore — temporary IndexedDB gallery cache (`ump_replay_temp_gallery`) for mobile browser persistence.
 
 ## Build bookmarks

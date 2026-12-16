@@ -75,11 +75,15 @@ The HTML preview blocks external network requests and disables forms and embedde
 The root static button audit found 15 HTML button IDs, all with a matching click binding and no duplicate IDs. This is source-level coverage, not proof that system pickers, WebGL actions or every menu item have been exercised on hardware.
 
 
-## Root viewer update — 2026-12-16
+## Root viewer update and control audit — 2026-12-16
 
-- Added a model-controller bone presentation selector: model only, model plus octahedral skeleton, and skeleton only. It disables itself for models without detected bones.
+- Added a model-controller bone presentation selector (`#modelBoneSelect`): model only, model plus octahedral skeleton, and skeleton only. It disables itself with an explanatory title when no skeleton is detected.
 - Added material inspection rows to model information, including material slot/type, alpha state, available map slots, glTF generator and used/required extensions.
-- Added explicit diagnostics when a model requires KHR_texture_basisu or EXT_meshopt_compression, because the current pinned r149 viewer does not yet configure KTX2/Basis or Meshopt decoders. Draco remains configured.
-- Two additional special skeleton presentation modes are a user-requested TODO; do not invent their visual design.
-- User reports nonfunctional controls in the main root web app. The earlier static-ID-only check is not sufficient. A full static and runtime control audit remains required.
-- Standalone output must be regenerated from the root source through the vendor workflow, never edited manually.
+- Added explicit diagnostics when a model requires `KHR_texture_basisu` or `EXT_meshopt_compression`, because the current pinned r149 viewer does not yet configure KTX2/Basis or Meshopt decoders. Draco remains configured.
+- Two additional special skeleton presentation modes remain a user-requested TODO; their visual design is not invented.
+- Completed a full static and runtime DOM outcome audit across `Universal-Media-Player.html` and the regenerated `Universal-Media-Player-Standalone.html`:
+  - Added missing `debounce(fn, ms)` utility (its absence threw during `wireGlobalEvents()`, breaking boot-time listeners, search, toolbar buttons, keyboard shortcuts, and drag-and-drop).
+  - Fixed `this`-binding on `#btnFullscreen` / `#btnStereo`, `Viewers.pano` `zoomBy`/`resetCamera` (`this.setFov`), `Dialogs.stereo()` `.pill` node list handling and unguarded `buildController`, `Dialogs.newPlaylist()` `_afterPlaylist` callback flow and Enter submission, `Dialogs.diagnostics()` `maxTex` and async Clipboard fallback, `el()` dataset/boolean attributes, `Viewers.model` `setShading` texture/wireframe preservation + Space `togglePlay()` + `frameCamera()` `#modelCameraSelect` reset + STL/video/audio state cleanup, and `#btnInfo` toggle consistency.
+  - Added `syncCapabilityControls()` and `:disabled` button styling so controls requiring unsupported capabilities (Fullscreen API, folder picking, WebGL, DeviceOrientation, multi-item queue step, non-empty recents/library, active media playlist save, and model bones) disable cleanly with an explanatory `title`.
+  - Added missing `ZOOMOUT`, `VIDEO`, `MODEL3D`, and `REVROTATE` mappings in `tools/embed_icons.py` and re-embedded the icon set.
+- Standalone output was regenerated cleanly via `tools/build_standalone.py`.

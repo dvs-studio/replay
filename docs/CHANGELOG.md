@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.4-root-control-audit — 2026-12-16
+- Completed full static and runtime control/button outcome audit across `Universal-Media-Player.html` and rebuilt `Universal-Media-Player-Standalone.html` via `tools/build_standalone.py`.
+- Added missing `debounce(fn, ms)` utility in the root app so `wireGlobalEvents()` and `boot()` register all home, browser, topbar, keyboard, and drag-and-drop listeners without crashing.
+- Fixed `Fullscreen.toggle` and `Dialogs.stereo` callback `this`-binding on `#btnFullscreen` / `#btnStereo`, `Viewers.pano` `zoomBy`/`resetCamera` (`this.setFov`), `Dialogs.stereo()` multi-pill toggling, `Dialogs.newPlaylist()` `_afterPlaylist` callback completion, `Dialogs.diagnostics()` `maxTex` readout and async Clipboard copy fallback, and `el()`/`updateCardDom()` thumbnail DOM attribute updates.
+- Improved viewer controls and cleanup: added `Viewers.model.ctx.togglePlay()` for Spacebar animation play/pause, preserved all PBR maps and alpha-mode state across `setShading` transitions, reset `#modelCameraSelect` on camera reset, toggled `#sidePanel` on repeated `#btnInfo`/model-info presses, reset reused `<video>` muted state across files, and ensured timeout/listener cleanup when switching or cancelling loads.
+- Added `syncCapabilityControls()` and explicit `:disabled` explanations for unsupported browser capabilities (Fullscreen API, folder picker / iframe DirectoryPicker, WebGL 360° mode, gyroscope, single-item prev/next, empty library/recents, active playlist save, and missing skeletons).
+- Added missing `ZOOMOUT`, `VIDEO`, `MODEL3D`, and `REVROTATE` glyph mappings to `tools/embed_icons.py` and re-embedded icons into `Universal-Media-Player.html`.
+
 ## 1.2.3-root-viewer-followup — 2026-12-16
 - Added root model bone presentation options for model-only, octahedral skeleton overlay and skeleton-only views; selector is disabled for models without detected bones.
 - Expanded model info with per-material type, alpha mode/opacity, texture-map slots and glTF extension diagnostics.

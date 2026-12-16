@@ -106,12 +106,14 @@ The Android debug workflow and Three.js vendor/standalone workflow passed for co
 
 ## User test feedback and follow-up — 2026-12-16
 
-The user tested the main root web app (not Android) and reported that some buttons do not work. Re-open the root project as the active target. Previous audit counted only static button IDs and was incomplete; dynamic controller buttons, delegated menu actions, dialogs and browser-capability-dependent controls still need outcome testing.
-
-Root viewer updates committed:
-- Bone presentation selector: model only, model + octahedral skeleton, skeleton only. Selector is disabled if the model has no detected bones.
-- Model information now includes material slot/type, alpha state, texture-map slot names, glTF generator and extension lists.
-- Missing KTX2/Basis and Meshopt decoder requirements are surfaced in the model info panel rather than silently presenting incomplete content.
+Root web app (`Universal-Media-Player.html` and rebuilt `Universal-Media-Player-Standalone.html`) control/button audit and fixes completed:
+- Bone presentation selector (`off` / `overlay` / `skeleton`) disabled with explanation when the model has no detected bones.
+- Model information includes per-material slot/type, alpha state (`OPAQUE`/`MASK`/`BLEND`), texture-map slot names, glTF generator, and used/required extension diagnostics (including missing `KHR_texture_basisu` / `EXT_meshopt_compression` warnings).
+- Repaired boot crash caused by missing `debounce()` helper in `wireGlobalEvents()`, fixed `Fullscreen.toggle` / `Dialogs.stereo` callback bindings, `Viewers.pano` `zoomBy`/`resetCamera` (`this.setFov`), `Dialogs.stereo()` multi-pill toggling, `Dialogs.newPlaylist()` `_afterPlaylist` callback flow, `Dialogs.diagnostics()` `maxTex` and Clipboard fallback, `el()`/`updateCardDom()` thumbnail updates, `Viewers.model` `setShading`/camera reset/Space `togglePlay()`, `#btnInfo` toggle consistency, reused `<video>` muted reset, and viewer load cleanup.
+- Added `syncCapabilityControls()` and `:disabled` styling with explanatory titles when Fullscreen API, folder picking, WebGL, DeviceOrientation, multi-item queue navigation, recents/library actions, or skeletons are unavailable.
+- Added missing `ZOOMOUT`, `VIDEO`, `MODEL3D`, and `REVROTATE` mappings in `tools/embed_icons.py` and re-embedded icons; regenerated `Universal-Media-Player-Standalone.html` via `tools/build_standalone.py` and passed the `.github/workflows/vendor-three.yml` HTML/JS syntax validator plus DOM runtime audit harness.
 - Two further special bone presentation styles remain a user TODO; do not invent designs.
 
-Important: current r149 GLTFLoader is wired for Draco but not KTX2/Basis or Meshopt. Research and integrate those decoders as a separate pinned/self-hosted phase before claiming support. Preserve alpha-mode semantics and avoid blanket transparency changes. The standalone app must be rebuilt from root source through the vendor workflow. Android AI Studio prompt is updated, but Android implementation is not authorized to start until the user triggers it.
+Pending future phases:
+1. KTX2/Basis and Meshopt decoders remain unconfigured in pinned r149 `GLTFLoader` and should be researched/integrated as a separate self-hosted phase before claiming support. Preserve alpha-mode semantics and avoid blanket transparency changes.
+2. Android (`Android/site/index.html`) was kept untouched per the approval gate; when Android work is explicitly authorized, check and fix the same missing `debounce` call observed at `Android/site/index.html:5823` alongside porting the root control/model updates.
