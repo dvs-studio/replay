@@ -3928,6 +3928,8 @@ function buildController(entry, viewer){
     const boneSelect=el('select',{class:'ddl',title:'Bone presentation'});
     ctx.bonePresentationOptions().forEach(option=>boneSelect.append(el('option',{value:option.value,text:option.label})));
     boneSelect.value=ctx.bonePresentation||'overlay';
+    boneSelect.disabled=!ctx.bonePresentationAvailable();
+    if(boneSelect.disabled)boneSelect.title='This model does not contain a detected skeleton.';
     boneSelect.addEventListener('change',()=>{
       const mode=ctx.setBonePresentation(boneSelect.value);
       toast(mode==='skeleton'?'Showing skeleton only':mode==='off'?'Bone display hidden':'Showing model with octahedral skeleton');
@@ -4739,6 +4741,7 @@ Viewers.model = {
     if(this.boneDisplayGroup)this.boneDisplayGroup.visible=mode!=='off';
     return mode;
   },
+  bonePresentationAvailable(){return !!(this.boneVisuals&&this.boneVisuals.length);},
   bonePresentationOptions(){return [
     {value:'off',label:'Model only'},
     {value:'overlay',label:'Model + octahedral skeleton'},
@@ -4887,7 +4890,10 @@ Viewers.model = {
     if(gltfInfo){
       this.infoRows.push(['glTF generator',(gltfInfo.asset&&gltfInfo.asset.generator)||'unspecified']);
       this.infoRows.push(['Extensions used',(gltfInfo.extensionsUsed||[]).join(', ')||'none']);
-      this.infoRows.push(['Required extensions',(gltfInfo.extensionsRequired||[]).join(', ')||'none']);
+      const required=gltfInfo.extensionsRequired||[];
+      this.infoRows.push(['Required extensions',required.join(', ')||'none']);
+      if(required.includes('KHR_texture_basisu'))this.infoRows.push(['Texture decoder warning','KHR_texture_basisu is required, but the current viewer has no configured KTX2/Basis transcoder. Textures using it cannot be decoded yet.']);
+      if(required.includes('EXT_meshopt_compression'))this.infoRows.push(['Geometry decoder warning','EXT_meshopt_compression is required, but no Meshopt decoder is configured in this build.']);
     }
     materialRows.forEach((row,index)=>this.infoRows.push(['Material '+(index+1)+' · '+row[0],row[1]]));
   },
@@ -4930,7 +4936,7 @@ Viewers.model = {
       setAnimationClip(value){return self.setAnimationClip(value);},setAnimationSpeed(value){return self.setAnimationSpeed(value);},
       animationOptions(){return self.animationOptions();},animationState(){return self.animationState();},
       cameraOptions(){return self.cameraOptions();},setPresentationCamera(value){return self.setPresentationCamera(value);},
-      bonePresentationOptions(){return self.bonePresentationOptions();},setBonePresentation(value){return self.setBonePresentation(value);},
+      bonePresentationOptions(){return self.bonePresentationOptions();},bonePresentationAvailable(){return self.bonePresentationAvailable();},setBonePresentation(value){return self.setBonePresentation(value);},
       info(){return self.infoRows||[];},step(direction){stepMedia(direction);}
     };
     this.origMats.clear();
