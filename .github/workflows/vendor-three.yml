@@ -130,8 +130,8 @@ jobs:
           standalone_counts = validate_html("Universal-Media-Player-Standalone.html")
           standalone = Path("Universal-Media-Player-Standalone.html").read_text(encoding="utf-8")
           embedded_ids = re.findall(r'id="vendor-[^"]+"', standalone)
-          if len(embedded_ids) != 13:
-              raise SystemExit("Standalone vendor bundle should contain 13 inert dependency blocks; found %d." % len(embedded_ids))
+          if len(embedded_ids) != 14:
+              raise SystemExit("Standalone vendor bundle should contain 14 inert dependency blocks; found %d." % len(embedded_ids))
           print("Main HTML: %d embedded script(s), %d style block(s)." % main_counts)
           print("Standalone: %d app script(s), %d style block(s), %d embedded vendor libraries." %
                 (standalone_counts[0], standalone_counts[1], len(embedded_ids)))
@@ -146,6 +146,7 @@ jobs:
           test -s JS/three/draco/gltf/draco_wasm_wrapper.js
           test -s JS/three/draco/gltf/draco_decoder.wasm
           test -s JS/three/draco/gltf/draco_decoder.js
+          grep -q 'vendor-DRACOLoader' Universal-Media-Player-Standalone.html
           grep -q 'THREE.IFFParser = IFFParser' JS/three/three.umd.LWOLoader.js
           grep -q 'globalThis.THREE.FBXLoader' JS/three/three.umd.FBXLoader.js
           grep -q 'globalThis.THREE.BVHLoader' JS/three/three.umd.BVHLoader.js

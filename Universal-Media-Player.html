@@ -2950,7 +2950,7 @@ const LibLoader = {
           reject(new Error('Could not load '+CFG.LIB_BASE+CFG.THREE_MIN_BUILD+' — keep the JS folder next to the HTML file.')); };
         document.head.appendChild(script);
       }
-    }).catch(err=>{ State.libError=err.message; throw err; });
+    }).catch(err=>{ this.threePromise=null; State.libError=err.message; throw err; });
     return this.threePromise;
   },
   ensureUMD(key){
@@ -2972,7 +2972,7 @@ const LibLoader = {
           reject(new Error('Missing '+CFG.LIB_BASE+CFG.THREE_UMD[key])); };
         document.head.appendChild(script);
       }
-    }));
+    })).catch(error=>{ delete this.umdPromises[key]; throw error; });
     return this.umdPromises[key];
   },
   ensureDraco(){
@@ -3915,6 +3915,14 @@ function cBtn(icon,title,onclick,on,disabled){
   const b=el('button',{class:'cBtn'+(on?' on':''),title:title,disabled:!!disabled,onclick:onclick});
   b.append(el('span',{class:'icn','data-icon':icon})); return b;
 }
+function appendMediaTurntable(opts,ctx){
+  const spin=cBtn('ROTATE','Turntable rotation',()=>{const on=ctx.toggleSpin();spin.classList.toggle('on',on);toast('Turntable: '+(on?'on':'off'));},!!(ctx.spinning&&ctx.spinning()));
+  const speed=el('select',{class:'ddl',title:'Turntable speed'});
+  [['10','Slow'],['20','Normal'],['35','Fast'],['60','Very fast']].forEach(([value,label])=>speed.append(el('option',{value,text:label})));
+  speed.value=String(ctx.turntableSpeed?ctx.turntableSpeed():20);
+  speed.addEventListener('change',()=>ctx.setTurntableSpeed(+speed.value));
+  opts.append(spin,speed);
+}
 function buildController(entry, viewer){
   if (!entry || !viewer) return;
   const main=$('#ctrlMain'), opts=$('#ctrlOpts');
@@ -3956,6 +3964,7 @@ function buildController(entry, viewer){
         reapplyViewerForCurrent();
         toast('360° / 3D view activated');
       },false,webglDisabled));
+      appendMediaTurntable(opts,ctx);
       opts.append(el('div',{class:'spacer'}));
     }
     opts.append(el('span',{class:'cLabel',text:'Timeline seek · double-tap play/pause · long-press ×2 boost'}));
@@ -3981,6 +3990,7 @@ function buildController(entry, viewer){
       reapplyViewerForCurrent();
       toast('360° / 3D view activated');
     },false,webglDisabled));
+    appendMediaTurntable(opts,ctx);
     opts.append(el('div',{class:'spacer'}));
     opts.append(el('span',{class:'cLabel',text:'Drag pan · pinch zoom · swipe next/prev'}));
   }
@@ -4135,19 +4145,22 @@ const SidePanel = {
 /*@@VIEWER_IMAGE@@*/
 // Pan / zoom / rotate image viewer with EXIF orientation correction.
 Viewers.image = {
-  ctx:null, bound:false, cleanup:null, _resizeFn:null,
+  ctx:null, bound:false, cleanup:null, _resizeFn:null, spinRAF:null, spin:false,
   mount(entry){
     return new Promise((resolve,reject)=>{
+      const self=this;
       const stage=$('#imgStage'), holder=$('#imgHolder'), img=$('#imgEl');
       stage.classList.remove('hidden');
       if (this._resizeFn){ window.removeEventListener('resize', this._resizeFn); this._resizeFn=null; }
       if (!this.bound){ this.bindStage(stage); this.bound=true; }
       const url=entryURL(entry);
-      const view={ scale:1, x:0, y:0, rot:(entry.meta.orientation>=5?90:0) };
+      this.spin=false; cancelAnimationFrame(this.spinRAF); this.spinRAF=null;
+      const view={ scale:1, x:0, y:0, rot:(entry.meta.orientation>=5?90:0), spinAngle:0 };
+      let spinSpeed=20, spinDirection=1;
       let natW=0, natH=0, fitScale=1;
       holder.style.transform='translate(-50%,-50%)';
       const apply=()=>{
-        holder.style.transform='translate(calc(-50% + '+view.x+'px),calc(-50% + '+view.y+'px)) scale('+view.scale+') rotate('+view.rot+'deg)';
+        holder.style.transform='translate(calc(-50% + '+view.x+'px),calc(-50% + '+view.y+'px)) scale('+view.scale+') rotate('+(view.rot+view.spinAngle)+'deg)';
         const zp=$('#zoomPct'), zs=$('#zoomSlider');
         if (zp) zp.textContent=Math.round(view.scale*100)+'%';
         if (zs){ zs.value=Math.max(10,Math.min(800, Math.round(view.scale*100))); paintSlider(zs); }
@@ -4160,6 +4173,15 @@ Viewers.image = {
         if (!m.w || !m.h || !stage.clientWidth || !stage.clientHeight) return;
         fitScale=Math.min(1,(stage.clientWidth-24)/m.w,(stage.clientHeight-24)/m.h);
         view.scale=fitScale; view.x=0; view.y=0; apply(); };
+      const startTurntable=()=>{
+        cancelAnimationFrame(this.spinRAF); let last=0;
+        const tick=now=>{
+          if(!this.spin){this.spinRAF=null;return;}
+          if(last){view.spinAngle=(view.spinAngle+(now-last)/1000*spinSpeed*spinDirection)%360;apply();}
+          last=now;this.spinRAF=requestAnimationFrame(tick);
+        };
+        this.spinRAF=requestAnimationFrame(tick);
+      };
       const ready=new Promise((res,rej)=>{
         img.onload=res; img.onerror=()=>rej(new Error('Image decoder rejected this file ('+(entry.mime||entry.ext)+').'));
       });
@@ -4179,6 +4201,11 @@ Viewers.image = {
           panBy(dx,dy){ view.x+=dx; view.y+=dy; apply(); },
           rotateBy(){},
           rotate90(){ view.rot=(view.rot+90)%360; fit(); },
+          toggleSpin(){ self.spin=!self.spin; if(self.spin)startTurntable();else{cancelAnimationFrame(self.spinRAF);self.spinRAF=null;} return self.spin; },
+          spinning:()=>self.spin,
+          setTurntableSpeed(value){spinSpeed=Math.max(5,Math.min(120,Number(value)||20));return spinSpeed;},
+          turntableSpeed:()=>spinSpeed,
+          reverseTurntable(){spinDirection*=-1;return spinDirection;},
           fit(){ fit(); },
           actualSize(){ view.scale=1; view.x=0; view.y=0; apply(); },
           resetCamera(){ view.rot=(entry.meta.orientation>=5?90:0); fit(); },
@@ -4195,6 +4222,7 @@ Viewers.image = {
     });
   },
   unmount(){
+    this.spin=false;cancelAnimationFrame(this.spinRAF);this.spinRAF=null;
     if (this._resizeFn){ window.removeEventListener('resize', this._resizeFn); this._resizeFn=null; }
     if (this.cleanup){ this.cleanup(); this.cleanup=null; }
     $('#imgStage').classList.add('hidden');
@@ -4218,7 +4246,7 @@ Viewers.image = {
 // Conventional video + audio playback (browser-native decoders only —
 // codec availability is probed and reported, never assumed).
 Viewers.video = {
-  v:null, raf:null, cleanupFns:[],
+  v:null, raf:null, cleanupFns:[], spin:false, spinAngle:0,
   mount(entry){
     cancelAnimationFrame(this.raf); this.raf=null;
     this.cleanupFns.forEach(f=>f()); this.cleanupFns=[];
@@ -4226,6 +4254,7 @@ Viewers.video = {
     const stage=$('#vidStage'), v=$('#videoEl');
     stage.classList.remove('hidden');
     v.style.transform=''; delete v.dataset.z;
+    this.spin=false;this.spinAngle=0;
     this.v=v;
     v.src=entryURL(entry);
     v.volume=State.settings.defaultVolume; v.muted=v.volume<=0; v.playbackRate=1;
@@ -4259,7 +4288,11 @@ Viewers.video = {
   },
   buildCtx(entry){
     const v=this.v, self=this;
-    let boostTimer=null, savedRate=1;
+    let boostTimer=null, savedRate=1, spinSpeed=20, spinDirection=1, lastFrame=0;
+    const applyVideoTransform=()=>{
+      const zoom=Math.max(1,parseFloat(v.dataset.z)||1);
+      v.style.transform=(zoom===1?'':'scale('+zoom+')')+(self.spinAngle?' rotate('+self.spinAngle+'deg)':'');
+    };
     this.ctx={
       mode:'video',
       togglePlay(){ v.paused? v.play().catch(()=>{}) : v.pause(); },
@@ -4275,10 +4308,14 @@ Viewers.video = {
         boostTimer=setTimeout(()=>{},50); },
       endSpeedBoost(){ v.playbackRate=savedRate||1; $('#speedPopup').classList.remove('show'); clearTimeout(boostTimer); },
       step(dir){ stepMedia(dir); },
+      toggleSpin(){ self.spin=!self.spin; lastFrame=0; return self.spin; },
+      spinning:()=>self.spin,
+      setTurntableSpeed(value){spinSpeed=Math.max(5,Math.min(120,Number(value)||20));return spinSpeed;},
+      turntableSpeed:()=>spinSpeed,
+      reverseTurntable(){spinDirection*=-1;return spinDirection;},
       zoomBy(d){
         const next=Math.max(1,Math.min(6,(parseFloat(v.dataset.z)||1)*(1+d)));
-        v.dataset.z=String(next);
-        v.style.transform=next===1?'':'scale('+next+')';
+        v.dataset.z=String(next);applyVideoTransform();
       },
       info(){ return [['Name',entry.name],['Kind','Video'],['Resolution',(v.videoWidth||'?')+' × '+(v.videoHeight||'?')],
         ['Duration',fmtTime(v.duration)],['Volume',Math.round(v.volume*100)+'%'],['Playback rate','×'+v.playbackRate.toFixed(2)],
@@ -4286,6 +4323,8 @@ Viewers.video = {
         ['Ready state',['nothing','metadata','current data','enough future data'][v.readyState]||v.readyState]]; }
     };
     const tick=()=>{
+      const now=performance.now();
+      if(self.spin){if(lastFrame){self.spinAngle=(self.spinAngle+(now-lastFrame)/1000*spinSpeed*spinDirection)%360;applyVideoTransform();}lastFrame=now;}else lastFrame=0;
       const dur=v.duration||0, cur=v.currentTime||0;
       const tl=$('#timeline'); if(tl){ tl.value=dur?cur/dur*1000:0; paintSlider(tl); }
       const tc=$('#tCur'); if(tc) tc.textContent=fmtTime(cur);
@@ -4306,7 +4345,7 @@ Viewers.video = {
     Chrome.arm();
   },
   unmount(){
-    cancelAnimationFrame(this.raf); this.raf=null;
+    cancelAnimationFrame(this.raf); this.raf=null;this.spin=false;this.spinAngle=0;
     this.cleanupFns.forEach(f=>f()); this.cleanupFns=[];
     const v=$('#videoEl'); try{ v.pause(); v.removeAttribute('src'); v.load(); }catch(e){}
     v.style.transform=''; delete v.dataset.z;

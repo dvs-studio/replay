@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.5-standalone-loader-and-media-turntable — 2026-12-16
+- Fixed the offline standalone dependency manifest: it now embeds the missing `three.umd.DRACOLoader.js` adapter as well as the Draco decoder assets. GLTFLoader always configures DRACO, so omitting the adapter caused standalone GLB/glTF loading to fail before parsing even when the asset was not Draco-compressed.
+- Added a workflow assertion for the embedded DRACOLoader adapter and updated the standalone vendor-block count from 13 to 14.
+- Added a media turntable toggle and speed control to image and video player options. Rotation is independent of playback, retains zoom, and resets when media is changed; the 3D model viewer's existing turntable remains in place.
+
 ## 1.2.4-root-control-audit — 2026-12-16
 - Completed full static and runtime control/button outcome audit across `Universal-Media-Player.html` and rebuilt `Universal-Media-Player-Standalone.html` via `tools/build_standalone.py`.
 - Added missing `debounce(fn, ms)` utility in the root app so `wireGlobalEvents()` and `boot()` register all home, browser, topbar, keyboard, and drag-and-drop listeners without crashing.

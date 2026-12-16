@@ -24,6 +24,7 @@
 | Viewers.model.setPresentationCamera | Switch to an embedded model camera or orbit camera |
 | Viewers.model.startLoop | Orbit controls, animation mixer, octahedral bone overlay, turntable and render |
 | buildController | Lower-third controls for current media type |
+| appendMediaTurntable | Shared image/video turntable toggle and speed selector |
 | UIScale, Dialogs | UI scale and application settings |
 
 ## Model handling
@@ -37,7 +38,7 @@ Cameras are collected by traversing the imported scene. The camera dropdown swit
 FBX and glTF scenes expose their animations array; BVH produces a bone hierarchy and motion clip. The viewer creates an AnimationMixer, an AnimationAction for the selected clip, updates it in the render loop, and exposes play/pause, timeline seek, speed and clip selection in the controller.
 
 ## Turntable
-Turntable motion is delta-time based rather than frame-count based. Speed is adjustable, direction can be reversed and the model's turntable angle can be reset.
+Turntable motion is delta-time based rather than frame-count based. Speed is adjustable, direction can be reversed and the model's turntable angle can be reset. Image and video viewers also expose a turntable toggle and speed selector; image rotation uses its own animation frame loop, while video rotation is updated alongside its playback timeline.
 
 ## Scrolling
 The page shell remains viewport-fixed. Scrolling is assigned to explicit inner containers with flex growth, min-height: 0, overflow-y: auto, touch scrolling and overscroll containment. Media canvas gestures are bound only to the media canvas.

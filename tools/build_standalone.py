@@ -27,6 +27,7 @@ def main():
     sources = [
         ("three-core", VENDOR / "three.min.js"),
         ("OrbitControls", VENDOR / "three" / "three.umd.OrbitControls.js"),
+        ("DRACOLoader", VENDOR / "three" / "three.umd.DRACOLoader.js"),
         ("GLTFLoader", VENDOR / "three" / "three.umd.GLTFLoader.js"),
         ("OBJLoader", VENDOR / "three" / "three.umd.OBJLoader.js"),
         ("STLLoader", VENDOR / "three" / "three.umd.STLLoader.js"),

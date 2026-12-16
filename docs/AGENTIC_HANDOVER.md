@@ -8,7 +8,7 @@ Standalone app: Universal-Media-Player-Standalone.html
 ## Architecture contract
 The main application is one production HTML file with first-party HTML, CSS and JavaScript embedded. Bootstrap Icons are MIT-licensed and the font/CSS are embedded into the app. The adjacent JS/ folder contains third-party runtime sources/builds only.
 
-The standalone HTML embeds the Three.js runtime and all supported loader wrappers as Base64 text inside inert script blocks. The existing LibLoader injects each block only when needed, avoiding initial WebGL startup. The standalone must not require a sibling JS folder, remote script, remote stylesheet or remote font.
+The standalone HTML embeds the Three.js runtime and all supported loader wrappers as Base64 text inside inert script blocks. The existing LibLoader injects each block only when needed, avoiding initial WebGL startup. The standalone must not require a sibling JS folder, remote script, remote stylesheet or remote font. The bundle includes `vendor-DRACOLoader` plus the Draco JS/WASM decoder payloads; GLTFLoader calls `setDRACOLoader` unconditionally. The expected vendor block count is 14.
 
 ## Viewer features
 - Local file/folder selection, library, media browser, recent items and playlists.
