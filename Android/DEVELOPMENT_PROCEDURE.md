@@ -73,6 +73,20 @@ Android/native/app/build/outputs/apk/release/app-release-unsigned.apk
 For routine source work, build debug first. Use the repository's manual GitHub Actions workflow for the release signing path.
 
 ## 3. CI, release signing and artifacts
+### Random-signed release run checklist
+
+For the requested one-off installable release artifact, open the repository Actions tab, select **Build Replay Android**, choose **Run workflow** on `main`, and leave `signing_mode` set to `random`. This must be a `workflow_dispatch` event; a push-triggered run intentionally builds only the debug APK and does not execute signing or upload a release artifact.
+
+Expected successful sequence:
+1. Android HTML and vendor JavaScript validation.
+2. `assembleRelease` creates `app-release-unsigned.apk`.
+3. The workflow creates a fresh temporary PKCS12 signing key for this run.
+4. `zipalign` and `apksigner sign` produce `Replay-Android-signed.apk`.
+5. `apksigner verify --verbose --print-certs` verifies the certificate.
+6. The run uploads artifact `replay-android-signed-<run number>` containing the APK and `SHA256SUMS.txt`.
+
+If a step fails, capture its complete job log and failing step name in the handoff before changing source. A fresh random key is intentionally not persisted; every run produces a different signing identity.
+
 
 Workflow: .github/workflows/build-android.yml.
 
