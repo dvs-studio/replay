@@ -4092,7 +4092,8 @@ function buildController(entry, viewer){
     const creaseAngle=el('input',{type:'number',id:'surfaceCreaseAngle',value:30,min:.5,max:180,step:.5,title:'Edges sharper than this face angle keep a hard crease',style:'width:5.5em;'});
     const creaseAngleLabel=el('label',{style:'display:flex;align-items:center;gap:.3em;'},[el('span',{text:'Angle °'}),creaseAngle]);
     const preserveSharp=el('input',{type:'checkbox',id:'surfacePreserveSharp'});preserveSharp.checked=true;
-    const preserveSharpLabel=el('label',{style:'display:flex;align-items:center;gap:.3em;'},[preserveSharp,el('span',{text:'Preserve imported sharp edges'})]);
+    preserveSharp.title='Retain imported split-normal seams where neighboring faces carry visibly different authored vertex normals.';
+    const preserveSharpLabel=el('label',{style:'display:flex;align-items:center;gap:.3em;'},[preserveSharp,el('span',{text:'Preserve imported hard-normal seams'})]);
     creaseOptions.append(creaseEnableLabel,creaseAngleLabel,preserveSharpLabel);
     const updateSurfaceControls=()=>{
       const smooth=surfaceMode.value==='smooth';creaseOptions.classList.toggle('hidden',!smooth);
@@ -4950,6 +4951,7 @@ Viewers.model = {
         const target=(i3+corner)*3;resultNormals[target]=sum.x;resultNormals[target+1]=sum.y;resultNormals[target+2]=sum.z;
       }
     }
+    if(geometry.getAttribute('tangent'))geometry.deleteAttribute('tangent');
     geometry.setAttribute('normal',new THREE.BufferAttribute(resultNormals,3));
     geometry.computeBoundingSphere();
     return geometry;
