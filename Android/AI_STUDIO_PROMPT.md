@@ -123,3 +123,28 @@ Run .github/workflows/vendor-three.yml whenever root loader sources/builders cha
 - Handover, implementation status, changelog and test plan match the actual code and CI evidence.
 
 Do not say a test passed unless it was run. Do not replace source code wholesale without a scoped change plan. Commit coherent phases to main and keep all AI handoff documents current.
+
+
+## Root web-app update — 2026-12-16 (port to Android only after explicit approval)
+
+The main root web app was updated after the user tested it. Do not start Android implementation or automatically merge the root HTML into Android/site. First read the updated root viewer and verify the desktop build.
+
+- The model controller now has a Bone presentation selector: Model only, Model + octahedral skeleton, and Skeleton only. It is disabled for models with no detected bones.
+- Skeleton presentation is a viewer-only presentation state. Skeleton-only hides the model but keeps the detected octahedral bone links and leaf markers; overlay mode displays both.
+- The model information panel now reports each material slot, its material type, alpha mode/opacity, available texture-map slots, glTF generator and glTF extensions. It warns if a file requires KHR_texture_basisu or EXT_meshopt_compression because those decoders are not yet configured.
+- Current GLTFLoader r149 handles Draco because the decoder is configured. It does NOT yet have a configured KTX2/Basis transcoder or Meshopt decoder. Do not claim those compressed texture/geometry variants are supported. Add pinned r149-compatible decoders and self-hosted runtime assets as a separately tested phase; KTX2 requires detectSupport(renderer) and the Basis JS/WASM files, while Meshopt requires GLTFLoader.setMeshoptDecoder.
+- Alpha handling must preserve glTF OPAQUE/MASK/BLEND semantics, base-colour texture alpha, alphaCutoff, double-sided materials, and depth sorting. Never force every imported material to transparent or set depthWrite globally false as a blanket fix.
+- User reports that some main-app buttons do not work. The previous source check only counted static IDs and was insufficient. Audit every visible static and dynamic button, all data-act menu actions, controller-generated cBtn controls, and their cancel/error paths. Verify actual outcomes in a browser, not only the presence of event listeners. Record any control requiring a browser capability as disabled with an explanation instead of leaving a dead button.
+- Keep standalone HTML generated from Universal-Media-Player.html with tools/build_standalone.py/vendor workflow. Do not hand-edit the standalone output.
+
+## Outstanding user-requested skeleton TODOs
+
+- [ ] Design and implement two additional special skeleton presentation modes. Their visual designs are intentionally unspecified; ask the user before choosing their appearance. Keep the current mode, octahedral overlay and skeleton-only presentation intact.
+
+## Before Android port
+
+- [ ] Confirm the root web app and generated standalone work end-to-end.
+- [ ] Confirm every main-app control has a verified action.
+- [ ] Test GLB materials with OPAQUE, MASK and BLEND alpha modes, external image dependencies, KTX2/Basis textures, Meshopt geometry and multiple material slots.
+- [ ] Port only the accepted root viewer changes into Android/site/index.html and its vendor assets; preserve ReplayBridge, SAF, virtual-origin and Android-specific code.
+- [ ] Update Android device regression tests for bone presentation and material diagnostics.

@@ -102,3 +102,16 @@ Do not merge the Android clone back into the desktop root. Keep Android/site ass
 ## Android validation status — 2026-12-15
 
 The Android debug workflow and Three.js vendor/standalone workflow passed for code commit 113d20ec8db678fc2a95e02692cc9c37c7875c68. The vendor workflow regenerated the standalone HTML and copied the pinned Draco loader/decoder into Android/site. These are CI results; physical-device pinch/model/material tests, SAF provider operations, WebToApp, and web2apk are still required. See Android/DEVELOPMENT_PROCEDURE.md and Android/DEVICE_TEST_PLAN.md.
+
+
+## User test feedback and follow-up — 2026-12-16
+
+The user tested the main root web app (not Android) and reported that some buttons do not work. Re-open the root project as the active target. Previous audit counted only static button IDs and was incomplete; dynamic controller buttons, delegated menu actions, dialogs and browser-capability-dependent controls still need outcome testing.
+
+Root viewer updates committed:
+- Bone presentation selector: model only, model + octahedral skeleton, skeleton only. Selector is disabled if the model has no detected bones.
+- Model information now includes material slot/type, alpha state, texture-map slot names, glTF generator and extension lists.
+- Missing KTX2/Basis and Meshopt decoder requirements are surfaced in the model info panel rather than silently presenting incomplete content.
+- Two further special bone presentation styles remain a user TODO; do not invent designs.
+
+Important: current r149 GLTFLoader is wired for Draco but not KTX2/Basis or Meshopt. Research and integrate those decoders as a separate pinned/self-hosted phase before claiming support. Preserve alpha-mode semantics and avoid blanket transparency changes. The standalone app must be rebuilt from root source through the vendor workflow. Android AI Studio prompt is updated, but Android implementation is not authorized to start until the user triggers it.

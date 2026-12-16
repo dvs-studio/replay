@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.3-root-viewer-followup — 2026-12-16
+- Added root model bone presentation options for model-only, octahedral skeleton overlay and skeleton-only views; selector is disabled for models without detected bones.
+- Expanded model info with per-material type, alpha mode/opacity, texture-map slots and glTF extension diagnostics.
+- Added warnings when required KTX2/Basis or Meshopt decoders are missing from the current pinned Three.js r149 viewer.
+- Recorded two additional user-requested skeleton presentation styles as a TODO; their design remains intentionally unspecified.
+- Expanded the AI Studio handoff to preserve these root changes and require a complete runtime button audit before porting them to Android.
+
+
 ## 1.2.2-media-viewer — 2026-12-15
 - Repaired incremental multi-pointer pinch handling and pointer-release tracking in root and Android viewers; 3D camera input now uses its native OrbitControls path without duplicate wheel/pinch zoom.
 - Added Three.js r149 DRACOLoader and matching decoder assets to the source vendor build, standalone embedding, and Android runtime sync.

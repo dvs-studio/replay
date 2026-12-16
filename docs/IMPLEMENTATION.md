@@ -73,3 +73,13 @@ The HTML preview blocks external network requests and disables forms and embedde
 - The native Android file chooser forces a broad document MIME type for mixed file extensions so the platform picker does not present an image-only list for GLB/FBX/HTML.
 
 The root static button audit found 15 HTML button IDs, all with a matching click binding and no duplicate IDs. This is source-level coverage, not proof that system pickers, WebGL actions or every menu item have been exercised on hardware.
+
+
+## Root viewer update — 2026-12-16
+
+- Added a model-controller bone presentation selector: model only, model plus octahedral skeleton, and skeleton only. It disables itself for models without detected bones.
+- Added material inspection rows to model information, including material slot/type, alpha state, available map slots, glTF generator and used/required extensions.
+- Added explicit diagnostics when a model requires KHR_texture_basisu or EXT_meshopt_compression, because the current pinned r149 viewer does not yet configure KTX2/Basis or Meshopt decoders. Draco remains configured.
+- Two additional special skeleton presentation modes are a user-requested TODO; do not invent their visual design.
+- User reports nonfunctional controls in the main root web app. The earlier static-ID-only check is not sufficient. A full static and runtime control audit remains required.
+- Standalone output must be regenerated from the root source through the vendor workflow, never edited manually.
