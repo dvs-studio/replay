@@ -177,4 +177,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Build Replay vendor libraries, animation loaders and standalone app'
-          git push
+          # Generated output can finish after a parallel commit has advanced main.
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
