@@ -3925,6 +3925,14 @@ function buildController(entry, viewer){
       if(index===0)button.classList.add('on');shade.append(button);
     });
     opts.append(shade);
+    const boneSelect=el('select',{class:'ddl',title:'Bone presentation'});
+    ctx.bonePresentationOptions().forEach(option=>boneSelect.append(el('option',{value:option.value,text:option.label})));
+    boneSelect.value=ctx.bonePresentation||'overlay';
+    boneSelect.addEventListener('change',()=>{
+      const mode=ctx.setBonePresentation(boneSelect.value);
+      toast(mode==='skeleton'?'Showing skeleton only':mode==='off'?'Bone display hidden':'Showing model with octahedral skeleton');
+    });
+    opts.append(boneSelect);
     const grid=cBtn('GRIDVIEW','Toggle ground grid',()=>{const on=ctx.toggleGrid();grid.classList.toggle('on',on);});
     if(ctx.gridOn&&ctx.gridOn())grid.classList.add('on');opts.append(grid);
     const turntable=cBtn('ROTATE','Turntable rotation',()=>{const on=ctx.toggleSpin();turntable.classList.toggle('on',on);});
@@ -4508,7 +4516,7 @@ Viewers.model = {
   raf:null,clock:null,origMats:new Map(),shading:0,bound:false,cleanupFns:[],spin:false,
   spinSpeed:.45,spinDirection:1,mixer:null,activeAction:null,animationClips:[],
   animationPlaying:false,animationIndex:0,animationRoot:null,animationSpeed:1,
-  boneDisplayGroup:null,boneGeometry:null,boneMaterial:null,boneVisuals:[],modelCameras:[],modelBox:null,modelSize:null,modelScale:1,
+  boneDisplayGroup:null,boneGeometry:null,boneMaterial:null,boneVisuals:[],bonePresentation:'overlay',modelCameras:[],modelBox:null,modelSize:null,modelScale:1,gltfAssetInfo:null,
   mount(entry){
     const canvas=$('#modelCanvas');canvas.classList.remove('hidden');
     const parserKey=LibLoader.parserFor(entry.ext);
@@ -4553,6 +4561,7 @@ Viewers.model = {
         const scene=gltf.scene||gltf.scenes&&gltf.scenes[0];
         if(!scene)return reject(new Error('glTF parsed but did not contain a scene.'));
         scene.animations=Array.isArray(gltf.animations)?gltf.animations:[];
+        scene.userData.__replayGltfAsset={asset:gltf.asset||{},extensionsUsed:gltf.parser&&gltf.parser.json&&gltf.parser.json.extensionsUsed||[],extensionsRequired:gltf.parser&&gltf.parser.json&&gltf.parser.json.extensionsRequired||[]};
         resolve(scene);
       },undefined,error=>reject(new Error('glTF/GLB parse failed: '+((error&&error.message)||'invalid container or unavailable external sidecar')))));
     }).then(object=>{
@@ -4719,8 +4728,22 @@ Viewers.model = {
       else add(bone,null,true);
     });
     this.scene.add(this.boneDisplayGroup);
+    this.setBonePresentation(this.bonePresentation||'overlay');
     this.updateBoneDisplay();
   },
+  setBonePresentation(mode){
+    const allowed=['off','overlay','skeleton'];
+    if(!allowed.includes(mode))mode='overlay';
+    this.bonePresentation=mode;
+    if(this.root)this.root.visible=mode!=='skeleton';
+    if(this.boneDisplayGroup)this.boneDisplayGroup.visible=mode!=='off';
+    return mode;
+  },
+  bonePresentationOptions(){return [
+    {value:'off',label:'Model only'},
+    {value:'overlay',label:'Model + octahedral skeleton'},
+    {value:'skeleton',label:'Skeleton only'}
+  ];},
   updateBoneDisplay(){
     if(!this.root||!this.boneVisuals||!this.boneVisuals.length)return;
     const THREE=this.THREE,start=new THREE.Vector3(),end=new THREE.Vector3();
@@ -4836,7 +4859,7 @@ Viewers.model = {
   },
   cameraOptions(){return this.modelCameras.map((camera,index)=>({index,name:camera.name||('Camera '+(index+1)),type:camera.isPerspectiveCamera?'Perspective':'Orthographic'}));},
   collectInfo(entry){
-    let meshes=0,triangles=0,vertices=0,bones=0,materials=new Set(),textures=new Set();
+    let meshes=0,triangles=0,vertices=0,bones=0,materials=new Set(),textures=new Set(),materialRows=[];
     this.root.traverse(object=>{
       if(object.isBone)bones++;
       if(!object.isMesh)return;
@@ -4844,13 +4867,29 @@ Viewers.model = {
       vertices+=geometry.attributes.position?geometry.attributes.position.count:0;
       triangles+=geometry.index?geometry.index.count/3:(geometry.attributes.position?geometry.attributes.position.count/3:0);
       const list=Array.isArray(object.material)?object.material:[object.material];
-      list.forEach(material=>{if(!material)return;materials.add(material.uuid);if(material.map)textures.add(material.map.uuid);});
+      list.forEach(material=>{
+        if(!material)return;
+        materials.add(material.uuid);
+        const mapKeys=['map','normalMap','roughnessMap','metalnessMap','aoMap','emissiveMap','alphaMap','bumpMap','displacementMap','clearcoatMap','transmissionMap','thicknessMap','specularColorMap','specularIntensityMap','sheenColorMap','iridescenceMap'];
+        const present=mapKeys.filter(key=>material[key]&&material[key].isTexture);
+        present.forEach(key=>textures.add(material[key].uuid));
+        const alpha=material.alphaTest>0?'MASK '+material.alphaTest.toFixed(2):(material.transparent?'BLEND '+Math.round((material.opacity??1)*100)+'%':'OPAQUE');
+        materialRows.push([material.name||('Material '+(materialRows.length+1)),(material.type||'Material')+' · '+alpha+' · maps: '+(present.length?present.join(', '):'none')]);
+      });
     });
     this.infoRows=[['Name',entry.name],['Format',entry.ext.toUpperCase()],['Meshes',meshes],
       ['Triangles',Math.round(triangles).toLocaleString()],['Vertices',vertices.toLocaleString()],['Bones',bones],
       ['Animations',this.animationClips.length],['Embedded cameras',this.modelCameras.length],['Materials',materials.size],
-      ['Base-colour textures',textures.size],['Bounds',this.modelSize?this.modelSize.x.toFixed(2)+' × '+this.modelSize.y.toFixed(2)+' × '+this.modelSize.z.toFixed(2):'?'],
+      ['Textures (all slots)',textures.size],['Bone display',this.bonePresentation||'overlay'],
+      ['Bounds',this.modelSize?this.modelSize.x.toFixed(2)+' × '+this.modelSize.y.toFixed(2)+' × '+this.modelSize.z.toFixed(2):'?'],
       ['Preview scale',this.modelScale.toFixed(4)],['File',fmtBytes(entry.size)]];
+    const gltfInfo=this.root.userData&&this.root.userData.__replayGltfAsset;
+    if(gltfInfo){
+      this.infoRows.push(['glTF generator',(gltfInfo.asset&&gltfInfo.asset.generator)||'unspecified']);
+      this.infoRows.push(['Extensions used',(gltfInfo.extensionsUsed||[]).join(', ')||'none']);
+      this.infoRows.push(['Required extensions',(gltfInfo.extensionsRequired||[]).join(', ')||'none']);
+    }
+    materialRows.forEach((row,index)=>this.infoRows.push(['Material '+(index+1)+' · '+row[0],row[1]]));
   },
   buildCtx(entry){
     const self=this;
@@ -4891,6 +4930,7 @@ Viewers.model = {
       setAnimationClip(value){return self.setAnimationClip(value);},setAnimationSpeed(value){return self.setAnimationSpeed(value);},
       animationOptions(){return self.animationOptions();},animationState(){return self.animationState();},
       cameraOptions(){return self.cameraOptions();},setPresentationCamera(value){return self.setPresentationCamera(value);},
+      bonePresentationOptions(){return self.bonePresentationOptions();},setBonePresentation(value){return self.setBonePresentation(value);},
       info(){return self.infoRows||[];},step(direction){stepMedia(direction);}
     };
     this.origMats.clear();
@@ -4940,7 +4980,7 @@ Viewers.model = {
     this.scene=null;this.camera=null;this.activeCamera=null;this.clock=null;this.ctx=null;this.infoRows=null;
     this.origMats=new Map();this.shading=0;this.spin=false;this.spinDirection=1;
     this.mixer=null;this.activeAction=null;this.animationClips=[];this.animationPlaying=false;this.animationRoot=null;
-    this.modelCameras=[];this.modelBox=null;this.modelSize=null;this.modelScale=1;
+    this.modelCameras=[];this.modelBox=null;this.modelSize=null;this.modelScale=1;this.bonePresentation='overlay';this.gltfAssetInfo=null;
     $('#modelCanvas').classList.add('hidden');
   }
 };
