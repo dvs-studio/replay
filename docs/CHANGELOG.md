@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.6-root-script-parse-fix — 2026-12-16
+- Removed a duplicated `const tag` declaration in the global keydown handler. The duplicate caused a JavaScript parse error that stopped the inline application script from loading; the vendor workflow now checks this alongside the standalone build.
+
 ## 1.2.5-standalone-loader-and-media-turntable — 2026-12-16
 - Fixed the offline standalone dependency manifest: it now embeds the missing `three.umd.DRACOLoader.js` adapter as well as the Draco decoder assets. GLTFLoader always configures DRACO, so omitting the adapter caused standalone GLB/glTF loading to fail before parsing even when the asset was not Draco-compressed.
 - Added a workflow assertion for the embedded DRACOLoader adapter and updated the standalone vendor-block count from 13 to 14.

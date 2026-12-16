@@ -5626,8 +5626,6 @@ function wireGlobalEvents(){
     if (!State.reviewing){ return; }
     const tag=e.target&&e.target.tagName;
     if ((tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT') && e.key!=='Escape') return;
-    const tag=e.target&&e.target.tagName;
-    if ((tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT') && e.key!=='Escape') return;
     switch(e.key){
       case 'Escape': exitReviewAndClear(); break;
       case ' ': e.preventDefault(); PlayerCore.togglePlayCurrent(); break;
