@@ -258,11 +258,11 @@ AI Studio should work in short, verifiable phases and keep the existing Kotlin +
 - Make cache policy observable, bounded and cancellable; stream big files.
 - Ensure model and HTML sidecars retain relative paths.
 - Add local HTML search/navigation within the granted tree with path traversal protection.
-- Preserve the isolated preview origin, CSP and iframe sandbox. No remote crawling by default.
+- Preserve the isolated preview origin and CSP. SAF-backed Android HTML opens as a top-level native WebView document, not a sandboxed iframe. Remote resources remain opt-in through the Android Online toggle; no automatic site crawling or mirroring.
 
 ### Phase D — 3D viewer
 - Test uncompressed and Draco GLBs; embedded and external glTF textures/buffers; FBX ASCII/binary samples; OBJ/MTL texture paths; PLY/STL; BVH motion.
-- Add KTX2/Basis and Meshopt decoder support only as separate, licensed, pinned dependencies with tests.
+- KTX2/Basis and Meshopt are pinned to the same Three.js r149 release as GLTFLoader. Register both decoders in desktop and Android, embed Basis JS/WASM in the standalone, and test required extensions plus alpha-mask/blend foliage.
 - Test multiple material slots, alpha modes, vertex colour, physical-material parameters, embedded cameras and multiple animation clips.
 - Verify octahedral bone overlay performance and disposal on device.
 - Do not begin production retargeting until the Mixamo and target-rig fixtures are available.
@@ -331,3 +331,6 @@ Android-source pushes now run the debug compile and the release compile/sign/upl
 - Android now includes the desktop bone presenter and its three presentation modes.
 - GLTFLoader now receives KTX2Loader/Basis and MeshoptDecoder. Root and Android builds share the pinned r149 runtime; standalone embeds the decoder scripts and Basis WASM.
 - Validate alphaMode MASK/BLEND tree leaves on device; a successful APK build is not visual acceptance.
+
+## Android native browser implementation note
+The Android HTML browser uses the native WebView as the top-level preview surface. Its toolbar remains outside the WebView content, so browser Back, Replay Home, direct HTTP/HTTPS URL entry, reload and progress remain available while viewing local or remote pages. The app bridge is restricted to the Replay app-shell origin. Online mode is off by default; when off, both CSP and request interception block remote HTTP/HTTPS loads. When on, the page's ordinary referenced assets load through WebView, subject to server CORS/CSP/TLS rules. No arbitrary site scraper or network proxy is implemented.

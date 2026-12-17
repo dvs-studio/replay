@@ -194,6 +194,11 @@ class MainActivity : Activity() {
                     return previewAssetLoader.shouldInterceptRequest(request.url)
                         ?: errorResponse(404, "Not Found", "The selected local file was not found.")
                 }
+                val remoteScheme = request.url.scheme == "http" || request.url.scheme == "https"
+                val localAppHost = request.url.host == "appassets.androidplatform.net"
+                if (remoteScheme && !localAppHost && !isOnlineMode()) {
+                    return errorResponse(403, "Blocked", "Remote resources are disabled. Turn Online ON to load this asset.")
+                }
                 return assetLoader.shouldInterceptRequest(request.url)
             }
 
@@ -218,8 +223,8 @@ class MainActivity : Activity() {
                 if (uri.host == PREVIEW_HOST && (uri.path?.startsWith("/files/") == true || uri.path?.startsWith("/media/") == true)) return false
                 if (uri.scheme == "https" || uri.scheme == "http") {
                     if (isOnlineMode()) return false
-                    if (view.url?.startsWith(PREVIEW_ORIGIN) == true) { setBrowserStatus("Online mode is OFF · enable Online to load this remote page."); return true }
-                    return runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)); true }.getOrDefault(true)
+                    setBrowserStatus("Online mode is OFF · enable Online to navigate to this address.")
+                    return true
                 }
                 if (uri.scheme == "mailto" || uri.scheme == "tel") return runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)); true }.getOrDefault(true)
                 return true
