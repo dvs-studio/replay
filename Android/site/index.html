@@ -2996,7 +2996,7 @@ const LibLoader = {
       .catch(error=>{this.meshoptPromise=null;throw error;});
     return this.meshoptPromise;
   },
-  parserFor(ext){  parserFor(ext){
+  parserFor(ext){
     return { glb:'GLTFLoader', gltf:'GLTFLoader', obj:'OBJLoader', stl:'STLLoader', ply:'PLYLoader', '3ds':'TDSLoader', lwo:'LWOLoader', fbx:'FBXLoader', bvh:'BVHLoader' }[ext]||null;
   }
 };
@@ -3441,7 +3441,7 @@ async function openRecentEntry(recent){
     State.library.push(entry);renderBrowser();renderHomeExtras();openFromLibrary(entry);
   }catch(error){toast('Could not reopen '+recent.name+': '+(error.message||error),4200);}
 }
-function renderRecentLists(){function renderRecentLists(){
+function renderRecentLists(){
   const rl=$('#recentList'); if(!rl) return; rl.innerHTML='';
   const rs=State.settings.recent;
   if (!rs.length) rl.append(el('div',{class:'subnote',text:'No recent items yet.'}));
@@ -5597,57 +5597,6 @@ Viewers.model = {
       else add(bone,null,true);
     });
     this.scene.add(this.boneDisplayGroup);
-    this.updateBoneDisplay();
-  },
-  updateBoneDisplay(){
-    if(!this.root||!this.boneVisuals||!this.boneVisuals.length)return;
-    const THREE=this.THREE,start=new THREE.Vector3(),end=new THREE.Vector3();
-    const direction=new THREE.Vector3(),axis=new THREE.Vector3(0,1,0);
-    this.root.updateMatrixWorld(true);
-    this.boneVisuals.forEach(item=>{
-      item.from.getWorldPosition(start);
-      if(item.isTip){
-        item.mesh.position.copy(start);item.mesh.quaternion.identity();
-        item.mesh.scale.setScalar(.018);item.mesh.visible=true;return;
-      }
-      item.to.getWorldPosition(end);
-      direction.subVectors(end,start);
-      const length=direction.length();
-      if(length<.0001){item.mesh.visible=false;return;}
-      item.mesh.visible=true;
-      item.mesh.position.copy(start).addScaledVector(direction,.5);
-      item.mesh.quaternion.setFromUnitVectors(axis,direction.normalize());
-      item.mesh.scale.set(.012,length*.5,.012);
-    });
-  },  clearBoneDisplay(){
-    if(this.boneDisplayGroup&&this.scene)this.scene.remove(this.boneDisplayGroup);
-    if(this.boneGeometry)this.boneGeometry.dispose();
-    if(this.boneMaterial)this.boneMaterial.dispose();
-    this.boneDisplayGroup=null;this.boneGeometry=null;this.boneMaterial=null;this.boneVisuals=[];
-  },
-  createBoneDisplay(root){
-    this.clearBoneDisplay();
-    const THREE=this.THREE,bones=[];
-    root.traverse(node=>{if(node.isBone)bones.push(node);});
-    if(!bones.length)return;
-    this.boneDisplayGroup=new THREE.Group();
-    this.boneDisplayGroup.name='Replay octahedral bone overlay';
-    this.boneGeometry=new THREE.OctahedronGeometry(1,0);
-    this.boneMaterial=new THREE.MeshStandardMaterial({
-      color:0x5ac8fa,metalness:.12,roughness:.42,transparent:true,opacity:.9,depthWrite:false
-    });
-    const add=(from,to,isTip)=>{
-      const mesh=new THREE.Mesh(this.boneGeometry,this.boneMaterial);
-      mesh.userData.__replayBoneVisual=true;mesh.frustumCulled=false;
-      this.boneDisplayGroup.add(mesh);
-      this.boneVisuals.push({from,to,mesh,isTip:!!isTip});
-    };
-    bones.forEach(bone=>{
-      const children=bone.children.filter(child=>child.isBone);
-      if(children.length)children.forEach(child=>add(bone,child,false));
-      else add(bone,null,true);
-    });
-    this.scene.add(this.boneDisplayGroup);
     this.setBonePresentation(this.bonePresentation||'overlay');
     this.updateBoneDisplay();
   },
@@ -5685,7 +5634,7 @@ Viewers.model = {
       item.mesh.quaternion.setFromUnitVectors(axis,direction.normalize());
       item.mesh.scale.set(.012,length*.5,.012);
     });
-  },  place(object){  place(object){
+  },  place(object){
     const THREE=this.THREE;
     this.clearBoneDisplay();
     if(this.root){this.restoreSurfaceState();this.disposeSurfaceState();this.scene.remove(this.root);disposeTree(this.root);}
@@ -5811,8 +5760,8 @@ Viewers.model = {
       this.infoRows.push(['Extensions used',(gltfInfo.extensionsUsed||[]).join(', ')||'none']);
       const required=gltfInfo.extensionsRequired||[];
       this.infoRows.push(['Required extensions',required.join(', ')||'none']);
-      if(required.includes('KHR_texture_basisu'))this.infoRows.push(['Texture decoder warning','KHR_texture_basisu is required, but the current viewer has no configured KTX2/Basis transcoder. Textures using it cannot be decoded yet.']);
-      if(required.includes('EXT_meshopt_compression'))this.infoRows.push(['Geometry decoder warning','EXT_meshopt_compression is required, but no Meshopt decoder is configured in this build.']);
+      if((gltfInfo.extensionsUsed||[]).includes('KHR_texture_basisu'))this.infoRows.push(['KTX2/Basis transcoder','Enabled']);
+      if((gltfInfo.extensionsUsed||[]).includes('EXT_meshopt_compression'))this.infoRows.push(['Meshopt geometry decoder','Enabled']);
     }
     materialRows.forEach((row,index)=>this.infoRows.push(['Material '+(index+1)+' · '+row[0],row[1]]));
   },
@@ -6338,7 +6287,7 @@ window.ReplayAndroidHome=function(){
   switchHome('home');return true;
 };
 window.ReplayAndroidResume=function(){if(State.reviewing)exitReviewAndHome();else switchHome('home');return true;};
-function boot(){function boot(){
+function boot(){
   if (booted) return;
   booted=true;
   loadSettings();

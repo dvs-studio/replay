@@ -3040,7 +3040,7 @@ const LibLoader = {
       .catch(error=>{this.meshoptPromise=null;throw error;});
     return this.meshoptPromise;
   },
-  parserFor(ext){  parserFor(ext){
+  parserFor(ext){
     return { glb:'GLTFLoader', gltf:'GLTFLoader', obj:'OBJLoader', stl:'STLLoader', ply:'PLYLoader', '3ds':'TDSLoader', lwo:'LWOLoader', fbx:'FBXLoader', bvh:'BVHLoader' }[ext]||null;
   }
 };
@@ -5279,8 +5279,8 @@ Viewers.model = {
       this.infoRows.push(['Extensions used',(gltfInfo.extensionsUsed||[]).join(', ')||'none']);
       const required=gltfInfo.extensionsRequired||[];
       this.infoRows.push(['Required extensions',required.join(', ')||'none']);
-      if(required.includes('KHR_texture_basisu'))this.infoRows.push(['Texture decoder warning','KHR_texture_basisu is required, but the current viewer has no configured KTX2/Basis transcoder. Textures using it cannot be decoded yet.']);
-      if(required.includes('EXT_meshopt_compression'))this.infoRows.push(['Geometry decoder warning','EXT_meshopt_compression is required, but no Meshopt decoder is configured in this build.']);
+      if((gltfInfo.extensionsUsed||[]).includes('KHR_texture_basisu'))this.infoRows.push(['KTX2/Basis transcoder','Enabled']);
+      if((gltfInfo.extensionsUsed||[]).includes('EXT_meshopt_compression'))this.infoRows.push(['Meshopt geometry decoder','Enabled']);
     }
     materialRows.forEach((row,index)=>this.infoRows.push(['Material '+(index+1)+' · '+row[0],row[1]]));
   },
