@@ -95,3 +95,14 @@ Latest CI evidence: Android debug build and Three vendor/standalone workflow bot
 ## Android storage decision
 
 SAF remains the default and least-privilege storage route. Android 11+ blocks SAF tree selection of some storage roots. Any future All files access backend must be optional, justified as core file-manager functionality, checked on every resume, and reviewed against current Google Play policy before the permission is added. It is not part of the current manifest baseline. Standalone Delete remains absent from UI and page bridge; see DEVELOPMENT_PROCEDURE.md.
+
+
+## Android parity and viewer updates — 2026-12-17
+- Ported the desktop model surface-normal controls into the Android viewer: imported normals, smooth normals, flat shading, optional crease-angle threshold and optional preservation of imported split-normal seams. Generated geometries are cached per mesh/settings and disposed when the model is replaced or the viewer is closed.
+- The model control shelf now exposes these settings and the model presentation controls carry stable IDs and reflect their active states.
+- OBJ loading discovers sibling MTL files from the selected SAF directory or the Android media library, prefers an explicitly referenced `mtllib`, auto-selects an OBJ-name-matched MTL or the only sibling MTL, and exposes a drop-down plus a manual MTL picker. Missing/broken MTL files leave the geometry visible with a fallback material.
+- The SAF virtual-origin HTML preview now prefers extension-derived MIME types for web assets before provider MIME labels. This fixes storage providers that mislabel JavaScript, CSS, modules, maps or WebAssembly files while keeping `nosniff`, the isolated `replay-files.invalid` origin and offline-only CSP.
+- The fallback `srcdoc` preview permits data/blob-backed fetches and workers, but still disallows external network connections.
+- No explicit Android model geometry/file-size cap was found in the model viewer. SAF-loaded models are passed as native-path entries and do not go through the temporary gallery cache's 64 MB item / 180 MB total cache quota. Android WebView, GPU and device memory limits still apply and cannot be disabled by an app setting. The Performance panel now labels the heap figure as a WebView runtime constraint, not a Replay model-size limit.
+- CI on Android-source pushes now builds both debug and release APKs, signs the release with a fresh one-run random key by default, verifies it with `apksigner`, and uploads `Replay-Android-signed.apk` plus `SHA256SUMS.txt`. A push's random signing identity is disposable and is not update-compatible with a previously signed APK.
+- Build verification does not replace physical-device testing. Verify a multi-page HTML folder with CSS/JS/module/font/WASM assets, a local HTML link, an OBJ+MTL+textures folder, manual MTL selection, all model shelf actions and a large SAF-loaded GLB on a real Android device.

@@ -4231,15 +4231,55 @@ function buildController(entry, viewer){
       if(index===0)button.classList.add('on');shade.append(button);
     });
     opts.append(shade);
+    const surfacePanel=el('div',{style:'display:flex;align-items:center;gap:.45em;flex-wrap:wrap;width:100%;'});
+    surfacePanel.append(el('span',{class:'cLabel',text:'Surface normals'}));
+    const surfaceMode=el('select',{class:'ddl',id:'modelSurfaceMode',title:'Choose imported, smooth or flat surface normals'});
+    [['original','Mesh normals'],['smooth','Smooth'],['flat','Flat']].forEach(([value,label])=>surfaceMode.append(el('option',{value,text:label})));
+    surfaceMode.value=Viewers.model.surfaceMode||'original';
+    const creaseOptions=el('div',{id:'surfaceCreaseOptions',style:'display:flex;align-items:center;gap:.5em;flex-wrap:wrap;width:100%;'});
+    const creaseEnable=el('input',{type:'checkbox',id:'surfaceCreaseEnable'});creaseEnable.checked=!!Viewers.model.surfaceCreaseEnabled;
+    const creaseEnableLabel=el('label',{style:'display:flex;align-items:center;gap:.3em;'},[creaseEnable,el('span',{text:'Use crease angle'})]);
+    const creaseAngle=el('input',{type:'number',id:'surfaceCreaseAngle',value:Viewers.model.surfaceCreaseAngle||30,min:.5,max:180,step:.5,title:'Edges sharper than this face angle keep a hard crease',style:'width:5.5em;'});
+    const creaseAngleLabel=el('label',{style:'display:flex;align-items:center;gap:.3em;'},[el('span',{text:'Angle °'}),creaseAngle]);
+    const preserveSharp=el('input',{type:'checkbox',id:'surfacePreserveSharp'});preserveSharp.checked=Viewers.model.surfacePreserveImportedSharp!==false;
+    preserveSharp.title='Retain imported split-normal seams where neighboring faces carry visibly different authored vertex normals.';
+    const preserveSharpLabel=el('label',{style:'display:flex;align-items:center;gap:.3em;'},[preserveSharp,el('span',{text:'Preserve imported hard-normal seams'})]);
+    creaseOptions.append(creaseEnableLabel,creaseAngleLabel,preserveSharpLabel);
+    const updateSurfaceControls=()=>{
+      const smooth=surfaceMode.value==='smooth';creaseOptions.classList.toggle('hidden',!smooth);
+      creaseAngle.disabled=!smooth||!creaseEnable.checked;
+      ctx.setSurfaceMode(surfaceMode.value,{creaseEnabled:creaseEnable.checked,creaseAngle:creaseAngle.value,preserveImportedSharp:preserveSharp.checked});
+    };
+    [surfaceMode,creaseEnable,creaseAngle,preserveSharp].forEach(control=>control.addEventListener('change',updateSurfaceControls));
+    surfacePanel.append(surfaceMode);opts.append(surfacePanel,creaseOptions);updateSurfaceControls();
+    if(entry.ext==='obj'){
+      const mtlCandidates=ctx.objMtlOptions?ctx.objMtlOptions():[];
+      const mtlRow=el('div',{style:'display:flex;align-items:center;gap:.45em;flex-wrap:wrap;width:100%;'});
+      mtlRow.append(el('span',{class:'cLabel',text:'OBJ material library'}));
+      const mtlSelect=el('select',{class:'ddl',id:'modelMtlSelect',title:'Choose an MTL file in the same folder, or use automatic detection'});
+      mtlSelect.append(el('option',{value:'__auto__',text:'Automatic / detect sibling MTL'}));
+      mtlSelect.append(el('option',{value:'__none__',text:'No MTL / fallback material'}));
+      mtlCandidates.forEach(candidate=>mtlSelect.append(el('option',{value:candidate.key,text:candidate.name})));
+      mtlSelect.value=Viewers.model.selectedMtlKey||'__auto__';
+      mtlSelect.addEventListener('change',()=>{
+        Viewers.model.reloadOBJWithMaterial(mtlSelect.value).catch(error=>toast('Could not apply MTL: '+((error&&error.message)||error),4200));
+      });
+      const browseMtl=el('button',{class:'btn',type:'button',text:'Choose MTL…',title:'Select an MTL file manually',onclick:()=>Viewers.model.chooseOBJMtl()});
+      mtlRow.append(mtlSelect,browseMtl);opts.append(mtlRow);
+      if(!mtlCandidates.length)opts.append(el('div',{class:'hintLine',text:'No sibling .mtl file found. Add the MTL beside the OBJ or choose one manually.'}));
+    }
+
     const grid=cBtn('GRIDVIEW','Toggle ground grid',()=>{const on=ctx.toggleGrid();grid.classList.toggle('on',on);});
-    if(ctx.gridOn&&ctx.gridOn())grid.classList.add('on');opts.append(grid);
+    grid.id='btnModelGrid';if(ctx.gridOn&&ctx.gridOn())grid.classList.add('on');opts.append(grid);
     const turntable=cBtn('ROTATE','Turntable rotation',()=>{const on=ctx.toggleSpin();turntable.classList.toggle('on',on);});
-    opts.append(turntable);
+    turntable.id='btnModelTurntable';if(ctx.spinning&&ctx.spinning())turntable.classList.add('on');opts.append(turntable);
     const turnSpeed=el('select',{class:'ddl',title:'Turntable speed'});
     [['0.2','Slow'],['0.45','Normal'],['0.8','Fast'],['1.25','Very fast']].forEach(([value,label])=>turnSpeed.append(el('option',{value,text:label})));
     turnSpeed.value='0.45';turnSpeed.addEventListener('change',()=>ctx.setTurntableSpeed(+turnSpeed.value));opts.append(turnSpeed);
-    opts.append(cBtn('ROTATE','Reverse turntable direction',()=>ctx.reverseTurntable()));
-    opts.append(cBtn('RESETCAM','Reset turntable angle',()=>ctx.resetTurntable()));
+    const reverseTurntable=cBtn('REVROTATE','Reverse turntable direction',()=>{const direction=ctx.reverseTurntable();reverseTurntable.classList.toggle('on',direction<0);});
+    reverseTurntable.id='btnModelReverseTurntable';opts.append(reverseTurntable);
+    const resetTurntable=cBtn('RESETCAM','Reset turntable angle',()=>ctx.resetTurntable());
+    resetTurntable.id='btnModelResetTurntable';opts.append(resetTurntable);
     const cameras=ctx.cameraOptions?ctx.cameraOptions():[];
     if(cameras.length){
       const cameraSelect=el('select',{class:'ddl',title:'Preview from an embedded model camera'});
@@ -4509,7 +4549,7 @@ Viewers.html={
     }
     const csp=parsed.createElement('meta');
     csp.httpEquiv='Content-Security-Policy';
-    csp.content="default-src 'none'; img-src data: blob:; media-src data: blob:; style-src 'unsafe-inline' blob:; script-src 'unsafe-inline' blob:; font-src data: blob:; frame-src 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+    csp.content="default-src 'none'; img-src data: blob:; media-src data: blob:; style-src 'unsafe-inline' blob:; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; font-src data: blob:; worker-src blob:; frame-src 'none'; connect-src blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'";
     parsed.head.prepend(csp);
     const bridge=parsed.createElement('script');
     bridge.textContent="document.addEventListener('click',function(event){var link=event.target.closest('a[data-replay-html-path]');if(!link)return;event.preventDefault();parent.postMessage({type:'replay-open-html',path:link.dataset.replayHtmlPath},'*');});";
@@ -5019,6 +5059,8 @@ Viewers.model = {
   spinSpeed:.45,spinDirection:1,mixer:null,activeAction:null,animationClips:[],
   animationPlaying:false,animationIndex:0,animationRoot:null,animationSpeed:1,
   boneDisplayGroup:null,boneGeometry:null,boneMaterial:null,boneVisuals:[],modelCameras:[],modelBox:null,modelSize:null,modelScale:1,
+  surfaceStates:null,geometryNormalsAuthored:null,surfaceMode:'original',surfaceCreaseEnabled:false,surfaceCreaseAngle:30,surfacePreserveImportedSharp:true,
+  objEntry:null,objUrl:null,objManager:null,objMtlCandidates:[],selectedMtlKey:'__auto__',pickedMtlUrl:null,
   mount(entry){
     const canvas=$('#modelCanvas');canvas.classList.remove('hidden');
     const parserKey=LibLoader.parserFor(entry.ext);
@@ -5047,7 +5089,7 @@ Viewers.model = {
         group.animations=[data.clip];group.userData.__replayBVHRoot=boneRoot;
         resolve(group);
       },undefined,error=>reject(new Error('BVH parse failed: '+((error&&error.message)||'invalid BVH hierarchy or motion data')))));
-      if(entry.ext==='obj')return self.loadOBJ(url,manager);
+      if(entry.ext==='obj')return self.loadOBJ(url,manager,entry);
       if(entry.ext==='stl')return new Promise((resolve,reject)=>new LoaderClass(manager).load(url,geometry=>{
         if(geometry.attributes.position&&!geometry.attributes.normal)geometry.computeVertexNormals();
         resolve(new self.THREE.Mesh(geometry,new self.THREE.MeshStandardMaterial({color:0xb8c4dd,metalness:.12,roughness:.68,side:self.THREE.DoubleSide})));
@@ -5075,38 +5117,61 @@ Viewers.model = {
     });
   },
   async createNativeLoadingManager(entry){
-    const manager=new this.THREE.LoadingManager();
-    const api=window.ReplayDirectory;
-    if(!entry.nativePath||!api||!api.list)return manager;
-    const slash=entry.path.lastIndexOf('/');
-    const parent=slash>=0?entry.path.slice(0,slash):'';
-    const byPath=new Map(),byName=new Map();
-    try{
-      const listing=await api.list(parent);
-      if(listing&&listing.ok)(listing.entries||[]).forEach(item=>{
-        if(item.directory)return;
-        byPath.set(String(item.path||'').toLowerCase(),item);
-        byName.set(String(item.name||'').toLowerCase(),item);
-      });
-    }catch(error){console.warn('Could not index model sidecars in the selected folder:',error);}
+    const manager=new this.THREE.LoadingManager(),api=window.ReplayDirectory;
+    const byPath=new Map(),byName=new Map(),nativeFiles=[];
+    const key=value=>String(value||'').replace(/\\/g,'/').replace(/^\/+/, '').toLowerCase();
     const decode=value=>{try{return decodeURIComponent(value);}catch(_){return value;}};
     const fallbackName=value=>decode(String(value||'').replace(/\\/g,'/').split(/[?#]/)[0].split('/').pop()||'');
+    const parent=String(entry.path||entry.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'');
+    (State.library||[]).forEach(item=>{
+      if(!item||!item.file)return;
+      const path=String(item.path||item.name||'');
+      byPath.set(key(path),item);
+      const name=key(path.split('/').pop());
+      if(!byName.has(name))byName.set(name,item);
+    });
+    if(entry.nativePath&&api&&api.list){
+      try{
+        const listing=await api.list(parent);
+        if(listing&&listing.ok)(listing.entries||[]).forEach(item=>{
+          if(item.directory)return;
+          byPath.set(key(item.path),item);
+          const name=key(item.name);
+          if(!byName.has(name))byName.set(name,item);
+          if(/\.mtl$/i.test(item.name||''))nativeFiles.push(item);
+        });
+      }catch(error){console.warn('Could not index model sidecars in the selected folder:',error);}
+    }
+    manager.replaySiblingFiles=nativeFiles;
+    const basePath=String(entry.path||entry.name).replace(/\\/g,'/').split('/').map(encodeURIComponent).join('/');
     manager.setURLModifier(raw=>{
       const value=String(raw||'').replace(/\\/g,'/');
-      if(/^(data:|blob:)/i.test(value))return value;
-      let parsed=null;
-      try{parsed=new URL(value,api.previewUrl(entry.path));}catch(_){ }
-      if(parsed&&parsed.hostname==='replay-files.invalid'&&parsed.pathname.startsWith('/files/')){
-        const localPath=decode(parsed.pathname.slice('/files/'.length));
-        const exact=byPath.get(localPath.toLowerCase());
-        if(exact)return api.previewUrl(exact.path);
+      if(/^(data:|blob:|https?:|file:)/i.test(value))return value;
+      let resolvedPath='';
+      if(entry.nativePath&&api&&api.previewUrl){
+        try{
+          const resolved=new URL(value,api.previewUrl(entry.path));
+          if(resolved.hostname==='replay-files.invalid'&&resolved.pathname.startsWith('/files/'))resolvedPath=decode(resolved.pathname.slice('/files/'.length));
+        }catch(_){}
+      }else{
+        const decoded=fallbackName(value);
+        const parts=parent?parent.split('/').filter(Boolean):[];
+        const pathOnly=value.split(/[?#]/)[0].replace(/^\/+/, '');
+        for(const part of pathOnly.split('/')){
+          if(!part||part==='.')continue;
+          if(part==='..')parts.pop();else parts.push(decode(part));
+        }
+        resolvedPath=parts.join('/');
+        if(!resolvedPath&&decoded)resolvedPath=[parent,decoded].filter(Boolean).join('/');
       }
-      const basename=fallbackName(parsed?parsed.pathname:value).toLowerCase();
-      const sibling=byName.get(basename);
-      if(sibling)return api.previewUrl(sibling.path);
-      if(parsed&&parsed.hostname==='replay-files.invalid'&&parsed.pathname.startsWith('/files/'))return parsed.href;
-      const localFallback=[parent,decode(basename)].filter(Boolean).join('/');
-      return api.previewUrl(localFallback);
+      const match=byPath.get(key(resolvedPath))||byName.get(key(fallbackName(value)));
+      if(match){
+        if(match.nativePath&&api&&api.previewUrl)return api.previewUrl(match.path);
+        if(match.path&&entry.nativePath&&api&&api.previewUrl)return api.previewUrl(match.path);
+        if(match.file)return entryURL(match);
+      }
+      if(entry.nativePath&&api&&api.previewUrl&&resolvedPath)return api.previewUrl(resolvedPath);
+      return value;
     });
     return manager;
   },
@@ -5144,8 +5209,55 @@ Viewers.model = {
     addEventListener('resize',resize);this.cleanupFns.push(()=>removeEventListener('resize',resize));resize();
     if(!this.bound){Gesture.bind(canvas,()=>'model',()=>Viewers.model.fallbackCtx());this.bound=true;}
   },
-  loadOBJ(url,manager){
-    const THREE=this.THREE;
+  objMtlOptions(){
+    return (this.objMtlCandidates||[]).map(candidate=>({key:candidate.key,name:candidate.name}));
+  },
+  chooseOBJMtl(){
+    const input=document.createElement('input');input.type='file';input.accept='.mtl,text/plain';
+    input.onchange=()=>{
+      const file=input.files&&input.files[0];if(!file)return;
+      if(this.pickedMtlUrl)URL.revokeObjectURL(this.pickedMtlUrl);
+      this.pickedMtlUrl=URL.createObjectURL(file);
+      const candidate={key:'picked:'+file.name.toLowerCase(),name:file.name,url:this.pickedMtlUrl,file,picked:true};
+      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.picked).concat(candidate);
+      this.reloadOBJWithMaterial(candidate.key).catch(error=>toast('Could not apply selected MTL: '+((error&&error.message)||error),4200));
+    };
+    input.click();
+  },
+  reloadOBJWithMaterial(key){
+    const entry=this.objEntry,url=this.objUrl,manager=this.objManager;
+    if(!entry||!url||!manager)return Promise.reject(new Error('The active OBJ session is no longer available.'));
+    return this.loadOBJ(url,manager,entry,key).then(object=>{
+      this.place(object);this.installAnimations(object);this.collectInfo(entry);this.buildCtx(entry);buildController(entry,'model');
+      return object;
+    });
+  },
+  loadOBJ(url,manager,entry,forcedMtl){
+    const THREE=this.THREE,api=window.ReplayDirectory;
+    this.objEntry=entry||this.objEntry;this.objUrl=url;this.objManager=manager;
+    const currentEntry=this.objEntry;
+    const directoryOf=path=>String(path||'').replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase();
+    const baseName=name=>String(name||'').split(/[\\/]/).pop().replace(/\.[^.]*$/,'').toLowerCase();
+    const candidates=new Map();
+    const addCandidate=(item,native=false)=>{
+      if(!item||item.directory)return;
+      const name=item.name||String(item.path||'').split('/').pop()||'';
+      if(!/\.mtl$/i.test(name))return;
+      const path=String(item.path||name),key=path.toLowerCase();
+      if(candidates.has(key))return;
+      let candidateUrl=null;
+      if(item.picked&&item.url)candidateUrl=item.url;
+      else if(native&&api&&api.previewUrl)candidateUrl=api.previewUrl(path);
+      else if(item.file)candidateUrl=entryURL(item);
+      else if(item.nativePath&&api&&api.previewUrl)candidateUrl=api.previewUrl(path);
+      if(candidateUrl)candidates.set(key,{key,name,path,url:candidateUrl,file:item.file||null,native:!!native,picked:!!item.picked});
+    };
+    (manager.replaySiblingFiles||[]).forEach(item=>addCandidate(item,true));
+    (State.library||[]).forEach(item=>{
+      if(directoryOf(item.path||item.name)===directoryOf(currentEntry.path||currentEntry.name))addCandidate(item,!!item.nativePath);
+    });
+    (this.objMtlCandidates||[]).filter(item=>item.picked).forEach(item=>addCandidate(item,false));
+    this.objMtlCandidates=Array.from(candidates.values()).sort((a,b)=>a.name.localeCompare(b.name));
     return new Promise((resolve,reject)=>{
       new THREE.FileLoader(manager).load(url,text=>{
         const finish=materials=>{
@@ -5159,30 +5271,60 @@ Viewers.model = {
                 color:0xc7d2e8,roughness:.72,metalness:.06,side:THREE.DoubleSide
               });
             });
+            this.selectedMtlKey=selectedKey;
+            object.userData=object.userData||{};
+            object.userData.__replayMtlName=selectedCandidate?selectedCandidate.name:'';
             resolve(object);
           }catch(error){reject(new Error('OBJ parse failed: '+((error&&error.message)||'invalid geometry or material')));}
         };
         const materialLine=String(text).split(/\r?\n/).map(line=>line.match(/^\s*mtllib\s+(.+?)\s*$/i)).find(Boolean);
-        if(!materialLine){finish(null);return;}
-        const reference=materialLine[1].trim().replace(/^["']|["']$/g,'').replace(/\\/g,'/');
-        LibLoader.ensureUMD('MTLLoader').then(()=>{
-          let materialUrl;
-          try{materialUrl=new URL(reference,url).href;}
-          catch(_){
-            const base=String(url).slice(0,String(url).lastIndexOf('/')+1);
-            materialUrl=base+encodeURIComponent(reference.split('/').pop());
+        const explicitReference=materialLine?materialLine[1].trim().replace(/^[\"']|[\"']$/g,'').replace(/\\/g,'/').split(/\s+/)[0]:'';
+        const explicitName=decodeURIComponentSafe(explicitReference.split('/').pop()||'').toLowerCase();
+        const autoCandidate=()=>{
+          if(explicitName){
+            const exact=this.objMtlCandidates.find(item=>item.name.toLowerCase()===explicitName);
+            if(exact)return exact;
           }
-          try{materialUrl=manager.resolveURL(materialUrl);}catch(_){}
-          const materialLoader=new THREE.MTLLoader(manager);
-          try{materialLoader.setResourcePath(new URL('.',materialUrl).href);}catch(_){}
-          materialLoader.load(materialUrl,creator=>finish(creator),undefined,error=>{
-            console.warn('OBJ material library could not be loaded; showing geometry with fallback material.',error);
+          const sameStem=this.objMtlCandidates.find(item=>baseName(item.name)===baseName(currentEntry.name));
+          if(sameStem)return sameStem;
+          return this.objMtlCandidates.length===1?this.objMtlCandidates[0]:null;
+        };
+        const decodeURIComponentSafe=value=>{try{return decodeURIComponent(value);}catch(_){return value;}};
+        let selectedCandidate=null,selectedKey='__auto__';
+        if(forcedMtl==='__none__'){
+          selectedKey='__none__';finish(null);return;
+        }
+        if(forcedMtl&&forcedMtl!=='__auto__'){
+          selectedCandidate=this.objMtlCandidates.find(item=>item.key===forcedMtl)||null;
+          selectedKey=selectedCandidate?selectedCandidate.key:'__auto__';
+        }else{
+          selectedCandidate=autoCandidate();
+          selectedKey=selectedCandidate?selectedCandidate.key:'__auto__';
+        }
+        const loadMaterial=materialUrl=>{
+          if(!materialUrl){finish(null);return;}
+          LibLoader.ensureUMD('MTLLoader').then(()=>{
+            const materialLoader=new THREE.MTLLoader(manager);
+            try{materialLoader.setResourcePath(new URL('.',materialUrl).href);}catch(_){}
+            materialLoader.load(materialUrl,creator=>finish(creator),undefined,error=>{
+              console.warn('OBJ material library could not be loaded; showing geometry with fallback material.',error);
+              finish(null);
+            });
+          }).catch(error=>{
+            console.warn('MTLLoader unavailable; showing OBJ geometry with fallback material.',error);
             finish(null);
           });
-        }).catch(error=>{
-          console.warn('MTLLoader unavailable; showing OBJ geometry with fallback material.',error);
-          finish(null);
-        });
+        };
+        if(selectedCandidate){loadMaterial(selectedCandidate.url);return;}
+        if(explicitReference){
+          let materialUrl='';
+          try{materialUrl=manager.resolveURL(new URL(explicitReference,url).href);}catch(_){
+            try{materialUrl=manager.resolveURL(explicitReference);}catch(_){materialUrl=explicitReference;}
+          }
+          loadMaterial(materialUrl);
+          return;
+        }
+        finish(null);
       },undefined,error=>reject(new Error('OBJ read failed: '+((error&&error.message)||'file could not be read'))));
     });
   },
@@ -5209,6 +5351,8 @@ Viewers.model = {
     root.traverse(object=>{
       if(!object.isMesh||!object.geometry)return;
       const geometry=object.geometry;
+      const hasAuthoredNormals=!!geometry.attributes.normal;
+      if(this.geometryNormalsAuthored)this.geometryNormalsAuthored.set(geometry,hasAuthoredNormals);
       if(geometry.attributes.position&&!geometry.attributes.normal)geometry.computeVertexNormals();
       const slots=Array.isArray(object.material)?object.material:[object.material];
       const converted=slots.map(material=>{
@@ -5302,8 +5446,9 @@ Viewers.model = {
   },  place(object){
     const THREE=this.THREE;
     this.clearBoneDisplay();
-    if(this.root){this.scene.remove(this.root);disposeTree(this.root);}
-    this.root=object;this.prepareMaterials(object);object.updateMatrixWorld(true);
+    if(this.root){this.restoreSurfaceState();this.disposeSurfaceState();this.scene.remove(this.root);disposeTree(this.root);}
+    this.geometryNormalsAuthored=new WeakMap();
+    this.root=object;this.prepareMaterials(object);this.captureSurfaceState(object);object.updateMatrixWorld(true);
     let bounds=new THREE.Box3().setFromObject(object);
     if(bounds.isEmpty())object.traverse(node=>{if(node.isBone){const point=new THREE.Vector3();node.getWorldPosition(point);bounds.expandByPoint(point);}});
     if(bounds.isEmpty())bounds.set(new THREE.Vector3(-.5,-.5,-.5),new THREE.Vector3(.5,.5,.5));
@@ -5414,6 +5559,7 @@ Viewers.model = {
     const self=this;
     this.ctx={
       mode:'model',resetCamera(){self.frameCamera();},
+      setSurfaceMode(mode,options){return self.applySurfaceMode(mode,options);},
       setShading(mode){
         self.shading=mode;
         self.root.traverse(object=>{
@@ -5495,7 +5641,7 @@ Viewers.model = {
     if(this.root){this.scene&&this.scene.remove(this.root);disposeTree(this.root);this.root=null;}
     if(this.grid){this.scene&&this.scene.remove(this.grid);this.grid.geometry.dispose();this.grid.material.dispose();this.grid=null;}
     if(this.renderer){this.renderer.dispose();this.renderer=null;}
-    this.scene=null;this.camera=null;this.activeCamera=null;this.clock=null;this.ctx=null;this.infoRows=null;
+    this.scene=null;this.camera=null;this.activeCamera=null;this.clock=null;this.ctx=null;if(this.pickedMtlUrl){URL.revokeObjectURL(this.pickedMtlUrl);this.pickedMtlUrl=null;}this.infoRows=null;
     this.origMats=new Map();this.shading=0;this.spin=false;this.spinDirection=1;
     this.mixer=null;this.activeAction=null;this.animationClips=[];this.animationPlaying=false;this.animationRoot=null;
     this.modelCameras=[];this.modelBox=null;this.modelSize=null;this.modelScale=1;
@@ -5728,8 +5874,8 @@ const Dialogs = {
         [1,1.5,2,3].forEach(v=>{ const o=el('option',{value:v,text:'×'+v}); if((State.settings.pixelRatioCap||2)===v)o.selected=true; s.append(o); });
         s.addEventListener('change',()=>{ State.settings.pixelRatioCap=+s.value; saveSettings(); toast('Applies to next viewer session.'); }); return s; })()),
       (()=>{ const m=Diag.memory();
-        return el('div',{class:'hintLine',text:'JS heap: '+(m? fmtBytes(m.used)+' / '+fmtBytes(m.total)+' (limit '+fmtBytes(m.limit)+')':'not reported by this browser')+
-          '. Active object URLs: '+State.urlRegistry.size+'. WebGL contexts are disposed on every viewer exit.'}); })()
+        return el('div',{class:'hintLine',text:'WebView JavaScript heap: '+(m? fmtBytes(m.used)+' used of '+fmtBytes(m.total)+' allocated':'not reported by this browser')+
+          '. This is an Android WebView runtime/device constraint, not a Replay model-size cap. The Android SAF viewer opens model files directly without applying the temporary gallery-cache file-size limit. Active object URLs: '+State.urlRegistry.size+'.'}); })()
     );
     this.open('Performance Settings', b, [ el('button',{class:'btn primary',text:'Close',onclick:()=>Dialogs.close()}) ]);
   },

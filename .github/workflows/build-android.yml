@@ -85,12 +85,12 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         run: gradle --no-daemon -p Android/native :app:assembleDebug
       - name: Compile release APK
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         run: gradle --no-daemon -p Android/native :app:assembleRelease
       - name: Sign release APK and verify certificate
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         env:
-          SIGNING_MODE: ${{ inputs.signing_mode }}
+          SIGNING_MODE: ${{ inputs.signing_mode || 'random' }}
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -154,7 +154,7 @@ jobs:
           "$TOOLS/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/Replay-Android-signed.apk"
           sha256sum "$RUNNER_TEMP/Replay-Android-signed.apk" > "$RUNNER_TEMP/SHA256SUMS.txt"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         with:
           name: replay-android-signed-${{ github.run_number }}
           path: |

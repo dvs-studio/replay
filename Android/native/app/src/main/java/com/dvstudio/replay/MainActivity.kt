@@ -636,8 +636,10 @@ class MainActivity : Activity() {
                 return errorResponse(403, "Forbidden", "This local item is not readable.")
             }
             val extension = (file.name ?: "").substringAfterLast('.', "").lowercase(Locale.ROOT)
-            val mime = file.type?.takeUnless { it == "application/octet-stream" }
-                ?: explicitMime(extension)
+            // Storage providers often label .js/.css/.wasm as generic or incorrect MIME types.
+            // Prefer a known extension mapping so WebView's nosniff policy does not reject local assets.
+            val mime = explicitMime(extension)
+                ?: file.type?.takeUnless { it == "application/octet-stream" }
                 ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
                 ?: "application/octet-stream"
             val textMime = mime.startsWith("text/") || mime in setOf(
@@ -652,7 +654,7 @@ class MainActivity : Activity() {
                 headers["Content-Security-Policy"] =
                     "default-src 'self' data: blob:; img-src 'self' data: blob:; media-src 'self' data: blob:; " +
                     "style-src 'self' 'unsafe-inline' data: blob:; script-src 'self' 'unsafe-inline' blob: 'wasm-unsafe-eval'; " +
-                    "font-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; " +
+                    "font-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' data: blob:; " +
                     "object-src 'none'; base-uri 'self'; form-action 'none'"
                 headers["Referrer-Policy"] = "no-referrer"
             }
@@ -667,15 +669,21 @@ class MainActivity : Activity() {
         "xhtml" -> "application/xhtml+xml"
         "css" -> "text/css"
         "js", "mjs", "cjs" -> "text/javascript"
-        "json", "map" -> "application/json"
+        "json" -> "application/json"
+        "map" -> "application/json"
+        "webmanifest" -> "application/manifest+json"
         "wasm" -> "application/wasm"
         "xml" -> "application/xml"
         "svg" -> "image/svg+xml"
-        "txt", "md" -> "text/plain"
+        "txt", "md", "glsl", "vert", "frag", "shader" -> "text/plain"
         "woff" -> "font/woff"
         "woff2" -> "font/woff2"
         "ttf" -> "font/ttf"
         "otf" -> "font/otf"
+        "eot" -> "application/vnd.ms-fontobject"
+        "pdf" -> "application/pdf"
+        "avif" -> "image/avif"
+        "webp" -> "image/webp"
         else -> null
     }
 

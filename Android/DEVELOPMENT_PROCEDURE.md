@@ -310,3 +310,15 @@ AI Studio should work in short, verifiable phases and keep the existing Kotlin +
 - Three.js GLTFLoader and decoder registration: https://threejs.org/docs/pages/GLTFLoader.html
 
 These links are implementation references; always re-check current platform and Play requirements before a production release.
+
+
+## Android viewer parity and random-signed push builds
+The Android site remains an independent mobile UI, but it now includes the desktop surface-normal workflow in the model control shelf (Mesh normals / Smooth / Flat, optional crease threshold and imported hard-normal seam preservation). Model controls expose stable identifiers and live toggle state.
+
+The HTML workspace is served through the isolated `replay-files.invalid` virtual HTTPS origin. For HTML, CSS, JavaScript/module, JSON/map, SVG, font and WASM sidecars, extension-based MIME mappings take precedence over unreliable storage-provider labels. The `nosniff` header and offline-only CSP remain enabled. The fallback single-file `srcdoc` path supports data/blob-backed fetch and workers, but does not permit internet access.
+
+OBJ files can use a referenced MTL, automatically detect a same-folder MTL (matching OBJ basename first, then a single available sibling), choose among discovered sibling MTL files, or manually pick an MTL. Failed MTL resolution preserves geometry with a fallback material.
+
+There is no app-enforced model geometry/file-size limit in the SAF model viewer. The 64 MB / 180 MB values apply to temporary browser gallery caching only; native SAF model entries bypass that cache and are served via the native virtual path. Android WebView heap, GPU memory and device RAM still impose runtime limits.
+
+Android-source pushes now run the debug compile and the release compile/sign/upload path. Pushes and manual `workflow_dispatch` runs default to a fresh random one-run signing key unless the manual run explicitly chooses stored signing. Every random-signed run is a different signing identity and is not suitable for in-place upgrades over a previous random-signed APK. Pull requests continue to run debug verification only.
