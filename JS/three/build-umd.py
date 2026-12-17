@@ -86,7 +86,7 @@ def convert(source_name,output_name,helpers=()):
     wrapper=("/* Generated from %s by build-umd.py. Three.js Authors, MIT. */\n"
       "(function(THREE){'use strict';\n"
       "if(!THREE){console.error('THREE global missing');return;}\n"
-      "%s\nconst {%s}=THREE;\n%s\n%s\n%s\n%s\n"
+      "%s\nconst {%s}=THREE;\n%s\n%s\n%s\n"
       "})(typeof THREE!=='undefined'?THREE:null);\n")%(
         source_name,helper_code,", ".join(bindings),"\n".join(helper_bindings),
         body,"\n".join(helper_attach+public_attach))

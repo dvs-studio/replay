@@ -92,7 +92,7 @@ class MainActivity : Activity() {
         toolbar.addView(action("‹", "Back") { navigateBack(false) }, LinearLayout.LayoutParams(dp(42), dp(44)))
         toolbar.addView(action("⌂", "Replay home") { loadReplayHome() }, LinearLayout.LayoutParams(dp(42), dp(44)))
         addressBar = EditText(this).apply {
-            singleLine = true; hint = "Enter a website URL"; textSize = 13f
+            setSingleLine(true); hint = "Enter a website URL"; textSize = 13f
             setTextColor(Color.WHITE); setHintTextColor(Color.rgb(151, 160, 177))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO; setPadding(dp(8), 0, dp(8), 0); setSelectAllOnFocus(true)
@@ -168,7 +168,7 @@ class MainActivity : Activity() {
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
             mixedContentMode = if (isOnlineMode()) WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE else WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            loadsDefaultViewport = true
+            loadWithOverviewMode = true
             useWideViewPort = true
             setSupportZoom(true)
             builtInZoomControls = false
@@ -791,7 +791,7 @@ class MainActivity : Activity() {
                     "font-src 'self' data: blob:$remoteSources; connect-src 'self' data: blob:$remoteSources; " +
                     "worker-src 'self' blob: data:$remoteSources; frame-src 'self' data: blob:$remoteSources; " +
                     "manifest-src 'self' data:$remoteSources; object-src 'none'; base-uri 'self' https: http:; " +
-                    "form-action 'self' https: http:""
+                    "form-action 'self' https: http:"
                 headers["Referrer-Policy"] = "no-referrer"
             }
             val stream = runCatching { contentResolver.openInputStream(file.uri) }.getOrNull()
