@@ -7,6 +7,16 @@ import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.text.InputType
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.webkit.CookieManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +46,10 @@ import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private lateinit var addressBar: EditText
+    private lateinit var progressBar: ProgressBar
+    private lateinit var onlineButton: Button
+    private lateinit var statusLabel: TextView
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var pendingFolderReply: JavaScriptReplyProxy? = null
     private var pendingFolderMessageId: String? = null
@@ -53,6 +67,7 @@ class MainActivity : Activity() {
         private const val BRIDGE_ORIGIN = "https://appassets.androidplatform.net"
         private const val PREVIEW_HOST = "replay-files.invalid"
         private const val PREVIEW_ORIGIN = "https://replay-files.invalid"
+        private const val ONLINE_MODE_KEY = "preview_online_mode"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,10 +76,78 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.rgb(9, 12, 19)
         webView = WebView(this)
         webView.setBackgroundColor(Color.rgb(7, 8, 12))
-        setContentView(webView)
+        buildNativeBrowserShell()
         configureWebView()
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+    private fun buildNativeBrowserShell() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(9, 12, 19)) }
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(4), dp(4), dp(4)); setBackgroundColor(Color.rgb(16, 21, 31)) }
+        fun action(label: String, description: String, onClick: () -> Unit): Button = Button(this).apply {
+            text = label; contentDescription = description; textSize = 14f; isAllCaps = false
+            minWidth = dp(38); minimumWidth = dp(38); minHeight = dp(42); minimumHeight = dp(42)
+            setPadding(dp(5), 0, dp(5), 0); setOnClickListener { onClick() }
+        }
+        toolbar.addView(action("‹", "Back") { navigateBack(false) }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        toolbar.addView(action("⌂", "Replay home") { loadReplayHome() }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        addressBar = EditText(this).apply {
+            singleLine = true; hint = "Enter a website URL"; textSize = 13f
+            setTextColor(Color.WHITE); setHintTextColor(Color.rgb(151, 160, 177))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_GO; setPadding(dp(8), 0, dp(8), 0); setSelectAllOnFocus(true)
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) { loadAddressBarUrl(); true } else false
+            }
+        }
+        toolbar.addView(addressBar, LinearLayout.LayoutParams(0, dp(42), 1f))
+        toolbar.addView(action("Go", "Open entered URL") { loadAddressBarUrl() }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        onlineButton = action("Online OFF", "Toggle remote HTML assets") {
+            val enabled = !isOnlineMode(); setOnlineMode(enabled)
+            if (webView.url?.startsWith(PREVIEW_ORIGIN) == true || webView.url?.startsWith("http://") == true || webView.url?.startsWith("https://") == true) webView.reload()
+        }
+        toolbar.addView(onlineButton, LinearLayout.LayoutParams(dp(88), dp(44)))
+        toolbar.addView(action("↻", "Reload current page") { webView.reload() }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        root.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0; visibility = ProgressBar.GONE }
+        root.addView(progressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
+        statusLabel = TextView(this).apply { textSize = 10f; setTextColor(Color.rgb(166, 179, 199)); setPadding(dp(8), 0, dp(8), 0); gravity = Gravity.CENTER_VERTICAL; text = "Replay · local files stay on this device" }
+        root.addView(statusLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(19)))
+        root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root); setOnlineMode(isOnlineMode(), refresh = false)
+    }
+    private fun isOnlineMode(): Boolean = preferences.getBoolean(ONLINE_MODE_KEY, false)
+    private fun setOnlineMode(enabled: Boolean, refresh: Boolean = false) {
+        preferences.edit().putBoolean(ONLINE_MODE_KEY, enabled).apply()
+        if (::webView.isInitialized) {
+            webView.settings.mixedContentMode = if (enabled) WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE else WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, enabled)
+        }
+        if (::onlineButton.isInitialized) onlineButton.text = if (enabled) "Online ON" else "Online OFF"
+        if (::statusLabel.isInitialized) statusLabel.text = if (enabled) "Online resources enabled · HTTP/HTTPS assets allowed" else "Offline preview · local files only"
+        if (refresh && ::webView.isInitialized) webView.reload()
+    }
+    private fun updateAddressBar(url: String?) { if (!url.isNullOrBlank() && ::addressBar.isInitialized && !addressBar.hasFocus()) addressBar.setText(url) }
+    private fun setBrowserStatus(message: String) { if (::statusLabel.isInitialized) statusLabel.text = message }
+    private fun loadAddressBarUrl() {
+        var value = addressBar.text?.toString()?.trim().orEmpty(); if (value.isBlank()) return
+        if (!value.contains("://")) value = "https://$value"
+        val uri = runCatching { Uri.parse(value) }.getOrNull()
+        if (uri == null || uri.host.isNullOrBlank() || (uri.scheme != "http" && uri.scheme != "https")) { setBrowserStatus("Only HTTP and HTTPS web addresses are supported."); return }
+        setOnlineMode(true); addressBar.clearFocus(); webView.loadUrl(uri.toString())
+    }
+    private fun loadReplayHome() { addressBar.clearFocus(); webView.loadUrl(START_URL) }
+    private fun navigateBack(finishIfUnhandled: Boolean) {
+        if (!::webView.isInitialized) return
+        if (webView.canGoBack()) { webView.goBack(); return }
+        webView.evaluateJavascript("(function(){return window.ReplayAndroidHome ? window.ReplayAndroidHome() : false;})()") { result ->
+            if (finishIfUnhandled && result != "true") super.onBackPressed()
+        }
+    }
+    private fun previewUrlForPath(path: String): String {
+        val safePath = path.split('/').filter { it.isNotEmpty() }.joinToString("/") { Uri.encode(it) }
+        return "$PREVIEW_ORIGIN/files/$safePath"
+    }
     private fun configureWebView() {
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -84,7 +167,12 @@ class MainActivity : Activity() {
             allowContentAccess = false
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            mixedContentMode = if (isOnlineMode()) WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE else WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            loadsDefaultViewport = true
+            useWideViewPort = true
+            setSupportZoom(true)
+            builtInZoomControls = false
+            displayZoomControls = false
             loadsImagesAutomatically = true
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
@@ -109,22 +197,40 @@ class MainActivity : Activity() {
                 return assetLoader.shouldInterceptRequest(request.url)
             }
 
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                updateAddressBar(url); progressBar.progress = 0; progressBar.visibility = ProgressBar.VISIBLE
+                setBrowserStatus(if (url.startsWith(PREVIEW_ORIGIN)) "Loading local HTML and sibling assets…" else "Loading page…")
+            }
+            override fun onPageFinished(view: WebView, url: String) {
+                updateAddressBar(url); progressBar.progress = 100; progressBar.visibility = ProgressBar.GONE
+                setBrowserStatus(if (url.startsWith(PREVIEW_ORIGIN)) "Local HTML page ready · ${if (isOnlineMode()) "online assets allowed" else "offline mode"}" else if (url.startsWith(BRIDGE_ORIGIN)) "Replay home · use Open folder for complete local HTML projects" else "Page ready · ${if (isOnlineMode()) "online mode" else "offline mode"}")
+                if (url.startsWith(BRIDGE_ORIGIN)) view.evaluateJavascript("window.ReplayAndroidResume && window.ReplayAndroidResume()", null)
+            }
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                if (request.isForMainFrame) setBrowserStatus("Page load failed: ${error.description}")
+            }
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                if (request.isForMainFrame) setBrowserStatus("HTTP ${errorResponse.statusCode} · ${request.url.host}")
+            }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (uri.host == "appassets.androidplatform.net" && uri.path?.startsWith("/assets/") == true) return false
                 if (uri.host == PREVIEW_HOST && (uri.path?.startsWith("/files/") == true || uri.path?.startsWith("/media/") == true)) return false
-                if (view.url?.startsWith(PREVIEW_ORIGIN) == true) return true
-                if (uri.scheme == "http" || uri.scheme == "https" || uri.scheme == "mailto" || uri.scheme == "tel") {
-                    return runCatching {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        true
-                    }.getOrDefault(true)
+                if (uri.scheme == "https" || uri.scheme == "http") {
+                    if (isOnlineMode()) return false
+                    if (view.url?.startsWith(PREVIEW_ORIGIN) == true) { setBrowserStatus("Online mode is OFF · enable Online to load this remote page."); return true }
+                    return runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)); true }.getOrDefault(true)
                 }
+                if (uri.scheme == "mailto" || uri.scheme == "tel") return runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)); true }.getOrDefault(true)
                 return true
             }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, newProgress: Int) {
+                progressBar.progress = newProgress
+                progressBar.visibility = if (newProgress in 1..99) ProgressBar.VISIBLE else ProgressBar.GONE
+            }
             override fun onShowFileChooser(
                 view: WebView,
                 filePathCallback: ValueCallback<Array<Uri>>,
@@ -179,8 +285,27 @@ class MainActivity : Activity() {
             requestMediaIndex(replyProxy, id)
             return
         }
+        if (method == "openLocalPreview") {
+            val path = args.optString("path")
+            val file = resolveDocument(path)
+            val extension = file?.name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
+            if (file == null || !file.isFile || !file.canRead() || extension !in setOf("html", "htm", "xhtml")) {
+                replyProxy.postMessage(JSONObject().put("id", id).put("result", errorJson("HTML_NOT_FOUND", "Choose an HTML file inside the granted Android folder.")).toString())
+                return
+            }
+            val target = previewUrlForPath(path)
+            replyProxy.postMessage(JSONObject().put("id", id).put("result", JSONObject().put("ok", true).put("url", target)).toString())
+            webView.post { webView.loadUrl(target) }
+            return
+        }
         val result = when (method) {
             "directoryInfo" -> directoryInfo()
+            "setOnlineMode" -> {
+                val enabled = args.optBoolean("enabled", false)
+                runOnUiThread { setOnlineMode(enabled) }
+                JSONObject().put("ok", true).put("enabled", enabled)
+            }
+            "getOnlineMode" -> JSONObject().put("ok", true).put("enabled", isOnlineMode())
             "listDirectory" -> listDirectory(args.optString("path"))
             "readDirectoryFile" -> readDirectoryFile(args.optString("path"), args.optLong("offset", 0), args.optInt("length", 196608))
             "renameDirectoryItem" -> renameDirectoryItem(args.optString("path"), args.optString("newName"))
@@ -651,11 +776,17 @@ class MainActivity : Activity() {
                 "X-Content-Type-Options" to "nosniff"
             )
             if (extension in setOf("html", "htm", "xhtml")) {
+                val remoteSources = if (isOnlineMode()) " https: http:" else ""
+                val evalSource = if (isOnlineMode()) " 'unsafe-eval'" else ""
                 headers["Content-Security-Policy"] =
-                    "default-src 'self' data: blob:; img-src 'self' data: blob:; media-src 'self' data: blob:; " +
-                    "style-src 'self' 'unsafe-inline' data: blob:; script-src 'self' 'unsafe-inline' blob: 'wasm-unsafe-eval'; " +
-                    "font-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' data: blob:; " +
-                    "object-src 'none'; base-uri 'self'; form-action 'none'"
+                    "default-src 'self' data: blob:$remoteSources; " +
+                    "img-src 'self' data: blob:$remoteSources; media-src 'self' data: blob:$remoteSources; " +
+                    "style-src 'self' 'unsafe-inline' data: blob:$remoteSources; " +
+                    "script-src 'self' 'unsafe-inline' blob: 'wasm-unsafe-eval'$evalSource$remoteSources; " +
+                    "font-src 'self' data: blob:$remoteSources; connect-src 'self' data: blob:$remoteSources; " +
+                    "worker-src 'self' blob: data:$remoteSources; frame-src 'self' data: blob:$remoteSources; " +
+                    "manifest-src 'self' data:$remoteSources; object-src 'none'; base-uri 'self' https: http:; " +
+                    "form-action 'self' https: http:""
                 headers["Referrer-Policy"] = "no-referrer"
             }
             val stream = runCatching { contentResolver.openInputStream(file.uri) }.getOrNull()
@@ -747,8 +878,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) webView.goBack()
-        else super.onBackPressed()
+        navigateBack(true)
     }
 
     override fun onDestroy() {

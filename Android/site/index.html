@@ -2663,9 +2663,12 @@ const CFG = {
     LWOLoader:     'three/three.umd.LWOLoader.js',
     FBXLoader:     'three/three.umd.FBXLoader.js',
     BVHLoader:     'three/three.umd.BVHLoader.js',
-    DRACOLoader:   'three/three.umd.DRACOLoader.js'
+    DRACOLoader:   'three/three.umd.DRACOLoader.js',
+    KTX2Loader:    'three/three.umd.KTX2Loader.js',
+    MeshoptDecoder:'three/three.umd.MeshoptDecoder.js'
   },
   DRACO_PATH: 'JS/three/draco/gltf/',
+  KTX2_PATH: 'JS/three/basis/',
   IMAGE_EXT: ['jpg','jpeg','png','gif','webp','avif','bmp','svg','ico','tiff','tif','apng','jfif'],
   VIDEO_EXT: ['mp4','m4v','webm','ogg','ogv','mov','avi','mkv','wmv','mpg','mpeg','3gp','weba'],
   AUDIO_EXT: ['mp3','wav','ogg','oga','aac','m4a','flac','opus','mid','midi'],
@@ -2893,7 +2896,7 @@ function decodeEmbeddedBinary(node){
   return bytes.buffer;
 }
 const LibLoader = {
-  threePromise:null, dracoPromise:null, umdPromises:{},
+  threePromise:null, dracoPromise:null, ktx2Promise:null, meshoptPromise:null, umdPromises:{}, basisPatched:false,
   ensureThree(){
     if (window.THREE){ State.libReady=true; return Promise.resolve(window.THREE); }
     if (this.threePromise) return this.threePromise;
@@ -2959,7 +2962,41 @@ const LibLoader = {
     }).catch(error=>{this.dracoPromise=null;throw error;});
     return this.dracoPromise;
   },
-  parserFor(ext){
+  installEmbeddedBasis(){
+    if(this.basisPatched)return;
+    const js=document.getElementById('vendor-basis-transcoder-js');
+    const wasm=document.getElementById('vendor-basis-transcoder-wasm');
+    if(!js||!wasm||!window.THREE||!window.THREE.FileLoader)return;
+    const proto=window.THREE.FileLoader.prototype,original=proto.load;
+    proto.load=function(url,onLoad,onProgress,onError){
+      const name=String(url||'').split(/[?#]/)[0].split('/').pop();
+      const embedded=name==='basis_transcoder.js'?js:(name==='basis_transcoder.wasm'?wasm:null);
+      if(!embedded)return original.apply(this,arguments);
+      const payload=name.endsWith('.wasm')?decodeEmbeddedBinary(embedded):decodeEmbeddedVendor(embedded);
+      const manager=this.manager;if(manager)manager.itemStart(url);
+      Promise.resolve().then(()=>{if(onLoad)onLoad(payload);if(manager)manager.itemEnd(url);}).catch(error=>{
+        if(onError)onError(error);if(manager){manager.itemError(url);manager.itemEnd(url);}
+      });
+      return this;
+    };
+    this.basisPatched=true;
+  },
+  ensureKTX2(renderer){
+    if(this.ktx2Promise)return this.ktx2Promise;
+    this.ktx2Promise=this.ensureUMD('KTX2Loader').then(KTX2Loader=>{
+      this.installEmbeddedBasis();
+      const loader=new KTX2Loader();loader.setTranscoderPath(CFG.KTX2_PATH);
+      loader.setWorkerLimit(1);loader.detectSupport(renderer);return loader;
+    }).catch(error=>{this.ktx2Promise=null;throw error;});
+    return this.ktx2Promise;
+  },
+  ensureMeshopt(){
+    if(this.meshoptPromise)return this.meshoptPromise;
+    this.meshoptPromise=this.ensureUMD('MeshoptDecoder').then(decoder=>Promise.resolve(decoder.ready).then(()=>decoder))
+      .catch(error=>{this.meshoptPromise=null;throw error;});
+    return this.meshoptPromise;
+  },
+  parserFor(ext){  parserFor(ext){
     return { glb:'GLTFLoader', gltf:'GLTFLoader', obj:'OBJLoader', stl:'STLLoader', ply:'PLYLoader', '3ds':'TDSLoader', lwo:'LWOLoader', fbx:'FBXLoader', bvh:'BVHLoader' }[ext]||null;
   }
 };
@@ -3241,8 +3278,8 @@ const TempGalleryStore = {
 function findEntry(id){ return State.library.find(e=>e.id===id); }
 function sameFile(a,b){ return a&&b&&a.name===b.name&&a.size===b.size&&(a.lastModified||0)===(b.lastModified||0); }
 function pushRecent(entry){
-  const r=State.settings.recent.filter(x=> !(x.name===entry.name&&x.size===entry.size));
-  r.unshift({ name:entry.name, size:entry.size, kind:entry.kind, ext:entry.ext, ts:Date.now(), path:entry.path });
+  const r=State.settings.recent.filter(x=> !(x.name===entry.name&&x.size===entry.size&&x.path===entry.path));
+  r.unshift({ name:entry.name, size:entry.size, kind:entry.kind, ext:entry.ext, ts:Date.now(), path:entry.path, nativePath:!!entry.nativePath });
   State.settings.recent=r.slice(0,CFG.MAX_RECENT);
   saveSettings(); renderRecentLists();
 }
@@ -3386,16 +3423,31 @@ function switchHome(view){
   $('#browserView').classList.toggle('hidden', view!=='browser');
   if (view==='browser') renderBrowser();
 }
-function renderRecentLists(){
+async function openRecentEntry(recent){
+  const live=findLiveEntry(recent);if(live){openFromLibrary(live);return;}
+  if(!recent||!recent.nativePath||!recent.path){toast('This item came from a temporary picker. Re-select it with Open media or Open folder.',3800);return;}
+  installReplayDirectoryAdapter();const api=window.ReplayDirectory;
+  if(!api||!api.list){toast('Android storage access is not available in this host.');return;}
+  try{
+    const info=await api.info().catch(()=>({granted:false}));
+    if(!info.granted){const grant=await api.pick();if(!grant||!grant.granted)return;}
+    const parts=String(recent.path).split('/').filter(Boolean),name=parts.pop(),parent=parts.join('/');
+    const listing=await api.list(parent);
+    if(!listing||!listing.ok)throw new Error(listing&&listing.message||'Could not reopen the saved folder.');
+    const item=(listing.entries||[]).find(entry=>!entry.directory&&entry.name===name);
+    if(!item)throw new Error('The saved item is not in the currently granted folder. Re-select its original folder.');
+    const entry=nativeEntryForItem(item,api),existing=State.library.find(candidate=>candidate.nativePath&&candidate.path===entry.path);
+    if(existing){openFromLibrary(existing);return;}
+    State.library.push(entry);renderBrowser();renderHomeExtras();openFromLibrary(entry);
+  }catch(error){toast('Could not reopen '+recent.name+': '+(error.message||error),4200);}
+}
+function renderRecentLists(){function renderRecentLists(){
   const rl=$('#recentList'); if(!rl) return; rl.innerHTML='';
   const rs=State.settings.recent;
   if (!rs.length) rl.append(el('div',{class:'subnote',text:'No recent items yet.'}));
   rs.forEach(r=>{
     const live=findLiveEntry(r);
-    rl.append(el('button',{class:'mi',onclick:()=>{
-      if (live) openFromLibrary(live);
-      else toast('Re-open the file — browsers cannot silently reopen disk paths across sessions.',3600);
-    }},[ el('span',{class:'icn','data-icon':kindIcon(r)}), el('span',{class:'nm',text:r.name}) ]));
+    rl.append(el('button',{class:'mi',onclick:()=>openRecentEntry(r)},[ el('span',{class:'icn','data-icon':kindIcon(r)}), el('span',{class:'nm',text:r.name}) ]));
   });
   hydrateIcons(rl);
   const strip=$('#heroRecentStrip'); strip.innerHTML='';
@@ -3404,10 +3456,7 @@ function renderRecentLists(){
     const th=el('div',{class:'thumb'});
     if (live&&live.thumbUrl) th.append(el('img',{alt:'',src:live.thumbUrl}));
     else th.append(el('span',{class:'icn','data-icon':kindIcon(r)}));
-    strip.append(el('button',{class:'miniCard',onclick:()=>{
-      if (live) openFromLibrary(live);
-      else toast('“'+r.name+'” is from a previous session — re-open it via “Open media”.',3600);
-    }},[th, el('div',{class:'lbl',text:r.name})]));
+    strip.append(el('button',{class:'miniCard',onclick:()=>openRecentEntry(r)},[th, el('div',{class:'lbl',text:r.name})]));
     if (live) requestThumb(live);
   });
   $('#heroRecent').classList.toggle('hidden', !rs.length);
@@ -3533,6 +3582,9 @@ function installReplayDirectoryAdapter(){
     openExternal:path=>call('openExternalFile',{path}),
     share:path=>call('shareDirectoryFile',{path}),
     scanMediaIndex:()=>call('requestMediaIndex'),
+    openPreview:path=>call('openLocalPreview',{path}),
+    setOnlineMode:enabled=>call('setOnlineMode',{enabled:!!enabled}),
+    getOnlineMode:()=>call('getOnlineMode'),
     read:async path=>{
       const chunks=[];let offset=0;
       for(;;){
@@ -4063,16 +4115,8 @@ function exitReview(){
   $('#nowPlaying').textContent='';
   if (Fullscreen.el()){ const ex=document.exitFullscreen||document.webkitExitFullscreen; ex&&ex.call(document); }
 }
-function exitReviewAndClear(){
-  exitReview();
-  State.library.forEach(releaseEntry);
-  State.library=[]; State.currentIndex=-1; State.navQueue=null; State.forceMode=null;
-  const fp=$('#filePicker'); if(fp) fp.value='';
-  const dp=$('#folderPicker'); if(dp) dp.value='';
-  renderBrowser(); renderHomeExtras();
-  switchHome('home');
-  TempGalleryStore.clear().then(()=> toast('Cleared active items — select supported media to preview'));
-}
+function exitReviewAndHome(){exitReview();State.currentIndex=-1;State.navQueue=null;State.forceMode=null;renderBrowser();renderHomeExtras();switchHome('home');return true;}
+function exitReviewAndClear(){exitReviewAndHome();State.library.forEach(releaseEntry);State.library=[];State.currentIndex=-1;State.navQueue=null;State.forceMode=null;const fp=$('#filePicker');if(fp)fp.value='';const dp=$('#folderPicker');if(dp)dp.value='';renderBrowser();renderHomeExtras();TempGalleryStore.clear().then(()=>toast('Cleared active items — select supported media to preview'));}
 function setLoading(on){ $('#loadingOverlay').classList.toggle('active',!!on); }
 function reapplyViewerForCurrent(){ if(State.library[State.currentIndex]) openCurrent(); }
 function stepMedia(dir){
@@ -4252,6 +4296,15 @@ function buildController(entry, viewer){
     };
     [surfaceMode,creaseEnable,creaseAngle,preserveSharp].forEach(control=>control.addEventListener('change',updateSurfaceControls));
     surfacePanel.append(surfaceMode);opts.append(surfacePanel,creaseOptions);updateSurfaceControls();
+    const boneSelect=el('select',{class:'ddl',id:'modelBoneSelect',title:'Bone presentation'});
+    ctx.bonePresentationOptions().forEach(option=>boneSelect.append(el('option',{value:option.value,text:option.label})));
+    boneSelect.value=ctx.bonePresentation||'overlay';boneSelect.disabled=!ctx.bonePresentationAvailable();
+    if(boneSelect.disabled)boneSelect.title='This model does not contain a detected skeleton.';
+    boneSelect.addEventListener('change',()=>{
+      const mode=ctx.setBonePresentation(boneSelect.value);
+      toast(mode==='skeleton'?'Showing skeleton only':mode==='off'?'Bone display hidden':'Showing model with octahedral skeleton');
+    });
+    opts.append(boneSelect);
     if(entry.ext==='obj'){
       const mtlCandidates=ctx.objMtlOptions?ctx.objMtlOptions():[];
       const mtlRow=el('div',{style:'display:flex;align-items:center;gap:.45em;flex-wrap:wrap;width:100%;'});
@@ -4569,12 +4622,10 @@ Viewers.html={
       const info=await api.info().catch(()=>null);
       if(info&&info.granted){
         this.nativeOrigin=true;
-        const frame=$('#htmlPreview');
-        frame.removeAttribute('srcdoc');
-        frame.setAttribute('sandbox','allow-scripts allow-same-origin');
-        frame.src=api.previewUrl(entry.path);
-        $('#htmlPreviewBar').textContent='Offline HTML workspace · '+entry.name+' · local folder origin · read-only';
-        this.ctx={mode:'html',info:()=>[['Name',entry.name],['Kind','HTML page'],['Size',fmtBytes(entry.size)],['Origin','Isolated local HTTPS origin'],['Storage access','Read-only selected folder'],['Network','Blocked by Content Security Policy']]};
+        const opened=await api.openPreview(entry.path);
+        if(!opened||!opened.ok)throw new Error((opened&&opened.message)||'Android could not open this HTML file.');
+        $('#htmlPreviewBar').textContent='Android HTML browser · '+entry.name+' · native WebView navigation';
+        this.ctx={mode:'html',info:()=>[['Name',entry.name],['Kind','HTML page'],['Size',fmtBytes(entry.size)],['Origin','Isolated local HTTPS origin'],['Storage access','Read-only selected folder'],['Network','Controlled by Android Online mode']]};
         return;
       }
     }
@@ -5058,7 +5109,7 @@ Viewers.model = {
   raf:null,clock:null,origMats:new Map(),shading:0,bound:false,cleanupFns:[],spin:false,
   spinSpeed:.45,spinDirection:1,mixer:null,activeAction:null,animationClips:[],
   animationPlaying:false,animationIndex:0,animationRoot:null,animationSpeed:1,
-  boneDisplayGroup:null,boneGeometry:null,boneMaterial:null,boneVisuals:[],modelCameras:[],modelBox:null,modelSize:null,modelScale:1,
+  boneDisplayGroup:null,boneGeometry:null,boneMaterial:null,boneVisuals:[],bonePresentation:'overlay',modelCameras:[],modelBox:null,modelSize:null,modelScale:1,
   surfaceStates:null,geometryNormalsAuthored:null,surfaceMode:'original',surfaceCreaseEnabled:false,surfaceCreaseAngle:30,surfacePreserveImportedSharp:true,
   objEntry:null,objUrl:null,objManager:null,objMtlCandidates:[],selectedMtlKey:'__auto__',pickedMtlUrl:null,
   mount(entry){
@@ -5101,10 +5152,13 @@ Viewers.model = {
       },undefined,error=>reject(new Error('PLY parse failed: '+((error&&error.message)||'read error')))));
       const gltfLoader=new LoaderClass(manager);
       gltfLoader.setDRACOLoader(await LibLoader.ensureDraco());
+      gltfLoader.setKTX2Loader(await LibLoader.ensureKTX2(self.renderer));
+      gltfLoader.setMeshoptDecoder(await LibLoader.ensureMeshopt());
       return new Promise((resolve,reject)=>gltfLoader.load(url,gltf=>{
         const scene=gltf.scene||gltf.scenes&&gltf.scenes[0];
         if(!scene)return reject(new Error('glTF parsed but did not contain a scene.'));
         scene.animations=Array.isArray(gltf.animations)?gltf.animations:[];
+        scene.userData.__replayGltfAsset={asset:gltf.asset||{},extensionsUsed:gltf.parser&&gltf.parser.json&&gltf.parser.json.extensionsUsed||[],extensionsRequired:gltf.parser&&gltf.parser.json&&gltf.parser.json.extensionsRequired||[]};
         resolve(scene);
       },undefined,error=>reject(new Error('glTF/GLB parse failed: '+((error&&error.message)||'invalid container or unavailable external sidecar')))));
     }).then(object=>{
@@ -5565,7 +5619,73 @@ Viewers.model = {
       item.mesh.quaternion.setFromUnitVectors(axis,direction.normalize());
       item.mesh.scale.set(.012,length*.5,.012);
     });
-  },  place(object){
+  },  clearBoneDisplay(){
+    if(this.boneDisplayGroup&&this.scene)this.scene.remove(this.boneDisplayGroup);
+    if(this.boneGeometry)this.boneGeometry.dispose();
+    if(this.boneMaterial)this.boneMaterial.dispose();
+    this.boneDisplayGroup=null;this.boneGeometry=null;this.boneMaterial=null;this.boneVisuals=[];
+  },
+  createBoneDisplay(root){
+    this.clearBoneDisplay();
+    const THREE=this.THREE,bones=[];
+    root.traverse(node=>{if(node.isBone)bones.push(node);});
+    if(!bones.length)return;
+    this.boneDisplayGroup=new THREE.Group();
+    this.boneDisplayGroup.name='Replay octahedral bone overlay';
+    this.boneGeometry=new THREE.OctahedronGeometry(1,0);
+    this.boneMaterial=new THREE.MeshStandardMaterial({
+      color:0x5ac8fa,metalness:.12,roughness:.42,transparent:true,opacity:.9,depthWrite:false
+    });
+    const add=(from,to,isTip)=>{
+      const mesh=new THREE.Mesh(this.boneGeometry,this.boneMaterial);
+      mesh.userData.__replayBoneVisual=true;mesh.frustumCulled=false;
+      this.boneDisplayGroup.add(mesh);
+      this.boneVisuals.push({from,to,mesh,isTip:!!isTip});
+    };
+    bones.forEach(bone=>{
+      const children=bone.children.filter(child=>child.isBone);
+      if(children.length)children.forEach(child=>add(bone,child,false));
+      else add(bone,null,true);
+    });
+    this.scene.add(this.boneDisplayGroup);
+    this.setBonePresentation(this.bonePresentation||'overlay');
+    this.updateBoneDisplay();
+  },
+  setBonePresentation(mode){
+    const allowed=['off','overlay','skeleton'];
+    if(!allowed.includes(mode))mode='overlay';
+    this.bonePresentation=mode;
+    if(this.root)this.root.visible=mode!=='skeleton';
+    if(this.boneDisplayGroup)this.boneDisplayGroup.visible=mode!=='off';
+    return mode;
+  },
+  bonePresentationAvailable(){return !!(this.boneVisuals&&this.boneVisuals.length);},
+  bonePresentationOptions(){return [
+    {value:'off',label:'Model only'},
+    {value:'overlay',label:'Model + octahedral skeleton'},
+    {value:'skeleton',label:'Skeleton only'}
+  ];},
+  updateBoneDisplay(){
+    if(!this.root||!this.boneVisuals||!this.boneVisuals.length)return;
+    const THREE=this.THREE,start=new THREE.Vector3(),end=new THREE.Vector3();
+    const direction=new THREE.Vector3(),axis=new THREE.Vector3(0,1,0);
+    this.root.updateMatrixWorld(true);
+    this.boneVisuals.forEach(item=>{
+      item.from.getWorldPosition(start);
+      if(item.isTip){
+        item.mesh.position.copy(start);item.mesh.quaternion.identity();
+        item.mesh.scale.setScalar(.018);item.mesh.visible=true;return;
+      }
+      item.to.getWorldPosition(end);
+      direction.subVectors(end,start);
+      const length=direction.length();
+      if(length<.0001){item.mesh.visible=false;return;}
+      item.mesh.visible=true;
+      item.mesh.position.copy(start).addScaledVector(direction,.5);
+      item.mesh.quaternion.setFromUnitVectors(axis,direction.normalize());
+      item.mesh.scale.set(.012,length*.5,.012);
+    });
+  },  place(object){  place(object){
     const THREE=this.THREE;
     this.clearBoneDisplay();
     if(this.root){this.restoreSurfaceState();this.disposeSurfaceState();this.scene.remove(this.root);disposeTree(this.root);}
@@ -5661,7 +5781,7 @@ Viewers.model = {
   },
   cameraOptions(){return this.modelCameras.map((camera,index)=>({index,name:camera.name||('Camera '+(index+1)),type:camera.isPerspectiveCamera?'Perspective':'Orthographic'}));},
   collectInfo(entry){
-    let meshes=0,triangles=0,vertices=0,bones=0,materials=new Set(),textures=new Set();
+    let meshes=0,triangles=0,vertices=0,bones=0,materials=new Set(),textures=new Set(),materialRows=[];
     this.root.traverse(object=>{
       if(object.isBone)bones++;
       if(!object.isMesh)return;
@@ -5669,13 +5789,32 @@ Viewers.model = {
       vertices+=geometry.attributes.position?geometry.attributes.position.count:0;
       triangles+=geometry.index?geometry.index.count/3:(geometry.attributes.position?geometry.attributes.position.count/3:0);
       const list=Array.isArray(object.material)?object.material:[object.material];
-      list.forEach(material=>{if(!material)return;materials.add(material.uuid);if(material.map)textures.add(material.map.uuid);});
+      list.forEach(material=>{
+        if(!material)return;
+        materials.add(material.uuid);
+        const mapKeys=['map','normalMap','roughnessMap','metalnessMap','aoMap','emissiveMap','alphaMap','bumpMap','displacementMap','clearcoatMap','transmissionMap','thicknessMap','specularColorMap','specularIntensityMap','sheenColorMap','iridescenceMap'];
+        const present=mapKeys.filter(key=>material[key]&&material[key].isTexture);
+        present.forEach(key=>textures.add(material[key].uuid));
+        const alpha=material.alphaTest>0?'MASK '+material.alphaTest.toFixed(2):(material.transparent?'BLEND '+Math.round((material.opacity??1)*100)+'%':'OPAQUE');
+        materialRows.push([material.name||('Material '+(materialRows.length+1)),(material.type||'Material')+' · '+alpha+' · maps: '+(present.length?present.join(', '):'none')]);
+      });
     });
     this.infoRows=[['Name',entry.name],['Format',entry.ext.toUpperCase()],['Meshes',meshes],
       ['Triangles',Math.round(triangles).toLocaleString()],['Vertices',vertices.toLocaleString()],['Bones',bones],
       ['Animations',this.animationClips.length],['Embedded cameras',this.modelCameras.length],['Materials',materials.size],
-      ['Base-colour textures',textures.size],['Bounds',this.modelSize?this.modelSize.x.toFixed(2)+' × '+this.modelSize.y.toFixed(2)+' × '+this.modelSize.z.toFixed(2):'?'],
+      ['Textures (all slots)',textures.size],['Bone display',this.bonePresentation||'overlay'],
+      ['Bounds',this.modelSize?this.modelSize.x.toFixed(2)+' × '+this.modelSize.y.toFixed(2)+' × '+this.modelSize.z.toFixed(2):'?'],
       ['Preview scale',this.modelScale.toFixed(4)],['File',fmtBytes(entry.size)]];
+    const gltfInfo=this.root.userData&&this.root.userData.__replayGltfAsset;
+    if(gltfInfo){
+      this.infoRows.push(['glTF generator',(gltfInfo.asset&&gltfInfo.asset.generator)||'unspecified']);
+      this.infoRows.push(['Extensions used',(gltfInfo.extensionsUsed||[]).join(', ')||'none']);
+      const required=gltfInfo.extensionsRequired||[];
+      this.infoRows.push(['Required extensions',required.join(', ')||'none']);
+      if(required.includes('KHR_texture_basisu'))this.infoRows.push(['Texture decoder warning','KHR_texture_basisu is required, but the current viewer has no configured KTX2/Basis transcoder. Textures using it cannot be decoded yet.']);
+      if(required.includes('EXT_meshopt_compression'))this.infoRows.push(['Geometry decoder warning','EXT_meshopt_compression is required, but no Meshopt decoder is configured in this build.']);
+    }
+    materialRows.forEach((row,index)=>this.infoRows.push(['Material '+(index+1)+' · '+row[0],row[1]]));
   },
   buildCtx(entry){
     const self=this;
@@ -5683,6 +5822,10 @@ Viewers.model = {
       mode:'model',resetCamera(){self.frameCamera();},
       setSurfaceMode(mode,options){return self.applySurfaceMode(mode,options);},
       objMtlOptions(){return self.objMtlOptions();},
+      bonePresentation:self.bonePresentation||'overlay',
+      bonePresentationOptions(){return self.bonePresentationOptions();},
+      bonePresentationAvailable(){return self.bonePresentationAvailable();},
+      setBonePresentation(value){return self.setBonePresentation(value);},
       setShading(mode){
         self.shading=mode;
         self.root.traverse(object=>{
@@ -5768,7 +5911,7 @@ Viewers.model = {
     this.origMats=new Map();this.shading=0;this.spin=false;this.spinDirection=1;
     this.mixer=null;this.activeAction=null;this.animationClips=[];this.animationPlaying=false;this.animationRoot=null;
     this.modelCameras=[];this.modelBox=null;this.modelSize=null;this.modelScale=1;this.surfaceMode='original';this.surfaceStates=null;this.geometryNormalsAuthored=null;
-    this.objEntry=null;this.objUrl=null;this.objManager=null;this.objMtlCandidates=[];this.selectedMtlKey='__auto__';
+    this.objEntry=null;this.objUrl=null;this.objManager=null;this.objMtlCandidates=[];this.selectedMtlKey='__auto__';this.bonePresentation='overlay';
     $('#modelCanvas').classList.add('hidden');
   }
 };
@@ -6104,7 +6247,7 @@ function wireGlobalEvents(){
     renderBrowser(); renderHomeExtras();
   });
   // Review chrome
-  $('#btnBack').addEventListener('click',exitReviewAndClear);
+  $('#btnBack').addEventListener('click',exitReviewAndHome);
   $('#btnFullscreen').addEventListener('click',Fullscreen.toggle);
   $('#btnInfo').addEventListener('click',()=>{
     const e=PlayerCore.currentEntry(); if(!e) return;
@@ -6128,7 +6271,7 @@ function wireGlobalEvents(){
     }
     if (!State.reviewing){ return; }
     switch(e.key){
-      case 'Escape': exitReviewAndClear(); break;
+      case 'Escape': exitReviewAndHome(); break;
       case ' ': e.preventDefault(); PlayerCore.togglePlayCurrent(); break;
       case 'ArrowRight': PlayerCore.seekBy(5); break;
       case 'ArrowLeft': PlayerCore.seekBy(-5); break;
@@ -6188,7 +6331,14 @@ function wireGlobalEvents(){
 }
 
 let booted=false;
-function boot(){
+window.ReplayAndroidHome=function(){
+  if(State.reviewing){exitReviewAndHome();return true;}
+  if(!$('#browserView').classList.contains('hidden')){switchHome('home');return true;}
+  if(!$('#hero').classList.contains('hidden'))return false;
+  switchHome('home');return true;
+};
+window.ReplayAndroidResume=function(){if(State.reviewing)exitReviewAndHome();else switchHome('home');return true;};
+function boot(){function boot(){
   if (booted) return;
   booted=true;
   loadSettings();

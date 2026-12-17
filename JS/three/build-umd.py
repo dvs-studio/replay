@@ -48,21 +48,27 @@ def convert(source_name,output_name,helpers=()):
         if local not in seen:
             bindings.append(original if original==local else original+": "+local); seen.add(local)
     attach=[]
+    helper_aliases=[]
+    for original,alias in helper_public:
+        if original != alias:
+            helper_aliases.append("const %s = %s;"%(alias,original))
     for original,alias in helper_public+public:
         line="THREE.%s = %s;"%(alias,original)
         if line not in attach: attach.append(line)
     wrapper=("/* Generated from %s by build-umd.py. Three.js Authors, MIT. */\n"
       "(function(THREE){'use strict';\n"
       "if(!THREE){console.error('THREE global missing');return;}\n"
-      "%s\nconst {%s}=THREE;\n%s\n%s\n"
+      "%s\nconst {%s}=THREE;\n%s\n%s\n%s\n"
       "})(typeof THREE!=='undefined'?THREE:null);\n")%(
-        source_name,"".join(helper_parts),", ".join(bindings),body,"\n".join(attach))
+        source_name,"".join(helper_parts),", ".join(bindings),"\n".join(helper_aliases),body,"\n".join(attach))
     with open(os.path.join(ROOT,output_name),"w",encoding="utf-8") as f:f.write(wrapper)
     print("built %s (%d bytes)"%(output_name,len(wrapper)))
 
 def main():
     convert("OrbitControls.js","three.umd.OrbitControls.js")
     convert("loaders/DRACOLoader.js","three.umd.DRACOLoader.js")
+    convert("loaders/KTX2Loader.js","three.umd.KTX2Loader.js",("utils/WorkerPool.js","libs/ktx-parse.module.js","libs/zstddec.module.js"))
+    convert("libs/meshopt_decoder.module.js","three.umd.MeshoptDecoder.js")
     for name in ("GLTFLoader","OBJLoader","STLLoader","PLYLoader","TDSLoader"):
         helper=("utils/BufferGeometryUtils.js",) if name=="GLTFLoader" else ()
         convert("loaders/"+name+".js","three.umd."+name+".js",helper)

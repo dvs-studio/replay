@@ -28,7 +28,7 @@ This route wraps the hosted page; the first load and uncached assets depend on n
 
 ## Direct native build
 
-Android/native is a Kotlin Android WebView project using a hybrid MediaStore + Storage Access Framework design. MediaStore indexes shared images, videos and audio under Android's scoped media permissions; SAF provides user-selected general folders, documents and provider-backed browsing. The folder picker requests persisted read/write grants, but each DocumentsProvider still decides which rename/copy/move operations it supports. Replay exposes no standalone Delete command. Move may use the provider's move API or, when permitted, copy-then-remove as the semantics of an explicit Move action. It does not request MANAGE_EXTERNAL_STORAGE or legacy broad write permissions. The native HTML viewer serves a selected folder through an isolated virtual HTTPS origin using WebViewAssetLoader interception, not a local HTTP server. HTML resource access remains read-only and isolated from the app bridge; file operations are only exposed through Replay's own file-manager UI. Build it through the included GitHub workflow:
+Android/native is a Kotlin Android WebView project using a hybrid MediaStore + Storage Access Framework design. MediaStore indexes shared images, videos and audio under Android's scoped media permissions; SAF provides user-selected general folders, documents and provider-backed browsing. The folder picker requests persisted read/write grants, but each DocumentsProvider still decides which rename/copy/move operations it supports. Replay exposes no standalone Delete command. Move may use the provider's move API or, when permitted, copy-then-remove as the semantics of an explicit Move action. It does not request MANAGE_EXTERNAL_STORAGE or legacy broad write permissions. The Android HTML viewer opens SAF-backed pages as top-level WebView documents on an isolated virtual HTTPS origin. Its native browser bar provides Back, Home, URL entry, reload, loading progress and an Online toggle. Online mode is off by default; enabling it permits normal HTTP/HTTPS resource loading for remote libraries, fonts, scripts, images, modules and frames. The Replay JavaScript bridge remains restricted to the app's own origin and is not exposed to local or remote HTML pages. Local file access is read-only and relative resources are served through WebViewAssetLoader; Replay does not crawl arbitrary websites or bypass CORS. Build it through the included GitHub workflow:
 
 1. Open Actions → Build Replay Android → Run workflow.
 2. Leave signing_mode at random for a fresh signed APK.
@@ -46,8 +46,8 @@ Create an Android keystore off-repository and store its Base64 contents and pass
 
 Never commit a keystore or place passwords in workflow files. Select signing_mode=stored for a stable update certificate.
 
-## Verified implementation state — 2026-12-16
-This repository contains a real native Android project (`native/`, Kotlin + Gradle), a separate Android web client (`site/index.html`), local vendor runtime files, SAF/MediaStore/ReplayBridge code, and a GitHub Actions APK build workflow. It is not just an AI Studio prompt or a packaged web shortcut. The CI build verifies source syntax and APK compilation; physical-device acceptance for storage providers, WebView, and third-party wrappers remains a separate task. The desktop Mesh/Smooth/Flat surface-normal feature is not yet ported to Android.
+## Verified implementation state — 2026-12-17
+This repository contains a real native Android project (`native/`, Kotlin + Gradle), a separate Android web client (`site/index.html`), local vendor runtime files, SAF/MediaStore/ReplayBridge code, and a GitHub Actions APK build workflow. Android now has a native top-level HTML browser route with URL/back/home/reload controls and opt-in network access, persistent SAF-backed recent reopening, desktop surface-normal and bone-presentation controls, and KTX2/Basis plus Meshopt glTF decoder integration. CI compilation is not a substitute for physical-device testing of complex websites, provider-specific SAF resources, large GLBs and transparency.
 
 ## Structure
 
@@ -91,3 +91,12 @@ gradle --no-daemon -p Android/native :app:assembleDebug
 ~~~
 
 For an installed debug APK, use Android/native/app/build/outputs/apk/debug/app-debug.apk. For a signed release APK, use Actions → Build Replay Android → Run workflow and choose the appropriate signing mode. Random signing keys are disposable; use the securely stored certificate for update-compatible releases.
+
+## Android HTML browser and recent-file improvements — 2026-12-17
+- SAF-backed HTML files are opened as top-level documents in the native WebView at the isolated replay-files.invalid HTTPS origin, rather than in a sandboxed iframe. Relative CSS, JS/module, images, fonts, workers, WASM and local links resolve through the selected tree.
+- The native browser bar provides Back, Replay Home, editable URL, Go, Online ON/OFF, Reload, page progress and status. Direct URLs are limited to HTTP/HTTPS.
+- Online mode is opt-in and off by default. When enabled, WebView may load ordinary remote resources referenced by the page. Local-page CSP allows remote HTTP/HTTPS sources only in this mode. When disabled, external resource requests are blocked. The app bridge remains restricted to the app shell origin and is not available to previewed pages.
+- Recent items record the SAF-relative path and can be reopened after the app shell is restored, provided the same persisted folder grant remains available. Temporary picker-only files still require re-selection.
+- The Android model viewer now has the desktop octahedral bone presenter and a selector for Model only / Model + skeleton / Skeleton only.
+- Both root and Android GLTFLoader configurations register the pinned Three.js r149 KTX2/Basis transcoder and Meshopt decoder. The standalone build embeds the Basis JS/WASM payloads; the Android vendor workflow synchronizes the UMD loaders and transcoder files.
+- Tree foliage transparency relies on the glTF material alphaMode (OPAQUE/MASK/BLEND) and base-colour texture alpha. KTX2/Basis textures and Meshopt geometry are now decoded before the material is rendered. Verify on representative tree fixtures; CI cannot establish visual correctness.

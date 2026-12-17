@@ -94,3 +94,15 @@ web2apk: publish Android/site with the Pages workflow; wrap its deployment URL; 
 - Do not mark root browsing complete through SAF if the system picker blocks that location.
 - If a reviewed All files access implementation is later approved, test permission-denied and permission-granted paths, Settings return, app resume and removable-volume behavior. Confirm the app still browses the SAF tree when special access is denied.
 - Keep standalone Delete absent throughout these tests.
+
+## HTML browser and GLB transparency regression — 2026-12-17
+- [ ] Open a SAF folder containing a multi-file HTML project with nested CSS, JS, ES modules, images, fonts, workers and WASM. Confirm every relative path loads from the selected tree.
+- [ ] Navigate between sibling and parent HTML pages. Confirm browser Back and Reload work, and Home returns to Replay without clearing the selected file library.
+- [ ] Open a remote HTTPS standalone page directly in the native URL bar. Confirm its CDN scripts, CSS, images, fonts and API requests load when Online is ON.
+- [ ] Open a local page referencing a remote library. Confirm the request is blocked while Online is OFF and loads after enabling Online and reloading.
+- [ ] Turn Online OFF while on a remote page. Confirm external resource reloads are blocked; verify Replay Home remains available.
+- [ ] Confirm preview pages cannot access ReplayBridge, file://, content:// or unrestricted local paths.
+- [ ] Close a preview to Replay Home and reopen it from Recent after process restart while the persisted SAF grant remains.
+- [ ] Load a skinned model and verify Model only / Model + skeleton / Skeleton only; animate it and confirm the overlay follows the bones.
+- [ ] Test GLBs using KHR_texture_basisu, EXT_meshopt_compression, alphaMode MASK and BLEND foliage cards. Confirm leaf textures and cut-outs render correctly in desktop, standalone and Android.
+- [ ] Switch between these GLBs repeatedly and check that KTX2 workers, WebGL contexts, textures and bone geometry are disposed.

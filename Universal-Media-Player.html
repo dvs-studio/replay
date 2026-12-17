@@ -2688,9 +2688,12 @@ const CFG = {
     LWOLoader:     'three/three.umd.LWOLoader.js',
     FBXLoader:     'three/three.umd.FBXLoader.js',
     BVHLoader:     'three/three.umd.BVHLoader.js',
-    DRACOLoader:   'three/three.umd.DRACOLoader.js'
+    DRACOLoader:   'three/three.umd.DRACOLoader.js',
+    KTX2Loader:    'three/three.umd.KTX2Loader.js',
+    MeshoptDecoder:'three/three.umd.MeshoptDecoder.js'
   },
   DRACO_PATH: 'JS/three/draco/gltf/',
+  KTX2_PATH: 'JS/three/basis/',
   IMAGE_EXT: ['jpg','jpeg','png','gif','webp','avif','bmp','svg','ico','tiff','tif','apng','jfif'],
   VIDEO_EXT: ['mp4','m4v','webm','ogg','ogv','mov','avi','mkv','wmv','mpg','mpeg','3gp','weba'],
   AUDIO_EXT: ['mp3','wav','ogg','oga','aac','m4a','flac','opus','mid','midi'],
@@ -2937,7 +2940,7 @@ function decodeEmbeddedBinary(node){
   return bytes.buffer;
 }
 const LibLoader = {
-  threePromise:null, dracoPromise:null, umdPromises:{},
+  threePromise:null, dracoPromise:null, ktx2Promise:null, meshoptPromise:null, umdPromises:{}, basisPatched:false,
   ensureThree(){
     if (window.THREE){ State.libReady=true; return Promise.resolve(window.THREE); }
     if (this.threePromise) return this.threePromise;
@@ -3003,7 +3006,41 @@ const LibLoader = {
     }).catch(error=>{this.dracoPromise=null;throw error;});
     return this.dracoPromise;
   },
-  parserFor(ext){
+  installEmbeddedBasis(){
+    if(this.basisPatched)return;
+    const js=document.getElementById('vendor-basis-transcoder-js');
+    const wasm=document.getElementById('vendor-basis-transcoder-wasm');
+    if(!js||!wasm||!window.THREE||!window.THREE.FileLoader)return;
+    const proto=window.THREE.FileLoader.prototype,original=proto.load;
+    proto.load=function(url,onLoad,onProgress,onError){
+      const name=String(url||'').split(/[?#]/)[0].split('/').pop();
+      const embedded=name==='basis_transcoder.js'?js:(name==='basis_transcoder.wasm'?wasm:null);
+      if(!embedded)return original.apply(this,arguments);
+      const payload=name.endsWith('.wasm')?decodeEmbeddedBinary(embedded):decodeEmbeddedVendor(embedded);
+      const manager=this.manager;if(manager)manager.itemStart(url);
+      Promise.resolve().then(()=>{if(onLoad)onLoad(payload);if(manager)manager.itemEnd(url);}).catch(error=>{
+        if(onError)onError(error);if(manager){manager.itemError(url);manager.itemEnd(url);}
+      });
+      return this;
+    };
+    this.basisPatched=true;
+  },
+  ensureKTX2(renderer){
+    if(this.ktx2Promise)return this.ktx2Promise;
+    this.ktx2Promise=this.ensureUMD('KTX2Loader').then(KTX2Loader=>{
+      this.installEmbeddedBasis();
+      const loader=new KTX2Loader();loader.setTranscoderPath(CFG.KTX2_PATH);
+      loader.setWorkerLimit(2);loader.detectSupport(renderer);return loader;
+    }).catch(error=>{this.ktx2Promise=null;throw error;});
+    return this.ktx2Promise;
+  },
+  ensureMeshopt(){
+    if(this.meshoptPromise)return this.meshoptPromise;
+    this.meshoptPromise=this.ensureUMD('MeshoptDecoder').then(decoder=>Promise.resolve(decoder.ready).then(()=>decoder))
+      .catch(error=>{this.meshoptPromise=null;throw error;});
+    return this.meshoptPromise;
+  },
+  parserFor(ext){  parserFor(ext){
     return { glb:'GLTFLoader', gltf:'GLTFLoader', obj:'OBJLoader', stl:'STLLoader', ply:'PLYLoader', '3ds':'TDSLoader', lwo:'LWOLoader', fbx:'FBXLoader', bvh:'BVHLoader' }[ext]||null;
   }
 };
@@ -4781,6 +4818,8 @@ Viewers.model = {
       },undefined,error=>reject(new Error('PLY parse failed: '+((error&&error.message)||'read error')))));
       const gltfLoader=new LoaderClass(manager);
       gltfLoader.setDRACOLoader(await LibLoader.ensureDraco());
+      gltfLoader.setKTX2Loader(await LibLoader.ensureKTX2(self.renderer));
+      gltfLoader.setMeshoptDecoder(await LibLoader.ensureMeshopt());
       return new Promise((resolve,reject)=>gltfLoader.load(url,gltf=>{
         const scene=gltf.scene||gltf.scenes&&gltf.scenes[0];
         if(!scene)return reject(new Error('glTF parsed but did not contain a scene.'));

@@ -63,3 +63,10 @@ Status: implemented in the Android native project. CI validates syntax and compi
 - Providers may not support all file operations even when the user chose a writable tree. Replay reports unsupported operations rather than bypassing provider controls.
 - `WebResourceResponse` range/seek behavior for large MediaStore video streams and provider-specific virtual files still requires device testing.
 - CI compile and JS syntax checks cannot prove runtime interoperability on a physical Android device.
+
+## Android HTML top-level browser mode
+SAF-backed HTML is handed from the app shell to the native WebView as a top-level page on https://replay-files.invalid/files/<path>. This avoids the previous iframe sandbox restrictions that interfered with standalone applications, module scripts, navigation and worker use. The WebViewAssetLoader path handler remains read-only and confined to the persisted SAF tree. Relative paths are resolved by the browser against the virtual origin and intercepted by the native path handler.
+
+The native toolbar is always present and supplies browser Back, Replay Home, editable HTTP/HTTPS URL, Go, Online ON/OFF, Reload, progress and status. Direct remote browsing and remote subresources are opt-in. Online mode is off by default; when enabled the local HTML CSP permits HTTP/HTTPS scripts, styles, images, fonts, media, frames, workers and connect/fetch. When disabled, remote HTTP/HTTPS requests are blocked. The ReplayBridge remains registered only for the app shell origin and is not injected into preview pages. File/content access remains disabled in WebView settings. TLS certificate errors are not bypassed.
+
+The native HTML preview does not scrape or mirror arbitrary sites. It lets WebView fetch the page's referenced resources using normal browser semantics, so remote servers' CORS, authentication, CSP, certificate and availability rules still apply. Local assets should be kept within the selected folder; use Online mode for deliberately remote dependencies.

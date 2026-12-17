@@ -322,3 +322,12 @@ OBJ files can use a referenced MTL, automatically detect a same-folder MTL (matc
 There is no app-enforced model geometry/file-size limit in the SAF model viewer. The 64 MB / 180 MB values apply to temporary browser gallery caching only; native SAF model entries bypass that cache and are served via the native virtual path. Android WebView heap, GPU memory and device RAM still impose runtime limits.
 
 Android-source pushes now run the debug compile and the release compile/sign/upload path. Pushes and manual `workflow_dispatch` runs default to a fresh random one-run signing key unless the manual run explicitly chooses stored signing. Every random-signed run is a different signing identity and is not suitable for in-place upgrades over a previous random-signed APK. Pull requests continue to run debug verification only.
+
+## Native browser and model decoder changes
+- SAF HTML preview is top-level, not an iframe. Relative resources resolve against the isolated virtual origin. Online mode is an explicit native toggle, disabled by default, and only then are external HTTP/HTTPS resources permitted.
+- Browser Back/Reload/Home and direct URL controls live in the native Android shell. Back from a local page returns to Replay; Home always restores the app shell.
+- The app bridge is only exposed on the app shell origin. Preview pages cannot call file operations.
+- Recent SAF entries persist their relative paths and can be reopened after returning to the app shell if the persisted tree grant is still valid.
+- Android now includes the desktop bone presenter and its three presentation modes.
+- GLTFLoader now receives KTX2Loader/Basis and MeshoptDecoder. Root and Android builds share the pinned r149 runtime; standalone embeds the decoder scripts and Basis WASM.
+- Validate alphaMode MASK/BLEND tree leaves on device; a successful APK build is not visual acceptance.
