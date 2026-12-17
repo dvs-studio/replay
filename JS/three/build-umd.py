@@ -25,7 +25,12 @@ def exports(source):
             item=item.strip()
             if item:
                 parts=[p.strip() for p in item.split(" as ")]
-                found.append((parts[0],parts[-1]))
+                pair=(parts[0],parts[-1])
+                if pair not in found: found.append(pair)
+    # WorkerPool and several helper modules use direct named declarations.
+    for match in re.finditer(r"^export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)",source,flags=re.M):
+        pair=(match.group(1),match.group(1))
+        if pair not in found: found.append(pair)
     return found
 
 def convert(source_name,output_name,helpers=()):
@@ -34,33 +39,57 @@ def convert(source_name,output_name,helpers=()):
     source=remove_imports(source)
     public=exports(source)
     body=re.sub(r"export\s*\{[^}]*\};","",source)
-    helper_parts=[]; helper_names=[]; helper_public=[]
-    for helper_name in helpers:
+    helper_modules=[]
+    for index,helper_name in enumerate(helpers):
         with open(os.path.join(ROOT,helper_name),encoding="utf-8") as f: helper=f.read()
-        n,helper=imports_from_three(helper)
-        helper_names.extend(n); helper_public.extend(exports(helper))
+        helper_names,helper=imports_from_three(helper)
+        helper_public=exports(helper)
         helper=remove_imports(helper)
         helper=re.sub(r"export\s*\{[^}]*\};","",helper)
         helper=re.sub(r"^export\s+(function|const|let|var|class)\s",r"\1 ",helper,flags=re.M)
-        helper_parts.append("\n/* Inlined helper: %s */\n%s\n"%(helper_name,helper))
+        helper_bindings=[]; seen_helper=set()
+        for original,local in helper_names:
+            if local not in seen_helper:
+                helper_bindings.append(original if original==local else original+": "+local)
+                seen_helper.add(local)
+        return_items=[]
+        for original,alias in helper_public:
+            key=alias if re.match(r"^[A-Za-z_$][\w$]*$",alias) else repr(alias)
+            return_items.append("%s: %s"%(key,original))
+        module_name="__replayHelper%d"%index
+        module_source=("(function(THREE){'use strict';\n"
+          "const {%s}=THREE;\n%s\nreturn {%s};\n})(THREE)")%(
+            ", ".join(helper_bindings),helper,", ".join(return_items))
+        helper_modules.append((module_name,module_source,helper_public))
     bindings=[]; seen=set()
-    for original,local in names+helper_names:
+    for original,local in names:
         if local not in seen:
-            bindings.append(original if original==local else original+": "+local); seen.add(local)
-    attach=[]
-    helper_aliases=[]
-    for original,alias in helper_public:
-        if original != alias:
-            helper_aliases.append("const %s = %s;"%(alias,original))
-    for original,alias in helper_public+public:
+            bindings.append(original if original==local else original+": "+local)
+            seen.add(local)
+    helper_bindings=[]
+    helper_attach=[]
+    for module_name,_,helper_public in helper_modules:
+        for original,alias in helper_public:
+            if re.match(r"^[A-Za-z_$][\w$]*$",alias):
+                if alias not in seen:
+                    helper_bindings.append("const %s = %s.%s;"%(alias,module_name,alias))
+                    seen.add(alias)
+                line="THREE.%s = %s.%s;"%(alias,module_name,alias)
+            else:
+                line="THREE[%r] = %s[%r];"%(alias,module_name,alias)
+            if line not in helper_attach: helper_attach.append(line)
+    public_attach=[]
+    for original,alias in public:
         line="THREE.%s = %s;"%(alias,original)
-        if line not in attach: attach.append(line)
+        if line not in public_attach: public_attach.append(line)
+    helper_code="\n".join("const %s = %s;"%(name,module) for name,module,_ in helper_modules)
     wrapper=("/* Generated from %s by build-umd.py. Three.js Authors, MIT. */\n"
       "(function(THREE){'use strict';\n"
       "if(!THREE){console.error('THREE global missing');return;}\n"
-      "%s\nconst {%s}=THREE;\n%s\n%s\n%s\n"
+      "%s\nconst {%s}=THREE;\n%s\n%s\n%s\n%s\n"
       "})(typeof THREE!=='undefined'?THREE:null);\n")%(
-        source_name,"".join(helper_parts),", ".join(bindings),"\n".join(helper_aliases),body,"\n".join(attach))
+        source_name,helper_code,", ".join(bindings),"\n".join(helper_bindings),
+        body,"\n".join(helper_attach+public_attach))
     with open(os.path.join(ROOT,output_name),"w",encoding="utf-8") as f:f.write(wrapper)
     print("built %s (%d bytes)"%(output_name,len(wrapper)))
 
