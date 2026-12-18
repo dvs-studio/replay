@@ -888,7 +888,7 @@ class MainActivity : Activity() {
                     "Cache-Control" to "no-store",
                     "Connection" to "close",
                     "X-Content-Type-Options" to "nosniff",
-                    "Access-Control-Allow-Origin" to "*"
+                    "Cross-Origin-Resource-Policy" to "same-origin"
                 )
                 if (responseLength >= 0) responseHeaders["Content-Length"] = responseLength.toString()
                 if (status == 206) responseHeaders["Content-Range"] = "bytes $start-$end/$total"
