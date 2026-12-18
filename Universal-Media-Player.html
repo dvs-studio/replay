@@ -3002,7 +3002,7 @@ const LibLoader = {
           if(name==='draco_decoder.js')return Promise.resolve(decodeEmbeddedVendor(fallback));
           return original(name,type);
         };
-      }else loader.setDecoderPath(CFG.DRACO_PATH);
+      }else loader.setDecoderPath(new URL(CFG.DRACO_PATH,document.baseURI).href);
       loader.setDecoderConfig({type:typeof WebAssembly==='object'?'wasm':'js'});
       loader.setWorkerLimit(2);
       return loader;
@@ -5506,7 +5506,7 @@ Viewers.model = {
     if(this.root){this.restoreSurfaceState();this.disposeSurfaceState();this.scene&&this.scene.remove(this.root);disposeTree(this.root);this.root=null;}
     if(this.grid){this.scene&&this.scene.remove(this.grid);this.grid.geometry.dispose();this.grid.material.dispose();this.grid=null;}
     if(this.renderer){this.renderer.dispose();this.renderer=null;}
-    this.scene=null;this.camera=null;this.activeCamera=null;this.clock=null;this.ctx=null;this.infoRows=null;
+    this.scene=null;this.camera=null;this.activeCamera=null;this.clock=null;this.ctx=null;this.infoRows=null;this.objEntry=null;this.objUrl=null;this.objManager=null;this.objMtlCandidates=[];
     this.origMats=new Map();this.shading=0;this.spin=false;this.spinDirection=1;this.surfaceMode='original';this.surfaceCreaseEnabled=false;this.surfaceCreaseAngle=30;this.surfacePreserveImportedSharp=true;this.surfaceStates=new Map();this.geometryNormalsAuthored=new WeakMap();
     this.mixer=null;this.activeAction=null;this.animationClips=[];this.animationPlaying=false;this.animationRoot=null;
     this.modelCameras=[];this.modelBox=null;this.modelSize=null;this.modelScale=1;this.bonePresentation='overlay';this.gltfAssetInfo=null;
