@@ -33,7 +33,7 @@ jobs:
           mkdir -p "$ROOT/loaders/lwo" "$ROOT/utils" "$ROOT/curves" "$ROOT/libs" JS/fonts
           curl -fsSL --retry 3 https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js -o JS/three.min.js
           curl -fsSL --retry 3 https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/controls/OrbitControls.js -o "$ROOT/OrbitControls.js"
-          for loader in GLTFLoader OBJLoader STLLoader PLYLoader TDSLoader LWOLoader DRACOLoader KTX2Loader; do
+          for loader in GLTFLoader OBJLoader MTLLoader STLLoader PLYLoader TDSLoader LWOLoader DRACOLoader KTX2Loader; do
             curl -fsSL --retry 3 "https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/loaders/$loader.js" -o "$ROOT/loaders/$loader.js"
           done
           curl -fsSL --retry 3 https://raw.githubusercontent.com/mrdoob/three.js/r149/examples/jsm/utils/WorkerPool.js -o "$ROOT/utils/WorkerPool.js"
@@ -175,7 +175,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p Android/site/JS/three/draco/gltf Android/site/JS/three/basis
-          cp JS/three/three.umd.DRACOLoader.js JS/three/three.umd.KTX2Loader.js JS/three/three.umd.MeshoptDecoder.js Android/site/JS/three/
+          cp JS/three/three.umd.MTLLoader.js JS/three/three.umd.DRACOLoader.js JS/three/three.umd.KTX2Loader.js JS/three/three.umd.MeshoptDecoder.js Android/site/JS/three/
           cp JS/three/draco/gltf/draco_wasm_wrapper.js JS/three/draco/gltf/draco_decoder.wasm JS/three/draco/gltf/draco_decoder.js Android/site/JS/three/draco/gltf/
           cp JS/three/basis/basis_transcoder.js JS/three/basis/basis_transcoder.wasm Android/site/JS/three/basis/
       - name: Add upstream licence notice
