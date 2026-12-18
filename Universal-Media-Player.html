@@ -2684,6 +2684,7 @@ const CFG = {
     OrbitControls: 'three/three.umd.OrbitControls.js',
     GLTFLoader:    'three/three.umd.GLTFLoader.js',
     OBJLoader:     'three/three.umd.OBJLoader.js',
+    MTLLoader:     'three/three.umd.MTLLoader.js',
     STLLoader:     'three/three.umd.STLLoader.js',
     PLYLoader:     'three/three.umd.PLYLoader.js',
     TDSLoader:     'three/three.umd.TDSLoader.js',
@@ -4058,6 +4059,7 @@ function buildController(entry, viewer){
     main.append(el('div',{class:'spacer'}));
     main.append(cBtn('FULLSCR',fsTitle,()=>Fullscreen.toggle(),false,fsDisabled));
     opts.append(cBtn('RESETCAM','Reset orientation',()=>ctx.resetCamera()));
+    appendMediaTurntable(opts,ctx);
     const hz=cBtn('HORIZON','Horizon lock',()=>{ const on=ctx.toggleHorizon(); hz.classList.toggle('on',on); toast('Horizon lock: '+(on?'on':'off')); }, State.settings.horizonLock);
     opts.append(hz);
     const gyroOk=Diag.gyroSupported();
@@ -4527,7 +4529,7 @@ function flashOSD(text){
 // optional stereoscopic output handled by the Stereo module.
 Viewers.pano = {
   renderer:null, scene:null, camera:null, mesh:null, video:null, tex:null,
-  raf:null, yaw:0, pitch:0, fov:75, bound:false, cleanupFns:[], gyroOn:false, gyroHandler:null,
+  raf:null, yaw:0, pitch:0, fov:75, bound:false, cleanupFns:[], gyroOn:false, gyroHandler:null, spin:false, spinSpeed:20, spinDirection:1, spinLast:0,
   mount(entry){
     const canvas=$('#panoCanvas');
     canvas.classList.remove('hidden');
@@ -4648,6 +4650,8 @@ Viewers.pano = {
   startLoop(){
     cancelAnimationFrame(this.raf);
     const loop=()=>{
+      const now=performance.now();
+      if(this.spin){if(this.spinLast)this.yaw+=(now-this.spinLast)/1000*this.spinSpeed*this.spinDirection*Math.PI/180;this.spinLast=now;}else this.spinLast=0;
       const q=new this.THREE.Quaternion();
       const e=new this.THREE.Euler(this.pitch,this.yaw,0,'YXZ');
       this.camera.quaternion.setFromEuler(e);
@@ -4669,6 +4673,11 @@ Viewers.pano = {
       panBy(dx,dy){ self.applyLook(dx*.004,dy*.004); },
       zoomBy(d){ this.setFov(self.fov-d*8); },
       resetCamera(){ self.yaw=0; self.pitch=0; this.setFov(State.settings.fovDefault||75); },
+      toggleSpin(){self.spin=!self.spin;self.spinLast=0;return self.spin;},
+      spinning:()=>self.spin,
+      setTurntableSpeed(value){self.spinSpeed=Math.max(5,Math.min(120,Number(value)||20));return self.spinSpeed;},
+      turntableSpeed:()=>self.spinSpeed,
+      reverseTurntable(){self.spinDirection*=-1;return self.spinDirection;},
       toggleHorizon(){ State.settings.horizonLock=!State.settings.horizonLock; saveSettings(); return State.settings.horizonLock; },
       cycleProjection(){
         const order=['rectilinear','littleplanet'];
@@ -4764,7 +4773,7 @@ Viewers.pano = {
     if (this.tex){ this.tex.dispose(); this.tex=null; }
     if (this.mesh){ this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
     if (this.renderer){ this.renderer.dispose(); }
-    this.renderer=null; this.scene=null; this.camera=null; this.mesh=null; this.ctx=null;
+    this.renderer=null; this.scene=null; this.camera=null; this.mesh=null; this.ctx=null; this.spin=false;this.spinLast=0;
     this.baseUV=null; this.yaw=0; this.pitch=0; this.fov=State.settings.fovDefault||75;
     $('#panoCanvas').classList.add('hidden');
   }
@@ -4774,7 +4783,7 @@ Viewers.pano = {
 // Three.js model viewer: GLB/glTF/OBJ/STL/PLY/3DS/LWO via locally stored UMD loaders.
 // FBX/USDZ and less common formats still need additional parsers.
 Viewers.model = {
-  renderer:null,scene:null,camera:null,activeCamera:null,controls:null,grid:null,root:null,
+  renderer:null,scene:null,camera:null,activeCamera:null,controls:null,grid:null,root:null,objEntry:null,objUrl:null,objManager:null,objMtlCandidates:[],
   raf:null,clock:null,origMats:new Map(),shading:0,bound:false,cleanupFns:[],spin:false,
   geometryNormalsAuthored:new WeakMap(),surfaceStates:new Map(),surfaceMode:'original',surfaceCreaseEnabled:false,surfaceCreaseAngle:30,surfacePreserveImportedSharp:true,
   spinSpeed:.45,spinDirection:1,mixer:null,activeAction:null,animationClips:[],
@@ -4808,7 +4817,7 @@ Viewers.model = {
         group.animations=[data.clip];group.userData.__replayBVHRoot=boneRoot;
         resolve(group);
       },undefined,error=>reject(new Error('BVH parse failed: '+((error&&error.message)||'invalid BVH hierarchy or motion data')))));
-      if(entry.ext==='obj')return self.loadOBJ(url,entry);
+      if(entry.ext==='obj')return self.loadOBJ(url,manager,entry);
       if(entry.ext==='stl')return new Promise((resolve,reject)=>new LoaderClass(manager).load(url,geometry=>{
         if(geometry.attributes.position&&!geometry.attributes.normal)geometry.computeVertexNormals();
         resolve(new self.THREE.Mesh(geometry,new self.THREE.MeshStandardMaterial({color:0xb8c4dd,metalness:.12,roughness:.68,side:self.THREE.DoubleSide})));
@@ -4835,6 +4844,7 @@ Viewers.model = {
       self.collectInfo(entry);
       self.buildCtx(entry);
       buildController(entry,'model');
+      if(entry.ext==='obj'){const dep=cBtn('FOLDER','Add MTL / textures',()=>self.chooseOBJDependencies());$('#ctrlOpts').append(dep);}
       self.startLoop();
     });
   },
@@ -4895,12 +4905,75 @@ Viewers.model = {
     });
     return manager;
   },
-  loadOBJ(url){
-    const THREE=this.THREE,loader=new THREE.OBJLoader();
-    return new Promise((resolve,reject)=>loader.load(url,object=>{
-      object.traverse(mesh=>{if(mesh.isMesh&&!mesh.material)mesh.material=new THREE.MeshStandardMaterial({color:0xc7d2e8,roughness:.72,metalness:.06,side:THREE.DoubleSide});});
-      resolve(object);
-    },undefined,error=>reject(new Error('OBJ parse failed: '+((error&&error.message)||'read error')))));
+  loadOBJ(url,manager,entry,forcedMtl){
+    const THREE=this.THREE, current=entry;
+    this.objEntry=current;this.objUrl=url;this.objManager=manager;
+    const directory=path=>String(path||'').replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase();
+    const stem=name=>String(name||'').split(/[\\/]/).pop().replace(/\.[^.]*$/,'').toLowerCase();
+    const candidates=State.library.filter(item=>item&&item.ext==='mtl'&&directory(item.path||item.name)===directory(current.path||current.name));
+    (this.objMtlCandidates||[]).filter(item=>item&&item.file).forEach(item=>{if(!candidates.some(candidate=>candidate.id===item.id))candidates.push(item);});
+    return new Promise((resolve,reject)=>{
+      new THREE.FileLoader(manager).load(url,text=>{
+        const finish=materials=>{
+          try{
+            if(materials)materials.preload();
+            const loader=new THREE.OBJLoader(manager);
+            if(materials)loader.setMaterials(materials);
+            const object=loader.parse(text);
+            object.traverse(mesh=>{
+              if(mesh.isMesh&&!mesh.material)mesh.material=new THREE.MeshStandardMaterial({color:0xc7d2e8,roughness:.72,metalness:.06,side:THREE.DoubleSide});
+            });
+            object.userData=object.userData||{};
+            object.userData.__replayMtlName=selected?selected.name:'';
+            this.selectedMtlKey=selected?selected.id:'__auto__';
+            resolve(object);
+          }catch(error){reject(new Error('OBJ parse failed: '+((error&&error.message)||'invalid geometry or material')));}
+        };
+        const materialLine=String(text).split(/\r?\n/).map(line=>line.match(/^\s*mtllib\s+(.+?)\s*$/i)).find(Boolean);
+        const explicit=materialLine?materialLine[1].trim().replace(/^["']|["']$/g,'').replace(/\\/g,'/').split(/\s+/)[0]:'';
+        const explicitName=decodeURIComponentSafe(explicit.split('/').pop()||'').toLowerCase();
+        const decodeURIComponentSafe=value=>{try{return decodeURIComponent(value);}catch(_){return value;}};
+        let selected=null;
+        if(forcedMtl&&forcedMtl!=='__auto__')selected=candidates.find(item=>item.id===forcedMtl)||null;
+        else selected=candidates.find(item=>item.name.toLowerCase()===explicitName)
+          ||candidates.find(item=>stem(item.name)===stem(current.name))
+          ||(candidates.length===1?candidates[0]:null);
+        const loadMaterials=materialUrl=>{
+          if(!materialUrl){finish(null);return;}
+          LibLoader.ensureUMD('MTLLoader').then(()=>{
+            const loader=new THREE.MTLLoader(manager);
+            loader.load(materialUrl,creator=>finish(creator),undefined,error=>{
+              console.warn('Replay: MTL could not be loaded; OBJ geometry will use fallback material.',error);
+              finish(null);
+            });
+          }).catch(error=>{console.warn('Replay: MTLLoader unavailable.',error);finish(null);});
+        };
+        if(selected){loadMaterials(entryURL(selected));return;}
+        if(explicit){
+          let materialUrl=explicit;
+          try{materialUrl=manager.resolveURL(new URL(explicit,url).href);}catch(_){}
+          loadMaterials(materialUrl);return;
+        }
+        finish(null);
+      },undefined,error=>reject(new Error('OBJ read failed: '+((error&&error.message)||'file could not be read'))));
+    });
+  },
+  chooseOBJDependencies(){
+    const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='.mtl,image/*,.png,.jpg,.jpeg,.tga,.bmp,.webp,.tif,.tiff';
+    input.onchange=()=>{
+      const files=input.files;if(!files||!files.length)return;
+      const added=addToLibrary(files,null,{replaceSession:false});
+      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.picked);
+      added.filter(item=>item.ext==='mtl').forEach(item=>this.objMtlCandidates.push({id:item.id,name:item.name,file:item.file,picked:true}));
+      const entry=this.objEntry,url=this.objUrl;
+      if(!entry||!url)return;
+      const manager=this.createBrowserLoadingManager(entry);
+      this.loadOBJ(url,manager,entry,'__auto__').then(object=>{
+        this.place(object);this.installAnimations(object);this.collectInfo(entry);this.buildCtx(entry);buildController(entry,'model');
+        const dep=cBtn('FOLDER','Add MTL / textures',()=>this.chooseOBJDependencies());$('#ctrlOpts').append(dep);
+      }).catch(error=>toast('Could not reload OBJ dependencies: '+((error&&error.message)||error),4200));
+    };
+    input.click();
   },
   captureSurfaceState(root){
     this.surfaceStates=new Map();
@@ -5509,7 +5582,9 @@ const PlayerCore = {
     const added=addToLibrary(files, files&&files.__paths? files.__paths : null, opts);
     if (!added.length){ toast('No supported media found in that selection.'); return; }
     switchHome('browser');
-    setQueue(State.library.slice(), State.library.indexOf(added[0]));
+    const playable=State.library.filter(item=>item.ext!=='mtl');
+    const first=added.find(item=>item.ext==='obj')||added.find(item=>item.ext!=='mtl')||added[0];
+    setQueue(playable.length?playable:[first], Math.max(0,(playable.length?playable:[first]).indexOf(first)));
   },
   togglePlayCurrent(){
     const ctx=Viewers[State.activeViewer] && Viewers[State.activeViewer].ctx;
@@ -5798,7 +5873,7 @@ function wireGlobalEvents(){
     NEXT_PICK_MODE = 'replace';
     const files=e.target.files, paths=[]; Array.from(files).forEach(f=>paths.push(f.webkitRelativePath||f.name));
     const added=addToLibrary(files,paths,{ replaceSession });
-    if (added.length){ switchHome('browser'); openFromLibrary(added[0]); toast('Folder loaded: '+added.length+' media items'); }
+    if (added.length){ switchHome('browser'); const primary=added.find(item=>item.ext==='obj')||added.find(item=>item.ext!=='mtl')||added[0]; openFromLibrary(primary); toast('Folder loaded: '+added.length+' media items'); }
     else toast('No supported media found in that folder.');
     e.target.value='';
   });
