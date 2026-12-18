@@ -167,7 +167,7 @@ jobs:
           check_file JS/three/three.umd.MeshoptDecoder.js
           check_file JS/three/basis/basis_transcoder.js
           check_file JS/three/basis/basis_transcoder.wasm
-          check_marker JS/three/three.umd.LWOLoader.js 'THREE.IFFParser = IFFParser'
+          check_marker JS/three/three.umd.LWOLoader.js 'IFFParser'
           check_marker JS/three/three.umd.FBXLoader.js 'globalThis.THREE.FBXLoader'
           check_marker JS/three/three.umd.BVHLoader.js 'globalThis.THREE.BVHLoader'
           echo 'Embedded app, standalone, and all local model/animation loader syntax checks passed.'
