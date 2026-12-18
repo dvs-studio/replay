@@ -4783,13 +4783,14 @@ Viewers.pano = {
 // Three.js model viewer: GLB/glTF/OBJ/STL/PLY/3DS/LWO via locally stored UMD loaders.
 // FBX/USDZ and less common formats still need additional parsers.
 Viewers.model = {
-  renderer:null,scene:null,camera:null,activeCamera:null,controls:null,grid:null,root:null,objEntry:null,objUrl:null,objManager:null,objMtlCandidates:[],
+  renderer:null,scene:null,camera:null,activeCamera:null,controls:null,grid:null,root:null,objEntry:null,objUrl:null,objManager:null,objMtlCandidates:[],modelEntry:null,
   raf:null,clock:null,origMats:new Map(),shading:0,bound:false,cleanupFns:[],spin:false,
   geometryNormalsAuthored:new WeakMap(),surfaceStates:new Map(),surfaceMode:'original',surfaceCreaseEnabled:false,surfaceCreaseAngle:30,surfacePreserveImportedSharp:true,
   spinSpeed:.45,spinDirection:1,mixer:null,activeAction:null,animationClips:[],
   animationPlaying:false,animationIndex:0,animationRoot:null,animationSpeed:1,
   boneDisplayGroup:null,boneGeometry:null,boneMaterial:null,boneVisuals:[],bonePresentation:'overlay',modelCameras:[],modelBox:null,modelSize:null,modelScale:1,gltfAssetInfo:null,
   mount(entry){
+    this.modelEntry=entry;
     const canvas=$('#modelCanvas');canvas.classList.remove('hidden');
     const parserKey=LibLoader.parserFor(entry.ext);
     if(!parserKey)return Promise.reject(new Error('No parser is available for .'+entry.ext+' files. Supported model and animation formats: GLB, glTF, OBJ, STL, PLY, 3DS, LWO, FBX and BVH.'));
@@ -4845,6 +4846,7 @@ Viewers.model = {
       self.buildCtx(entry);
       buildController(entry,'model');
       if(entry.ext==='obj'){const dep=cBtn('FOLDER','Add MTL / textures',()=>self.chooseOBJDependencies());$('#ctrlOpts').append(dep);}
+      else{const dep=cBtn('FOLDER','Add related files…',()=>self.chooseModelDependencies());$('#ctrlOpts').append(dep);}
       self.startLoop();
     });
   },
@@ -4972,6 +4974,16 @@ Viewers.model = {
         this.place(object);this.installAnimations(object);this.collectInfo(entry);this.buildCtx(entry);buildController(entry,'model');
         const dep=cBtn('FOLDER','Add MTL / textures',()=>this.chooseOBJDependencies());$('#ctrlOpts').append(dep);
       }).catch(error=>toast('Could not reload OBJ dependencies: '+((error&&error.message)||error),4200));
+    };
+    input.click();
+  },
+  chooseModelDependencies(){
+    const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='*/*';
+    input.onchange=()=>{
+      const files=input.files;if(!files||!files.length)return;
+      addToLibrary(files,null,{replaceSession:false});
+      const entry=this.modelEntry||State.library[State.currentIndex];
+      if(entry)openFromLibrary(entry);
     };
     input.click();
   },
