@@ -128,7 +128,7 @@ class MainActivity : Activity() {
         }
         addressRow.addView(onlineButton, LinearLayout.LayoutParams(dp(82), dp(46)))
         toolbar.addView(addressRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
-        root.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(102)))
+        root.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(108)))
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0; visibility = ProgressBar.GONE }
         root.addView(progressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
         statusLabel = TextView(this).apply { textSize = 11f; setTextColor(Color.rgb(166, 179, 199)); setPadding(dp(10), 0, dp(10), 0); gravity = Gravity.CENTER_VERTICAL; text = "Replay · local files stay on this device" }
