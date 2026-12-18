@@ -241,7 +241,7 @@ class MainActivity : Activity() {
             }
             override fun onPageFinished(view: WebView, url: String) {
                 updateAddressBar(url); progressBar.progress = 100; progressBar.visibility = ProgressBar.GONE
-                setBrowserStatus(if (url.startsWith(PREVIEW_ORIGIN)) "Local HTML page ready · ${if (isOnlineMode()) "online assets allowed" else "offline mode"}" else if (url.startsWith(BRIDGE_ORIGIN)) "Replay home · use Open folder for complete local HTML projects" else "Page ready · ${if (isOnlineMode()) "online mode" else "offline mode"}")
+                setBrowserStatus(if (url.startsWith("http://127.0.0.1:")) "Local HTTP project ready · assets served from the selected SAF folder" else if (url.startsWith(PREVIEW_ORIGIN)) "Legacy local preview" else if (url.startsWith(BRIDGE_ORIGIN)) "Replay home · choose an HTML file or folder" else "Page ready · ${if (isOnlineMode()) "online mode" else "offline mode"}")
                 if (url.startsWith(BRIDGE_ORIGIN)) {
                     if (pendingShowRecent) {
                         pendingShowRecent = false
