@@ -125,3 +125,13 @@ SAF remains the default and least-privilege storage route. Android 11+ blocks SA
 - The standalone HTML was regenerated from the updated desktop source and now contains the foliage-card repair plus the complete 18-block dependency bundle.
 - The same successful vendor run synchronised the pinned Draco, KTX2/Basis and Meshopt runtime files into `Android/site/JS/three/`.
 - Because GitHub Actions commits made by the workflow bot do not automatically start another workflow, a follow-up documentation commit on `main` is used to trigger the Android build against the newly synchronised runtime. The resulting signed APK is the one to distribute.
+
+
+## Native HTTP HTML project and dependency import update — 2026-12-18
+- Android HTML project previews now use a loopback HTTP server bound only to 127.0.0.1, with the selected SAF tree as its document root. Relative paths, root-relative paths, CSS/JS/module/font/WASM assets and HTML navigation are served as normal HTTP resources. GET/HEAD and single byte-range requests are supported. The server is closed when the Activity is destroyed.
+- The native browser toolbar uses a two-row responsive layout with larger touch targets, URL entry, Go, Online and navigation/reload actions. WebToApp bridge compatibility is no longer part of the Android app contract; the native ReplayBridge/SAF path is authoritative.
+- OBJ imports treat MTL as a sidecar rather than a standalone model queue item. Multi-file selections prioritize OBJ entries while retaining related MTL/texture files in the gallery. The model dependency action accepts multiple MTL and image files, and the native loading manager is rebuilt before reloading the OBJ so newly selected textures can resolve.
+- Desktop OBJ imports now use the same pinned Three.js MTLLoader path and resolve sidecar/texture files from the gallery. The vendor workflow now generates and syncs the MTLLoader UMD runtime.
+- 360° panorama image and video viewers have a toggleable turntable control and adjustable speed; the camera yaw rotates independently of video playback.
+- Draco decoder paths are resolved against the app document base URL to avoid relative-path failures in Android WebView.
+- Build and real-device acceptance are required after these changes; a successful APK compile does not prove SAF provider or WebView resource behavior.
