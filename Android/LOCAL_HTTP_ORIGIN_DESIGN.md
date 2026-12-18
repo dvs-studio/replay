@@ -5,15 +5,15 @@ Status: implemented in the Android native project. CI validates syntax and compi
 ## Architecture
 
 - Main app: `https://appassets.androidplatform.net/assets/index.html`.
-- User-selected SAF tree: `https://replay-files.invalid/files/<relative-path>`.
+- User-selected SAF tree for 3D/model sidecars: `https://replay-files.invalid/files/<relative-path>`. HTML projects use the loopback HTTP origin described below.
 - Android MediaStore shared media: `https://replay-files.invalid/media/<relative-path>`.
-- `replay-files.invalid` is a reserved, non-routable host intercepted by WebViewClient and WebViewAssetLoader. No TCP socket, loopback listener, embedded HTTP server or external server is started.
+- `replay-files.invalid` remains a reserved, non-routable host intercepted by WebViewClient and WebViewAssetLoader for model sidecars and indexed MediaStore assets. Native HTML projects are served by a separate read-only loopback HTTP server bound only to `127.0.0.1`; this supersedes the earlier no-socket design for HTML preview.
 - SAF requests resolve beneath the persisted DocumentFile tree. MediaStore requests resolve exact relative path + display name against the permitted shared-media index.
 - HTML/CSS/JS/modules/JSON/SVG/fonts/images/audio/video/WASM receive MIME types where supported. Relative page links and local resources resolve from the selected SAF tree.
-- The HTML iframe remains sandboxed and runs at a different origin from the Replay app. It receives resource read access only; no rename/copy/move/delete or raw URI bridge is exposed to preview scripts.
+- Native HTML projects open as top-level WebView pages on the loopback HTTP origin, not in an iframe. The HTTP server only reads from the currently granted SAF tree and does not expose file operations or the privileged ReplayBridge to project scripts.
 - The privileged ReplayBridge is restricted to the top-level appassets origin. It provides controlled native file-manager actions only to the app's own interface.
 - HTML CSP allows same-origin local resources and blocks remote network connections, objects and form submissions. The app WebView keeps file/content URL access disabled.
-- WebToApp and other browser wrappers retain the isolated static-Blob fallback; they do not get native SAF origin access.
+- WebToApp compatibility is not maintained by the Android native project. The Android app uses ReplayBridge/SAF and its loopback server directly.
 
 ## Storage model
 
@@ -64,9 +64,18 @@ Status: implemented in the Android native project. CI validates syntax and compi
 - `WebResourceResponse` range/seek behavior for large MediaStore video streams and provider-specific virtual files still requires device testing.
 - CI compile and JS syntax checks cannot prove runtime interoperability on a physical Android device.
 
-## Android HTML top-level browser mode
-SAF-backed HTML is handed from the app shell to the native WebView as a top-level page on https://replay-files.invalid/files/<path>. This avoids the previous iframe sandbox restrictions that interfered with standalone applications, module scripts, navigation and worker use. The WebViewAssetLoader path handler remains read-only and confined to the persisted SAF tree. Relative paths are resolved by the browser against the virtual origin and intercepted by the native path handler.
+## Android HTML top-level browser mode — current implementation (2026-12-18)
 
-The native toolbar is always present and supplies browser Back, Replay Home, editable HTTP/HTTPS URL, Go, Online ON/OFF, Reload, progress and status. Direct remote browsing and remote subresources are opt-in. Online mode is off by default; when enabled the local HTML CSP permits HTTP/HTTPS scripts, styles, images, fonts, media, frames, workers and connect/fetch. When disabled, remote HTTP/HTTPS requests are blocked. The ReplayBridge remains registered only for the app shell origin and is not injected into preview pages. File/content access remains disabled in WebView settings. TLS certificate errors are not bypassed.
+A selected HTML document is opened as a top-level page on a random-port HTTP origin bound to `127.0.0.1`. The app pre-indexes the selected SAF tree, then serves the chosen HTML file and its dependencies from that tree. The server supports GET and HEAD requests, MIME types for HTML/CSS/JavaScript/modules/fonts/images/WASM/media, and single byte-range requests. It is read-only, scoped to the user's persisted SAF grant, and closed when the Activity is destroyed.
 
-The native HTML preview does not scrape or mirror arbitrary sites. It lets WebView fetch the page's referenced resources using normal browser semantics, so remote servers' CORS, authentication, CSP, certificate and availability rules still apply. Local assets should be kept within the selected folder; use Online mode for deliberately remote dependencies.
+- Relative URLs resolve from the selected HTML document's folder.
+- Root-relative URLs resolve from the selected SAF tree root.
+- Local scripts, stylesheets, modules, fonts, SVG, images and WASM are served directly over HTTP without rewriting the document into `srcdoc` or Blob URLs.
+- The native toolbar provides Back, Home, Recent, URL entry, Go, Online ON/OFF, Reload, progress and page status.
+- Opening a local HTML project enables Online mode so deliberately remote dependencies can load. The Online control can disable remote HTTP/HTTPS requests again. Local loopback requests remain available in either mode.
+- The loopback server does not send permissive CORS headers; project assets are same-origin and the response sets same-origin resource policy.
+- The separate `replay-files.invalid` virtual origin remains available to the 3D model/sidecar loader and MediaStore asset resolver. It is not the top-level HTML project origin.
+- The ReplayBridge remains registered only for the app shell origin. Project scripts cannot access privileged SAF operations.
+- The Android native app does not maintain WebToApp compatibility. It does not depend on Python, an external server, or a public network listener.
+
+Online mode does not scrape or mirror arbitrary sites. WebView fetches remote resources normally, so remote servers' CORS, authentication, CSP, certificate and availability rules still apply. TLS certificate errors are not bypassed.
