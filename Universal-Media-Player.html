@@ -4790,7 +4790,7 @@ Viewers.model = {
   animationPlaying:false,animationIndex:0,animationRoot:null,animationSpeed:1,
   boneDisplayGroup:null,boneGeometry:null,boneMaterial:null,boneVisuals:[],bonePresentation:'overlay',modelCameras:[],modelBox:null,modelSize:null,modelScale:1,gltfAssetInfo:null,
   mount(entry){
-    this.modelEntry=entry;
+    this.modelEntry=entry;this.dependencyPrompted=false;
     const canvas=$('#modelCanvas');canvas.classList.remove('hidden');
     const parserKey=LibLoader.parserFor(entry.ext);
     if(!parserKey)return Promise.reject(new Error('No parser is available for .'+entry.ext+' files. Supported model and animation formats: GLB, glTF, OBJ, STL, PLY, 3DS, LWO, FBX and BVH.'));
@@ -4886,6 +4886,7 @@ Viewers.model = {
   },
   createBrowserLoadingManager(entry){
     const manager=new this.THREE.LoadingManager(),byPath=new Map(),byName=new Map();
+    manager.onError=url=>this.promptForModelDependencies(url);
     const key=value=>String(value||'').replace(/\\/g,'/').replace(/^\/+/,'').toLowerCase();
     State.library.forEach(item=>{
       if(!item.path||!item.file)return;
@@ -4946,7 +4947,7 @@ Viewers.model = {
             const loader=new THREE.MTLLoader(manager);
             loader.load(materialUrl,creator=>finish(creator),undefined,error=>{
               console.warn('Replay: MTL could not be loaded; OBJ geometry will use fallback material.',error);
-              finish(null);
+              this.promptForModelDependencies(materialUrl);finish(null);
             });
           }).catch(error=>{console.warn('Replay: MTLLoader unavailable.',error);finish(null);});
         };
@@ -4976,6 +4977,14 @@ Viewers.model = {
       }).catch(error=>toast('Could not reload OBJ dependencies: '+((error&&error.message)||error),4200));
     };
     input.click();
+  },
+  promptForModelDependencies(url){
+    if(this.dependencyPrompted)return;this.dependencyPrompted=true;
+    const entry=this.modelEntry||this.objEntry||State.library[State.currentIndex];
+    const body=el('div',{class:'hintLine',text:'A model sidecar or texture could not be loaded'+(url?' ('+String(url).split('/').pop()+')':'')+'. Select the missing files or open the folder containing the model and its assets.'});
+    const choose=el('button',{class:'btn',text:'Choose files',onclick:()=>{Dialogs.close();entry&&entry.ext==='obj'?this.chooseOBJDependencies():this.chooseModelDependencies();}});
+    const folder=el('button',{class:'btn',text:'Open folder',onclick:()=>{Dialogs.close();showDirectoryPickerFlow('append').then(()=>{const found=State.library.find(item=>entry&&item.name===entry.name&&item.kind==='model');if(found)openFromLibrary(found);}).catch(error=>toast('Folder selection failed: '+((error&&error.message)||error),4000));}});
+    Dialogs.open('Missing model assets',body,[choose,folder]);
   },
   chooseModelDependencies(){
     const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='*/*';
@@ -5506,7 +5515,7 @@ Viewers.model = {
     if(this.root){this.restoreSurfaceState();this.disposeSurfaceState();this.scene&&this.scene.remove(this.root);disposeTree(this.root);this.root=null;}
     if(this.grid){this.scene&&this.scene.remove(this.grid);this.grid.geometry.dispose();this.grid.material.dispose();this.grid=null;}
     if(this.renderer){this.renderer.dispose();this.renderer=null;}
-    this.scene=null;this.camera=null;this.activeCamera=null;this.clock=null;this.ctx=null;this.infoRows=null;this.objEntry=null;this.objUrl=null;this.objManager=null;this.objMtlCandidates=[];
+    this.scene=null;this.camera=null;this.activeCamera=null;this.clock=null;this.ctx=null;this.infoRows=null;this.objEntry=null;this.objUrl=null;this.objManager=null;this.objMtlCandidates=[];this.dependencyPrompted=false;
     this.origMats=new Map();this.shading=0;this.spin=false;this.spinDirection=1;this.surfaceMode='original';this.surfaceCreaseEnabled=false;this.surfaceCreaseAngle=30;this.surfacePreserveImportedSharp=true;this.surfaceStates=new Map();this.geometryNormalsAuthored=new WeakMap();
     this.mixer=null;this.activeAction=null;this.animationClips=[];this.animationPlaying=false;this.animationRoot=null;
     this.modelCameras=[];this.modelBox=null;this.modelSize=null;this.modelScale=1;this.bonePresentation='overlay';this.gltfAssetInfo=null;
