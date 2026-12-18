@@ -2963,7 +2963,8 @@ const LibLoader = {
           return original(name,type);
         };
       }else loader.setDecoderPath(new URL(CFG.DRACO_PATH,document.baseURI).href);
-      loader.setDecoderConfig({type:typeof WebAssembly==='object'?'wasm':'js'});
+      // Prefer the bundled JS decoder on Android WebView; it avoids intermittent WASM worker startup failures.
+      loader.setDecoderConfig({type:'js'});
       loader.setWorkerLimit(2);
       return loader;
     }).catch(error=>{this.dracoPromise=null;throw error;});
