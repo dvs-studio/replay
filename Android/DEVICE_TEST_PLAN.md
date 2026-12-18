@@ -106,3 +106,13 @@ web2apk: publish Android/site with the Pages workflow; wrap its deployment URL; 
 - [ ] Load a skinned model and verify Model only / Model + skeleton / Skeleton only; animate it and confirm the overlay follows the bones.
 - [ ] Test GLBs using KHR_texture_basisu, EXT_meshopt_compression, alphaMode MASK and BLEND foliage cards. Confirm leaf textures and cut-outs render correctly in desktop, standalone and Android.
 - [ ] Switch between these GLBs repeatedly and check that KTX2 workers, WebGL contexts, textures and bone geometry are disposed.
+
+## HTML project and GLB foliage verification (2026-12-18)
+1. Open a nested HTML page from an Android SAF folder. Confirm local CSS, JS, images, SVG, fonts and WASM load.
+2. Confirm both `css/site.css` (document-relative) and `/css/site.css` (project-root-relative) resolve.
+3. Open an HTML file whose name contains spaces, a plus sign, percent sign or non-ASCII characters; confirm all same-folder assets load.
+4. With Online ON (automatically enabled for a new HTML project), confirm HTTPS and HTTP CDN assets load; toggle Online OFF and confirm remote requests are blocked while local assets continue.
+5. Navigate between local HTML pages, use native Back, Recent, Home and Reload, and reopen a recent SAF file.
+6. Open a GLB with a skinned mesh; confirm Model only / Model + octahedral skeleton / Skeleton only options are enabled and update with the model.
+7. Open a foliage-heavy tree GLB; confirm leaf cards are double-sided and alpha-tested, then compare Android and desktop results. Check Model information for foliage materials repaired.
+8. Test a folder exceeding 20,000 entries; confirm status reports the bounded preflight and unindexed files still load via SAF fallback.

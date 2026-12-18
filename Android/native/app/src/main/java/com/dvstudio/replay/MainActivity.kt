@@ -43,6 +43,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -55,6 +56,8 @@ class MainActivity : Activity() {
     private var pendingFolderMessageId: String? = null
     private var pendingMediaReply: JavaScriptReplyProxy? = null
     private var pendingMediaMessageId: String? = null
+    private var pendingShowRecent = false
+    private val previewIndex = ConcurrentHashMap<String, DocumentFile>()
     private val preferences by lazy { getSharedPreferences("replay-directory", MODE_PRIVATE) }
 
     companion object {
@@ -91,6 +94,7 @@ class MainActivity : Activity() {
         }
         toolbar.addView(action("‹", "Back") { navigateBack(false) }, LinearLayout.LayoutParams(dp(42), dp(44)))
         toolbar.addView(action("⌂", "Replay home") { loadReplayHome() }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        toolbar.addView(action("★", "Recent files") { loadReplayRecent() }, LinearLayout.LayoutParams(dp(42), dp(44)))
         addressBar = EditText(this).apply {
             setSingleLine(true); hint = "Enter a website URL"; textSize = 13f
             setTextColor(Color.WHITE); setHintTextColor(Color.rgb(151, 160, 177))
@@ -120,7 +124,7 @@ class MainActivity : Activity() {
     private fun setOnlineMode(enabled: Boolean, refresh: Boolean = false) {
         preferences.edit().putBoolean(ONLINE_MODE_KEY, enabled).apply()
         if (::webView.isInitialized) {
-            webView.settings.mixedContentMode = if (enabled) WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE else WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webView.settings.mixedContentMode = if (enabled) WebSettings.MIXED_CONTENT_ALWAYS_ALLOW else WebSettings.MIXED_CONTENT_NEVER_ALLOW
             CookieManager.getInstance().setAcceptThirdPartyCookies(webView, enabled)
         }
         if (::onlineButton.isInitialized) onlineButton.text = if (enabled) "Online ON" else "Online OFF"
@@ -136,12 +140,22 @@ class MainActivity : Activity() {
         if (uri == null || uri.host.isNullOrBlank() || (uri.scheme != "http" && uri.scheme != "https")) { setBrowserStatus("Only HTTP and HTTPS web addresses are supported."); return }
         setOnlineMode(true); addressBar.clearFocus(); webView.loadUrl(uri.toString())
     }
-    private fun loadReplayHome() { addressBar.clearFocus(); webView.loadUrl(START_URL) }
+    private fun loadReplayHome() { pendingShowRecent = false; addressBar.clearFocus(); webView.loadUrl(START_URL) }
+    private fun loadReplayRecent() {
+        addressBar.clearFocus()
+        if (webView.url?.startsWith(BRIDGE_ORIGIN) == true) {
+            webView.evaluateJavascript("window.ReplayAndroidRecent ? window.ReplayAndroidRecent() : window.ReplayAndroidHome && window.ReplayAndroidHome()", null)
+        } else {
+            pendingShowRecent = true
+            webView.loadUrl(START_URL)
+        }
+    }
     private fun navigateBack(finishIfUnhandled: Boolean) {
         if (!::webView.isInitialized) return
         if (webView.canGoBack()) { webView.goBack(); return }
+        if (webView.url?.startsWith(BRIDGE_ORIGIN) != true) { loadReplayHome(); return }
         webView.evaluateJavascript("(function(){return window.ReplayAndroidHome ? window.ReplayAndroidHome() : false;})()") { result ->
-            if (finishIfUnhandled && result != "true") super.onBackPressed()
+            if (result != "true") loadReplayHome()
         }
     }
     private fun previewUrlForPath(path: String): String {
@@ -156,9 +170,11 @@ class MainActivity : Activity() {
             .setDomain(PREVIEW_HOST)
             .addPathHandler("/files/", ReadOnlyTreePathHandler())
             .addPathHandler("/media/", MediaStorePathHandler())
+            .addPathHandler("/", RootTreePathHandler())
             .build()
 
         webView.settings.apply {
+            cacheMode = WebSettings.LOAD_DEFAULT
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
@@ -209,7 +225,12 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String) {
                 updateAddressBar(url); progressBar.progress = 100; progressBar.visibility = ProgressBar.GONE
                 setBrowserStatus(if (url.startsWith(PREVIEW_ORIGIN)) "Local HTML page ready · ${if (isOnlineMode()) "online assets allowed" else "offline mode"}" else if (url.startsWith(BRIDGE_ORIGIN)) "Replay home · use Open folder for complete local HTML projects" else "Page ready · ${if (isOnlineMode()) "online mode" else "offline mode"}")
-                if (url.startsWith(BRIDGE_ORIGIN)) view.evaluateJavascript("window.ReplayAndroidResume && window.ReplayAndroidResume()", null)
+                if (url.startsWith(BRIDGE_ORIGIN)) {
+                    if (pendingShowRecent) {
+                        pendingShowRecent = false
+                        view.evaluateJavascript("window.ReplayAndroidRecent ? window.ReplayAndroidRecent() : window.ReplayAndroidResume && window.ReplayAndroidResume()", null)
+                    } else view.evaluateJavascript("window.ReplayAndroidResume && window.ReplayAndroidResume()", null)
+                }
             }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                 if (request.isForMainFrame) setBrowserStatus("Page load failed: ${error.description}")
@@ -220,7 +241,7 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (uri.host == "appassets.androidplatform.net" && uri.path?.startsWith("/assets/") == true) return false
-                if (uri.host == PREVIEW_HOST && (uri.path?.startsWith("/files/") == true || uri.path?.startsWith("/media/") == true)) return false
+                if (uri.host == PREVIEW_HOST) return false
                 if (uri.scheme == "https" || uri.scheme == "http") {
                     if (isOnlineMode()) return false
                     setBrowserStatus("Online mode is OFF · enable Online to navigate to this address.")
@@ -292,15 +313,25 @@ class MainActivity : Activity() {
         }
         if (method == "openLocalPreview") {
             val path = args.optString("path")
-            val file = resolveDocument(path)
-            val extension = file?.name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
-            if (file == null || !file.isFile || !file.canRead() || extension !in setOf("html", "htm", "xhtml")) {
-                replyProxy.postMessage(JSONObject().put("id", id).put("result", errorJson("HTML_NOT_FOUND", "Choose an HTML file inside the granted Android folder.")).toString())
-                return
-            }
-            val target = previewUrlForPath(path)
-            replyProxy.postMessage(JSONObject().put("id", id).put("result", JSONObject().put("ok", true).put("url", target)).toString())
-            webView.post { webView.loadUrl(target) }
+            Thread({
+                val indexResult = buildPreviewIndex()
+                val file = resolvePreviewDocument(path)
+                val extension = file?.name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
+                if (file == null || !file.isFile || !file.canRead() || extension !in setOf("html", "htm", "xhtml")) {
+                    replyProxy.postMessage(JSONObject().put("id", id).put("result", errorJson("HTML_NOT_FOUND", "Choose an HTML file inside the granted Android folder.")).toString())
+                    return@Thread
+                }
+                val target = previewUrlForPath(path)
+                runOnUiThread {
+                    setOnlineMode(true)
+                    setBrowserStatus("Project indexed · ${indexResult.first} local files · ${if (indexResult.second) "index limit reached" else "local assets ready"} · online resources ON")
+                    replyProxy.postMessage(JSONObject().put("id", id).put("result",
+                        JSONObject().put("ok", true).put("url", target)
+                            .put("indexedFiles", indexResult.first).put("truncated", indexResult.second)
+                    ).toString())
+                    webView.loadUrl(target)
+                }
+            }, "replay-html-project-preflight").start()
             return
         }
         val result = when (method) {
@@ -430,6 +461,7 @@ class MainActivity : Activity() {
             runCatching { contentResolver.releasePersistableUriPermission(uri, flags) }
         }
         preferences.edit().remove(DIRECTORY_KEY).remove(DIRECTORY_FLAGS_KEY).apply()
+        previewIndex.clear()
         return JSONObject().put("ok", true).put("released", true)
     }
 
@@ -750,53 +782,97 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun buildPreviewIndex(): Pair<Int, Boolean> {
+        previewIndex.clear()
+        val root = rootDocument()?.takeIf { it.canRead() && it.isDirectory } ?: return 0 to false
+        val pending = java.util.ArrayDeque<Pair<DocumentFile, String>>()
+        pending.add(root to "")
+        var indexed = 0
+        var truncated = false
+        val maxFiles = 20000
+        val maxDepth = 28
+        while (pending.isNotEmpty() && indexed < maxFiles) {
+            val (directory, parent) = pending.removeLast()
+            val children = runCatching { directory.listFiles() }.getOrDefault(emptyArray())
+            for (child in children) {
+                val name = child.name ?: continue
+                if (name.isBlank() || name == "." || name == ".." || name.contains('/') || name.contains('\\')) continue
+                val relative = if (parent.isBlank()) name else "$parent/$name"
+                previewIndex[relative.lowercase(Locale.ROOT)] = child
+                indexed++
+                val depth = relative.count { it == '/' } + 1
+                if (child.isDirectory && depth < maxDepth) pending.add(child to relative)
+                if (indexed >= maxFiles) { truncated = true; break }
+            }
+        }
+        if (pending.isNotEmpty()) truncated = true
+        return indexed to truncated
+    }
+
+    private fun normalizePreviewPath(path: String): String? {
+        // WebViewAssetLoader passes Uri.getPath() to PathHandler; it is already percent-decoded.
+        val value = path.trimStart('/')
+        if (value.isBlank() || value.contains('\\') || value.contains('\u0000')) return null
+        val segments = value.split('/')
+        if (segments.any { it.isBlank() || it == "." || it == ".." }) return null
+        return segments.joinToString("/")
+    }
+
+    private fun resolvePreviewDocument(path: String): DocumentFile? {
+        val normalized = normalizePreviewPath(path) ?: return null
+        return previewIndex[normalized.lowercase(Locale.ROOT)]
+            ?.takeIf { it.isFile && it.canRead() }
+            ?: resolveDocument(normalized)
+    }
+
+    private fun serveTreeAsset(path: String): WebResourceResponse {
+        val normalized = normalizePreviewPath(path)
+            ?: return errorResponse(400, "Bad Request", "Invalid local asset path.")
+        val file = resolvePreviewDocument(normalized)
+            ?: return errorResponse(404, "Not Found", "Local asset not found: $normalized")
+        if (!file.isFile || !file.canRead()) {
+            return errorResponse(403, "Forbidden", "This local item is not readable.")
+        }
+        val extension = (file.name ?: "").substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val mime = explicitMime(extension)
+            ?: file.type?.takeUnless { it == "application/octet-stream" }
+            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+            ?: "application/octet-stream"
+        val textMime = mime.startsWith("text/") || mime in setOf(
+            "application/xhtml+xml", "application/javascript", "text/javascript",
+            "application/json", "application/xml", "application/manifest+json", "image/svg+xml"
+        )
+        val headers = linkedMapOf(
+            "Cache-Control" to "no-store",
+            "X-Content-Type-Options" to "nosniff"
+        )
+        if (extension in setOf("html", "htm", "xhtml")) {
+            val remoteSources = if (isOnlineMode()) " https: http:" else ""
+            val remoteConnect = if (isOnlineMode()) " https: http: wss: ws:" else ""
+            headers["Content-Security-Policy"] =
+                "default-src 'self' data: blob:$remoteSources; " +
+                "img-src 'self' data: blob:$remoteSources; media-src 'self' data: blob:$remoteSources; " +
+                "style-src 'self' 'unsafe-inline' data: blob:$remoteSources; " +
+                "script-src 'self' 'unsafe-inline' blob: 'wasm-unsafe-eval' 'unsafe-eval'$remoteSources; " +
+                "font-src 'self' data: blob:$remoteSources; connect-src 'self' data: blob:$remoteConnect; " +
+                "worker-src 'self' blob: data:$remoteSources; frame-src 'self' data: blob:$remoteSources; " +
+                "manifest-src 'self' data:$remoteSources; object-src 'none'; base-uri 'self' https: http:; " +
+                "form-action 'self' https: http:"
+            headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        }
+        val stream = runCatching { contentResolver.openInputStream(file.uri) }.getOrNull()
+            ?: return errorResponse(404, "Not Found", "Android could not read this local asset.")
+        return WebResourceResponse(mime, if (textMime) "UTF-8" else null, 200, "OK", headers, stream)
+    }
+
     private inner class ReadOnlyTreePathHandler : WebViewAssetLoader.PathHandler {
+        override fun handle(path: String): WebResourceResponse = serveTreeAsset(path)
+    }
+
+    private inner class RootTreePathHandler : WebViewAssetLoader.PathHandler {
         override fun handle(path: String): WebResourceResponse {
-            val decoded = Uri.decode(path)
-            if (decoded.contains('\\') || decoded.contains('\u0000')) {
-                return errorResponse(400, "Bad Request", "Invalid local path.")
-            }
-            val segments = decoded.split('/').filter { it.isNotEmpty() }
-            if (segments.isEmpty() || segments.any { it == "." || it == ".." }) {
-                return errorResponse(400, "Bad Request", "Invalid local path.")
-            }
-            val file = resolveDocument(segments.joinToString("/"))
-                ?: return errorResponse(404, "Not Found", "The selected local file was not found.")
-            if (!file.isFile || !file.canRead()) {
-                return errorResponse(403, "Forbidden", "This local item is not readable.")
-            }
-            val extension = (file.name ?: "").substringAfterLast('.', "").lowercase(Locale.ROOT)
-            // Storage providers often label .js/.css/.wasm as generic or incorrect MIME types.
-            // Prefer a known extension mapping so WebView's nosniff policy does not reject local assets.
-            val mime = explicitMime(extension)
-                ?: file.type?.takeUnless { it == "application/octet-stream" }
-                ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-                ?: "application/octet-stream"
-            val textMime = mime.startsWith("text/") || mime in setOf(
-                "application/xhtml+xml", "application/javascript", "text/javascript",
-                "application/json", "application/xml", "image/svg+xml"
-            )
-            val headers = linkedMapOf(
-                "Cache-Control" to "no-store",
-                "X-Content-Type-Options" to "nosniff"
-            )
-            if (extension in setOf("html", "htm", "xhtml")) {
-                val remoteSources = if (isOnlineMode()) " https: http:" else ""
-                val evalSource = if (isOnlineMode()) " 'unsafe-eval'" else ""
-                headers["Content-Security-Policy"] =
-                    "default-src 'self' data: blob:$remoteSources; " +
-                    "img-src 'self' data: blob:$remoteSources; media-src 'self' data: blob:$remoteSources; " +
-                    "style-src 'self' 'unsafe-inline' data: blob:$remoteSources; " +
-                    "script-src 'self' 'unsafe-inline' blob: 'wasm-unsafe-eval'$evalSource$remoteSources; " +
-                    "font-src 'self' data: blob:$remoteSources; connect-src 'self' data: blob:$remoteSources; " +
-                    "worker-src 'self' blob: data:$remoteSources; frame-src 'self' data: blob:$remoteSources; " +
-                    "manifest-src 'self' data:$remoteSources; object-src 'none'; base-uri 'self' https: http:; " +
-                    "form-action 'self' https: http:"
-                headers["Referrer-Policy"] = "no-referrer"
-            }
-            val stream = runCatching { contentResolver.openInputStream(file.uri) }.getOrNull()
-                ?: return errorResponse(404, "Not Found", "Android could not read this local file.")
-            return WebResourceResponse(mime, if (textMime) "UTF-8" else null, 200, "OK", headers, stream)
+            val relative = path.ifBlank { "index.html" }
+            return serveTreeAsset(relative)
         }
     }
 

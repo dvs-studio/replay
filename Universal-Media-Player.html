@@ -5022,6 +5022,31 @@ Viewers.model = {
     });
     return mode;
   },
+  repairFoliageMaterials(root){
+    const THREE=this.THREE;
+    const foliageName=/(?:leaf|leaves|foliage|frond|grass|needle|plant|petal|fern)/i;
+    let repaired=0;
+    root.traverse(object=>{
+      if(!object.isMesh)return;
+      const meshName=String(object.name||'')+' '+String(object.userData&&object.userData.name||'');
+      const materials=Array.isArray(object.material)?object.material:[object.material];
+      materials.forEach(material=>{
+        if(!material)return;
+        const materialName=String(material.name||'')+' '+String(material.userData&&material.userData.name||'');
+        if(!foliageName.test(meshName+' '+materialName))return;
+        if(material.map||material.alphaMap){
+          material.side=THREE.DoubleSide;
+          if(!(Number(material.alphaTest)>0))material.alphaTest=.38;
+          material.needsUpdate=true;
+          material.userData=material.userData||{};
+          material.userData.__replayFoliageCardRepair='double-sided alpha mask';
+          repaired++;
+        }
+      });
+    });
+    this.foliageRepairCount=repaired;
+    return repaired;
+  },
   prepareMaterials(root){
     const THREE=this.THREE;
     const textureKeys=['map','normalMap','roughnessMap','metalnessMap','aoMap','lightMap','alphaMap','emissiveMap',
@@ -5094,8 +5119,12 @@ Viewers.model = {
   },
   createBoneDisplay(root){
     this.clearBoneDisplay();
-    const THREE=this.THREE,bones=[];
-    root.traverse(node=>{if(node.isBone)bones.push(node);});
+    const THREE=this.THREE,bones=[],seen=new Set();
+    const addBone=bone=>{if(bone&&bone.isBone&&!seen.has(bone.uuid)){seen.add(bone.uuid);bones.push(bone);}};
+    root.traverse(node=>{
+      if(node.isBone)addBone(node);
+      if(node.isSkinnedMesh&&node.skeleton&&Array.isArray(node.skeleton.bones))node.skeleton.bones.forEach(addBone);
+    });
     if(!bones.length)return;
     this.boneDisplayGroup=new THREE.Group();
     this.boneDisplayGroup.name='Replay octahedral bone overlay';
@@ -5157,7 +5186,7 @@ Viewers.model = {
     this.clearBoneDisplay();
     if(this.root){this.restoreSurfaceState();this.disposeSurfaceState();this.scene.remove(this.root);disposeTree(this.root);}
     this.geometryNormalsAuthored=new WeakMap();
-    this.root=object;this.prepareMaterials(object);this.captureSurfaceState(object);object.updateMatrixWorld(true);
+    this.root=object;this.prepareMaterials(object);this.repairFoliageMaterials(object);this.captureSurfaceState(object);object.updateMatrixWorld(true);
     let bounds=new THREE.Box3().setFromObject(object);
     if(bounds.isEmpty())object.traverse(node=>{if(node.isBone){const point=new THREE.Vector3();node.getWorldPosition(point);bounds.expandByPoint(point);}});
     if(bounds.isEmpty())bounds.set(new THREE.Vector3(-.5,-.5,-.5),new THREE.Vector3(.5,.5,.5));
