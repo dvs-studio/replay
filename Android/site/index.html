@@ -2672,7 +2672,7 @@ const CFG = {
   IMAGE_EXT: ['jpg','jpeg','png','gif','webp','avif','bmp','svg','ico','tiff','tif','apng','jfif'],
   VIDEO_EXT: ['mp4','m4v','webm','ogg','ogv','mov','avi','mkv','wmv','mpg','mpeg','3gp','weba'],
   AUDIO_EXT: ['mp3','wav','ogg','oga','aac','m4a','flac','opus','mid','midi'],
-  MODEL_EXT: ['glb','gltf','obj','mtl','stl','ply','fbx','bvh','3ds','lwo','lws','usdz','usd','dae','amf','3dm'],
+  MODEL_EXT: ['glb','gltf','obj','stl','ply','fbx','bvh','3ds','lwo','lws','usdz','usd','dae','amf','3dm'],
   HTML_EXT: ['html','htm','xhtml'],
   HTML_ASSET_EXT: ['css','js','mjs','json','txt','xml','svg','woff','woff2','ttf','otf','ico','map'],
   PANO_HINT: /(360|pano|equi|vr\b|immersive|_2x1)/i,
@@ -2872,7 +2872,7 @@ const Diag = {
       gpu:g.renderer, maxTex:g.maxTexSize,
       cores:navigator.hardwareConcurrency||'?', ram:navigator.deviceMemory?navigator.deviceMemory+' GB':'?',
       secure:(location.protocol==='file:'?'file:// (some APIs restricted)':location.protocol),
-      dirPicker: typeof window.showDirectoryPicker==='function' || !!(window.WtaDirectory&&window.WtaDirectory.pick) || !!(window.ReplayDirectory&&window.ReplayDirectory.pick) || !!(window.ReplayBridge&&typeof window.ReplayBridge.postMessage==='function'),
+      dirPicker: typeof window.showDirectoryPicker==='function' || !!(window.ReplayDirectory&&window.ReplayDirectory.pick) || !!(window.ReplayBridge&&typeof window.ReplayBridge.postMessage==='function'),
       fsApi: typeof document.fullscreenEnabled!=='undefined' || typeof document.webkitFullscreenEnabled!=='undefined',
       gyro: typeof DeviceOrientationEvent!=='undefined',
       gyroPerm: typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function',
@@ -2955,7 +2955,7 @@ const LibLoader = {
           if(name==='draco_decoder.js')return Promise.resolve(decodeEmbeddedVendor(fallback));
           return original(name,type);
         };
-      }else loader.setDecoderPath(CFG.DRACO_PATH);
+      }else loader.setDecoderPath(new URL(CFG.DRACO_PATH,document.baseURI).href);
       loader.setDecoderConfig({type:typeof WebAssembly==='object'?'wasm':'js'});
       loader.setWorkerLimit(2);
       return loader;
@@ -3385,7 +3385,7 @@ function visibleEntries(){
   });
   return list;
 }
-function kindIcon(e){ return { image:'IMAGE', video:'VIDEO', audio:'AUDIO', model:'MODEL3D', other:'FILE' }[e.kind]||'FILE'; }
+function kindIcon(e){ return { image:'IMAGE', video:'VIDEO', audio:'AUDIO', model:'MODEL3D', html:'BROWSER', other:'FILE' }[e.kind]||'FILE'; }
 function renderBrowser(){
   const grid=$('#mediaGrid'); grid.innerHTML='';
   grid.classList.toggle('list', State.settings.view==='list');
@@ -3551,7 +3551,7 @@ function htmlMimeForExtension(extension){
   return ({html:'text/html',htm:'text/html',xhtml:'application/xhtml+xml',css:'text/css',js:'text/javascript',mjs:'text/javascript',json:'application/json',txt:'text/plain',xml:'application/xml',svg:'image/svg+xml',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',otf:'font/otf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',avif:'image/avif',mp4:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',wav:'audio/wav',glb:'model/gltf-binary',gltf:'model/gltf+json'})[extension]||'application/octet-stream';
 }
 function installReplayDirectoryAdapter(){
-  if(window.WtaDirectory||window.ReplayDirectory||!window.ReplayBridge||typeof window.ReplayBridge.postMessage!=='function')return;
+  if(window.ReplayDirectory||!window.ReplayBridge||typeof window.ReplayBridge.postMessage!=='function')return;
   let sequence=0;
   const pending=new Map();
   window.ReplayBridge.addEventListener('message',event=>{
@@ -3813,7 +3813,7 @@ async function showDirectoryPickerFlow(mode){
   const replaceSession=(mode||NEXT_PICK_MODE)!=='append';
   try{
     installReplayDirectoryAdapter();
-    const bridgeApi=window.WtaDirectory||window.ReplayDirectory;
+    const bridgeApi=window.ReplayDirectory;
     if(typeof window.showDirectoryPicker==='function' && !bridgeApi){
       const dir=await window.showDirectoryPicker();
       const files=[],paths=[];
@@ -4213,6 +4213,7 @@ function buildController(entry, viewer){
     main.append(el('div',{class:'spacer'}));
     main.append(cBtn('FULLSCR','Fullscreen (F)',()=>Fullscreen.toggle()));
     opts.append(cBtn('RESETCAM','Reset orientation',()=>ctx.resetCamera()));
+    appendMediaTurntable(opts,ctx);
     const hz=cBtn('HORIZON','Horizon lock',()=>{ const on=ctx.toggleHorizon(); hz.classList.toggle('on',on); });
     hz.classList.toggle('on', State.settings.horizonLock); opts.append(hz);
     const gy=cBtn('GYRO','Gyroscope navigation',()=>ctx.toggleGyro().then(ok=>{ gy.classList.toggle('on',ok===true); toast(ok===true?'Gyroscope enabled':(ok===false?'Gyroscope unavailable / denied':'Gyroscope off')); }));
@@ -4317,7 +4318,7 @@ function buildController(entry, viewer){
       mtlSelect.addEventListener('change',()=>{
         Viewers.model.reloadOBJWithMaterial(mtlSelect.value).catch(error=>toast('Could not apply MTL: '+((error&&error.message)||error),4200));
       });
-      const browseMtl=el('button',{class:'btn',type:'button',text:'Choose MTL…',title:'Select an MTL file manually',onclick:()=>Viewers.model.chooseOBJMtl()});
+      const browseMtl=el('button',{class:'btn',type:'button',text:'Add MTL / textures…',title:'Select material libraries and texture images',onclick:()=>Viewers.model.chooseOBJMtl()});
       mtlRow.append(mtlSelect,browseMtl);opts.append(mtlRow);
       if(!mtlCandidates.length)opts.append(el('div',{class:'hintLine',text:'No sibling .mtl file found. Add the MTL beside the OBJ or choose one manually.'}));
     }
@@ -4861,7 +4862,7 @@ function flashOSD(text){
 // optional stereoscopic output handled by the Stereo module.
 Viewers.pano = {
   renderer:null, scene:null, camera:null, mesh:null, video:null, tex:null,
-  raf:null, yaw:0, pitch:0, fov:75, bound:false, cleanupFns:[], gyroOn:false, gyroHandler:null,
+  raf:null, yaw:0, pitch:0, fov:75, bound:false, cleanupFns:[], gyroOn:false, gyroHandler:null, spin:false, spinSpeed:20, spinDirection:1, spinLast:0,
   mount(entry){
     const canvas=$('#panoCanvas');
     canvas.classList.remove('hidden');
@@ -4979,6 +4980,8 @@ Viewers.pano = {
   startLoop(){
     cancelAnimationFrame(this.raf);
     const loop=()=>{
+      const now=performance.now();
+      if(this.spin){if(this.spinLast)this.yaw+=(now-this.spinLast)/1000*this.spinSpeed*this.spinDirection*Math.PI/180;this.spinLast=now;}else this.spinLast=0;
       const q=new this.THREE.Quaternion();
       const e=new this.THREE.Euler(this.pitch,this.yaw,0,'YXZ');
       this.camera.quaternion.setFromEuler(e);
@@ -5000,6 +5003,11 @@ Viewers.pano = {
       panBy(dx,dy){ self.applyLook(dx*.004,dy*.004); },
       zoomBy(d){ self.setFov(self.fov-d*8); },
       resetCamera(){ self.yaw=0; self.pitch=0; self.setFov(State.settings.fovDefault||75); },
+      toggleSpin(){self.spin=!self.spin;self.spinLast=0;return self.spin;},
+      spinning:()=>self.spin,
+      setTurntableSpeed(value){self.spinSpeed=Math.max(5,Math.min(120,Number(value)||20));return self.spinSpeed;},
+      turntableSpeed:()=>self.spinSpeed,
+      reverseTurntable(){self.spinDirection*=-1;return self.spinDirection;},
       toggleHorizon(){ State.settings.horizonLock=!State.settings.horizonLock; saveSettings(); return State.settings.horizonLock; },
       cycleProjection(){
         const order=['rectilinear','littleplanet'];
@@ -5095,7 +5103,7 @@ Viewers.pano = {
     if (this.tex){ this.tex.dispose(); this.tex=null; }
     if (this.mesh){ this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
     if (this.renderer){ this.renderer.dispose(); }
-    this.renderer=null; this.scene=null; this.camera=null; this.mesh=null; this.ctx=null;
+    this.renderer=null; this.scene=null; this.camera=null; this.mesh=null; this.ctx=null; this.spin=false;this.spinLast=0;
     this.baseUV=null; this.yaw=0; this.pitch=0; this.fov=State.settings.fovDefault||75;
     $('#panoCanvas').classList.add('hidden');
   }
@@ -5267,21 +5275,20 @@ Viewers.model = {
     return (this.objMtlCandidates||[]).map(candidate=>({key:candidate.key,name:candidate.name}));
   },
   chooseOBJMtl(){
-    const input=document.createElement('input');input.type='file';input.accept='.mtl,text/plain';
+    const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='.mtl,image/*,.png,.jpg,.jpeg,.tga,.bmp,.webp,.tif,.tiff';
     input.onchange=()=>{
-      const file=input.files&&input.files[0];if(!file)return;
-      if(this.pickedMtlUrl)URL.revokeObjectURL(this.pickedMtlUrl);
-      this.pickedMtlUrl=URL.createObjectURL(file);
-      const candidate={key:'picked:'+file.name.toLowerCase(),name:file.name,url:this.pickedMtlUrl,file,picked:true};
-      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.picked).concat(candidate);
-      this.reloadOBJWithMaterial(candidate.key).catch(error=>toast('Could not apply selected MTL: '+((error&&error.message)||error),4200));
+      const files=input.files;if(!files||!files.length)return;
+      const added=addToLibrary(files,null,{replaceSession:false});
+      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.picked);
+      added.filter(item=>item.ext==='mtl').forEach(item=>this.objMtlCandidates.push({name:item.name,path:item.path,file:item.file,url:entryURL(item),picked:true}));
+      this.reloadOBJWithMaterial('__auto__').catch(error=>toast('Could not apply selected model dependencies: '+((error&&error.message)||error),4200));
     };
     input.click();
   },
   reloadOBJWithMaterial(key){
-    const entry=this.objEntry,url=this.objUrl,manager=this.objManager;
-    if(!entry||!url||!manager)return Promise.reject(new Error('The active OBJ session is no longer available.'));
-    return this.loadOBJ(url,manager,entry,key).then(object=>{
+    const entry=this.objEntry,url=this.objUrl;
+    if(!entry||!url)return Promise.reject(new Error('The active OBJ session is no longer available.'));
+    return this.createNativeLoadingManager(entry).then(manager=>{this.objManager=manager;return this.loadOBJ(url,manager,entry,key);}).then(object=>{
       this.place(object);this.installAnimations(object);this.collectInfo(entry);this.buildCtx(entry);buildController(entry,'model');
       return object;
     });
@@ -5359,7 +5366,7 @@ Viewers.model = {
           if(!materialUrl){finish(null);return;}
           LibLoader.ensureUMD('MTLLoader').then(()=>{
             const materialLoader=new THREE.MTLLoader(manager);
-            try{materialLoader.setResourcePath(new URL('.',materialUrl).href);}catch(_){}
+            // The LoadingManager URL modifier resolves MTL texture paths relative to the selected model folder.
             materialLoader.load(materialUrl,creator=>finish(creator),undefined,error=>{
               console.warn('OBJ material library could not be loaded; showing geometry with fallback material.',error);
               finish(null);
@@ -5974,7 +5981,9 @@ const PlayerCore = {
     const added=addToLibrary(files, files&&files.__paths? files.__paths : null, opts);
     if (!added.length){ toast('No supported media found in that selection.'); return; }
     switchHome('browser');
-    setQueue(State.library.slice(), State.library.indexOf(added[0]));
+    const playable=State.library.filter(item=>item.ext!=='mtl');
+    const first=added.find(item=>item.ext==='obj')||added.find(item=>item.ext!=='mtl')||added[0];
+    setQueue(playable.length?playable:[first], Math.max(0,(playable.length?playable:[first]).indexOf(first)));
   },
   togglePlayCurrent(){
     const ctx=Viewers[State.activeViewer] && Viewers[State.activeViewer].ctx;
@@ -6203,7 +6212,7 @@ function wireGlobalEvents(){
     NEXT_PICK_MODE = 'replace';
     const files=e.target.files, paths=[]; Array.from(files).forEach(f=>paths.push(f.webkitRelativePath||f.name));
     const added=addToLibrary(files,paths,{ replaceSession });
-    if (added.length){ switchHome('browser'); openFromLibrary(added[0]); toast('Folder loaded: '+added.length+' media items'); }
+    if (added.length){ switchHome('browser'); const primary=added.find(item=>item.ext==='obj')||added.find(item=>item.ext!=='mtl')||added[0]; openFromLibrary(primary); toast('Folder loaded: '+added.length+' media items'); }
     e.target.value='';
   });
   // Hero buttons
