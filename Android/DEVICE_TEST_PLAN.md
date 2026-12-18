@@ -116,3 +116,12 @@ web2apk: publish Android/site with the Pages workflow; wrap its deployment URL; 
 6. Open a GLB with a skinned mesh; confirm Model only / Model + octahedral skeleton / Skeleton only options are enabled and update with the model.
 7. Open a foliage-heavy tree GLB; confirm leaf cards are double-sided and alpha-tested, then compare Android and desktop results. Check Model information for foliage materials repaired.
 8. Test a folder exceeding 20,000 entries; confirm status reports the bounded preflight and unindexed files still load via SAF fallback.
+
+
+## Additional acceptance tests — 2026-12-18
+- Open an HTML project whose entry page is nested two or more folders deep; verify relative and root-relative CSS, JS modules, images, fonts and WASM requests use the loopback HTTP origin.
+- Navigate between local HTML pages and verify Back, Home, Recent, URL, Go, Reload and Online controls.
+- Verify a local video or other ranged asset can be requested with HTTP byte ranges and that the server remains bound to loopback only.
+- Multi-select OBJ + one or more MTL files + texture images; verify automatic MTL matching and texture resolution. Also test missing sidecars, then use Add MTL / textures.
+- Test 360° photo and video turntable on/off, speed changes, and interaction with manual camera movement.
+- Test compressed GLB assets requiring Draco on physical Android, with both WebAssembly and JS decoder fallback environments.
