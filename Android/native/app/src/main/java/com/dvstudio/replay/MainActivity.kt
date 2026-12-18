@@ -42,6 +42,12 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URI
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -58,6 +64,8 @@ class MainActivity : Activity() {
     private var pendingMediaMessageId: String? = null
     private var pendingShowRecent = false
     private val previewIndex = ConcurrentHashMap<String, DocumentFile>()
+    @Volatile private var localHttpServer: ServerSocket? = null
+    @Volatile private var localHttpThread: Thread? = null
     private val preferences by lazy { getSharedPreferences("replay-directory", MODE_PRIVATE) }
 
     companion object {
@@ -86,37 +94,45 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
     private fun buildNativeBrowserShell() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(9, 12, 19)) }
-        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(4), dp(4), dp(4)); setBackgroundColor(Color.rgb(16, 21, 31)) }
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), dp(5), dp(6), dp(5)); setBackgroundColor(Color.rgb(16, 21, 31)) }
         fun action(label: String, description: String, onClick: () -> Unit): Button = Button(this).apply {
-            text = label; contentDescription = description; textSize = 14f; isAllCaps = false
-            minWidth = dp(38); minimumWidth = dp(38); minHeight = dp(42); minimumHeight = dp(42)
+            text = label; contentDescription = description; textSize = 12f; isAllCaps = false
+            minWidth = dp(48); minimumWidth = dp(48); minHeight = dp(46); minimumHeight = dp(46)
             setPadding(dp(5), 0, dp(5), 0); setOnClickListener { onClick() }
+            setTextColor(Color.WHITE)
         }
-        toolbar.addView(action("‹", "Back") { navigateBack(false) }, LinearLayout.LayoutParams(dp(42), dp(44)))
-        toolbar.addView(action("⌂", "Replay home") { loadReplayHome() }, LinearLayout.LayoutParams(dp(42), dp(44)))
-        toolbar.addView(action("★", "Recent files") { loadReplayRecent() }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        val navRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        listOf(
+            action("‹ Back", "Back") { navigateBack(false) },
+            action("⌂ Home", "Replay home") { loadReplayHome() },
+            action("★ Recent", "Recent files") { loadReplayRecent() },
+            action("↻ Reload", "Reload current page") { webView.reload() }
+        ).forEach { button -> navRow.addView(button, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(3) }) }
+        toolbar.addView(navRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        val addressRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         addressBar = EditText(this).apply {
-            setSingleLine(true); hint = "Enter a website URL"; textSize = 13f
+            setSingleLine(true); hint = "URL or local HTML project"; textSize = 13f
             setTextColor(Color.WHITE); setHintTextColor(Color.rgb(151, 160, 177))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_ACTION_GO; setPadding(dp(8), 0, dp(8), 0); setSelectAllOnFocus(true)
+            imeOptions = EditorInfo.IME_ACTION_GO; setPadding(dp(10), 0, dp(10), 0); setSelectAllOnFocus(true)
+            setBackgroundColor(Color.rgb(28, 35, 49))
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) { loadAddressBarUrl(); true } else false
             }
         }
-        toolbar.addView(addressBar, LinearLayout.LayoutParams(0, dp(42), 1f))
-        toolbar.addView(action("Go", "Open entered URL") { loadAddressBarUrl() }, LinearLayout.LayoutParams(dp(44), dp(44)))
-        onlineButton = action("Online OFF", "Toggle remote HTML assets") {
+        addressRow.addView(addressBar, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(4) })
+        addressRow.addView(action("Go", "Open entered URL") { loadAddressBarUrl() }, LinearLayout.LayoutParams(dp(54), dp(46)).apply { marginEnd = dp(3) })
+        onlineButton = action("Online", "Toggle remote HTML assets") {
             val enabled = !isOnlineMode(); setOnlineMode(enabled)
-            if (webView.url?.startsWith(PREVIEW_ORIGIN) == true || webView.url?.startsWith("http://") == true || webView.url?.startsWith("https://") == true) webView.reload()
+            if (webView.url?.startsWith("http://127.0.0.1:") == true || webView.url?.startsWith("https://") == true) webView.reload()
         }
-        toolbar.addView(onlineButton, LinearLayout.LayoutParams(dp(88), dp(44)))
-        toolbar.addView(action("↻", "Reload current page") { webView.reload() }, LinearLayout.LayoutParams(dp(42), dp(44)))
-        root.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        addressRow.addView(onlineButton, LinearLayout.LayoutParams(dp(82), dp(46)))
+        toolbar.addView(addressRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        root.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(102)))
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0; visibility = ProgressBar.GONE }
         root.addView(progressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
-        statusLabel = TextView(this).apply { textSize = 10f; setTextColor(Color.rgb(166, 179, 199)); setPadding(dp(8), 0, dp(8), 0); gravity = Gravity.CENTER_VERTICAL; text = "Replay · local files stay on this device" }
-        root.addView(statusLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(19)))
+        statusLabel = TextView(this).apply { textSize = 11f; setTextColor(Color.rgb(166, 179, 199)); setPadding(dp(10), 0, dp(10), 0); gravity = Gravity.CENTER_VERTICAL; text = "Replay · local files stay on this device" }
+        root.addView(statusLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)))
         root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root); setOnlineMode(isOnlineMode(), refresh = false)
     }
@@ -212,7 +228,8 @@ class MainActivity : Activity() {
                 }
                 val remoteScheme = request.url.scheme == "http" || request.url.scheme == "https"
                 val localAppHost = request.url.host == "appassets.androidplatform.net"
-                if (remoteScheme && !localAppHost && !isOnlineMode()) {
+                val localHttpHost = request.url.host == "127.0.0.1" || request.url.host == "localhost"
+                if (remoteScheme && !localAppHost && !localHttpHost && !isOnlineMode()) {
                     return errorResponse(403, "Blocked", "Remote resources are disabled. Turn Online ON to load this asset.")
                 }
                 return assetLoader.shouldInterceptRequest(request.url)
@@ -241,7 +258,7 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (uri.host == "appassets.androidplatform.net" && uri.path?.startsWith("/assets/") == true) return false
-                if (uri.host == PREVIEW_HOST) return false
+                if (uri.host == PREVIEW_HOST || uri.host == "127.0.0.1" || uri.host == "localhost") return false
                 if (uri.scheme == "https" || uri.scheme == "http") {
                     if (isOnlineMode()) return false
                     setBrowserStatus("Online mode is OFF · enable Online to navigate to this address.")
@@ -321,7 +338,7 @@ class MainActivity : Activity() {
                     replyProxy.postMessage(JSONObject().put("id", id).put("result", errorJson("HTML_NOT_FOUND", "Choose an HTML file inside the granted Android folder.")).toString())
                     return@Thread
                 }
-                val target = previewUrlForPath(path)
+                val target = startLocalHttpServer(path)
                 runOnUiThread {
                     setOnlineMode(true)
                     setBrowserStatus("Project indexed · ${indexResult.first} local files · ${if (indexResult.second) "index limit reached" else "local assets ready"} · online resources ON")
@@ -782,6 +799,144 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun startLocalHttpServer(path: String): String {
+        val port = ensureLocalHttpServer()
+        val safePath = path.split('/').filter { it.isNotEmpty() }.joinToString("/") { Uri.encode(it) }
+        return "http://127.0.0.1:$port/$safePath"
+    }
+
+    @Synchronized
+    private fun ensureLocalHttpServer(): Int {
+        localHttpServer?.takeIf { !it.isClosed }?.let { return it.localPort }
+        val server = ServerSocket(0, 24, InetAddress.getByName("127.0.0.1"))
+        localHttpServer = server
+        localHttpThread = Thread({
+            while (!server.isClosed) {
+                try {
+                    val client = server.accept()
+                    Thread({ serveLocalHttpClient(client) }, "replay-http-client").apply { isDaemon = true; start() }
+                } catch (_: Exception) {
+                    if (!server.isClosed) continue
+                }
+            }
+        }, "replay-local-http").apply { isDaemon = true; start() }
+        return server.localPort
+    }
+
+    private fun serveLocalHttpClient(client: Socket) {
+        client.use { socket ->
+            try {
+                socket.soTimeout = 20000
+                val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.ISO_8859_1))
+                val requestLine = reader.readLine() ?: return
+                val parts = requestLine.split(' ', limit = 3)
+                if (parts.size < 2) return
+                val method = parts[0].uppercase(Locale.ROOT)
+                val headers = mutableMapOf<String, String>()
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                    val colon = line.indexOf(':')
+                    if (colon > 0) headers[line.substring(0, colon).trim().lowercase(Locale.ROOT)] = line.substring(colon + 1).trim()
+                }
+                if (method != "GET" && method != "HEAD") {
+                    writeHttpError(socket, 405, "Method Not Allowed", "Only GET and HEAD are supported.")
+                    return
+                }
+                val target = parts[1].substringBefore('?').substringBefore('#')
+                val encodedPath = runCatching { URI("http://127.0.0.1$target").rawPath ?: "/" }.getOrDefault("/")
+                val decodedPath = Uri.decode(encodedPath.trimStart('/')).ifBlank { "index.html" }
+                val normalized = normalizePreviewPath(decodedPath)
+                if (normalized == null) {
+                    writeHttpError(socket, 400, "Bad Request", "Invalid local project path.")
+                    return
+                }
+                val file = resolvePreviewDocument(normalized)
+                if (file == null || !file.isFile || !file.canRead()) {
+                    writeHttpError(socket, 404, "Not Found", "Local project asset not found: $normalized")
+                    return
+                }
+                val extension = (file.name ?: normalized).substringAfterLast('.', "").lowercase(Locale.ROOT)
+                val mime = explicitMime(extension)
+                    ?: file.type?.takeUnless { it == "application/octet-stream" }
+                    ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                    ?: "application/octet-stream"
+                val total = file.length().coerceAtLeast(0L)
+                val rangeHeader = headers["range"]
+                var start = 0L
+                var end = if (total > 0) total - 1 else -1L
+                var status = 200
+                var reason = "OK"
+                if (!rangeHeader.isNullOrBlank() && total > 0) {
+                    val match = Regex("^bytes=(\\d*)-(\\d*)$").find(rangeHeader.trim())
+                    if (match != null) {
+                        start = match.groupValues[1].toLongOrNull() ?: 0L
+                        end = match.groupValues[2].toLongOrNull() ?: (total - 1)
+                        if (start >= total || end < start) {
+                            writeHttpError(socket, 416, "Range Not Satisfiable", "Requested byte range is outside the file.")
+                            return
+                        }
+                        end = end.coerceAtMost(total - 1)
+                        status = 206; reason = "Partial Content"
+                    }
+                }
+                val responseLength = if (total > 0) (end - start + 1).coerceAtLeast(0L) else -1L
+                val output = socket.getOutputStream()
+                val responseHeaders = linkedMapOf(
+                    "Content-Type" to mime,
+                    "Accept-Ranges" to "bytes",
+                    "Cache-Control" to "no-store",
+                    "Connection" to "close",
+                    "X-Content-Type-Options" to "nosniff",
+                    "Access-Control-Allow-Origin" to "*"
+                )
+                if (responseLength >= 0) responseHeaders["Content-Length"] = responseLength.toString()
+                if (status == 206) responseHeaders["Content-Range"] = "bytes $start-$end/$total"
+                if (extension in setOf("html", "htm", "xhtml")) {
+                    val remote = if (isOnlineMode()) " https: http:" else ""
+                    val connect = if (isOnlineMode()) " https: http: wss: ws:" else ""
+                    responseHeaders["Content-Security-Policy"] =
+                        "default-src 'self' data: blob:$remote; img-src 'self' data: blob:$remote; media-src 'self' data: blob:$remote; " +
+                        "style-src 'self' 'unsafe-inline' data: blob:$remote; script-src 'self' 'unsafe-inline' blob: 'wasm-unsafe-eval' 'unsafe-eval'$remote; " +
+                        "font-src 'self' data: blob:$remote; connect-src 'self' data: blob:$connect; worker-src 'self' blob: data:$remote; " +
+                        "frame-src 'self' data: blob:$remote; manifest-src 'self' data:$remote; object-src 'none'; base-uri 'self' https: http:; form-action 'self' https: http:"
+                    responseHeaders["Referrer-Policy"] = "strict-origin-when-cross-origin"
+                }
+                val head = buildString {
+                    append("HTTP/1.1 $status $reason\r\n")
+                    responseHeaders.forEach { (name, value) -> append("$name: $value\r\n") }
+                    append("\r\n")
+                }
+                output.write(head.toByteArray(Charsets.ISO_8859_1)); output.flush()
+                if (method == "HEAD") return
+                val input = contentResolver.openInputStream(file.uri) ?: return
+                input.use { stream ->
+                    if (start > 0) skipFully(stream, start)
+                    val buffer = ByteArray(64 * 1024)
+                    var remaining = responseLength
+                    while (true) {
+                        val wanted = if (remaining >= 0) minOf(buffer.size.toLong(), remaining).toInt() else buffer.size
+                        if (wanted <= 0) break
+                        val count = stream.read(buffer, 0, wanted)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        if (remaining >= 0) remaining -= count
+                    }
+                    output.flush()
+                }
+            } catch (_: Exception) {
+                // Client navigation can cancel a resource request; the socket is closed by use{}.
+            }
+        }
+    }
+
+    private fun writeHttpError(socket: Socket, status: Int, reason: String, message: String) {
+        val bytes = message.toByteArray(Charsets.UTF_8)
+        val head = "HTTP/1.1 $status $reason\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+        val output = socket.getOutputStream()
+        output.write(head.toByteArray(Charsets.ISO_8859_1)); output.write(bytes); output.flush()
+    }
+
     private fun buildPreviewIndex(): Pair<Int, Boolean> {
         previewIndex.clear()
         val root = rootDocument()?.takeIf { it.canRead() && it.isDirectory } ?: return 0 to false
@@ -969,6 +1124,7 @@ class MainActivity : Activity() {
             webView.loadUrl("about:blank")
             webView.destroy()
         }
+        runCatching { localHttpServer?.close() }; localHttpServer = null
         super.onDestroy()
     }
 }
