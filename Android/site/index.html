@@ -5129,8 +5129,9 @@ Viewers.model = {
   animationPlaying:false,animationIndex:0,animationRoot:null,animationSpeed:1,
   boneDisplayGroup:null,boneGeometry:null,boneMaterial:null,boneVisuals:[],bonePresentation:'overlay',modelCameras:[],modelBox:null,modelSize:null,modelScale:1,
   surfaceStates:null,geometryNormalsAuthored:null,surfaceMode:'original',surfaceCreaseEnabled:false,surfaceCreaseAngle:30,surfacePreserveImportedSharp:true,
-  objEntry:null,objUrl:null,objManager:null,objMtlCandidates:[],selectedMtlKey:'__auto__',pickedMtlUrl:null,
+  objEntry:null,objUrl:null,objManager:null,objMtlCandidates:[],selectedMtlKey:'__auto__',pickedMtlUrl:null,modelEntry:null,dependencyPrompted:false,
   mount(entry){
+    this.modelEntry=entry;this.dependencyPrompted=false;
     const canvas=$('#modelCanvas');canvas.classList.remove('hidden');
     const parserKey=LibLoader.parserFor(entry.ext);
     if(!parserKey)return Promise.reject(new Error('No parser is available for .'+entry.ext+' files. Supported model and animation formats: GLB, glTF, OBJ, STL, PLY, 3DS, LWO, FBX and BVH.'));
@@ -5190,6 +5191,7 @@ Viewers.model = {
   },
   async createNativeLoadingManager(entry){
     const manager=new this.THREE.LoadingManager(),api=window.ReplayDirectory;
+    manager.onError=url=>this.promptForModelDependencies(url);
     const byPath=new Map(),byName=new Map(),nativeFiles=[];
     const key=value=>String(value||'').replace(/\\/g,'/').replace(/^\/+/, '').toLowerCase();
     const decode=value=>{try{return decodeURIComponent(value);}catch(_){return value;}};
@@ -5283,6 +5285,14 @@ Viewers.model = {
   },
   objMtlOptions(){
     return (this.objMtlCandidates||[]).map(candidate=>({key:candidate.key,name:candidate.name}));
+  },
+  promptForModelDependencies(url){
+    if(this.dependencyPrompted)return;this.dependencyPrompted=true;
+    const entry=this.modelEntry||this.objEntry||State.library[State.currentIndex];
+    const body=el('div',{class:'hintLine',text:'A model sidecar or texture could not be loaded'+(url?' ('+String(url).split('/').pop()+')':'')+'. Select the missing files or open the folder containing the model and its assets.'});
+    const choose=el('button',{class:'btn',text:'Choose files',onclick:()=>{Dialogs.close();entry&&entry.ext==='obj'?this.chooseOBJMtl():this.chooseModelDependencies();}});
+    const folder=el('button',{class:'btn',text:'Open folder',onclick:()=>{Dialogs.close();showDirectoryPickerFlow('append').then(()=>{const found=State.library.find(item=>entry&&item.name===entry.name&&item.kind==='model');if(found)openFromLibrary(found);}).catch(error=>toast('Folder selection failed: '+((error&&error.message)||error),4000));}});
+    Dialogs.open('Missing model assets',body,[choose,folder]);
   },
   chooseModelDependencies(){
     const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='*/*';
@@ -5388,7 +5398,7 @@ Viewers.model = {
             // The LoadingManager URL modifier resolves MTL texture paths relative to the selected model folder.
             materialLoader.load(materialUrl,creator=>finish(creator),undefined,error=>{
               console.warn('OBJ material library could not be loaded; showing geometry with fallback material.',error);
-              finish(null);
+              this.promptForModelDependencies(materialUrl);finish(null);
             });
           }).catch(error=>{
             console.warn('MTLLoader unavailable; showing OBJ geometry with fallback material.',error);
@@ -5915,7 +5925,7 @@ Viewers.model = {
     this.origMats=new Map();this.shading=0;this.spin=false;this.spinDirection=1;
     this.mixer=null;this.activeAction=null;this.animationClips=[];this.animationPlaying=false;this.animationRoot=null;
     this.modelCameras=[];this.modelBox=null;this.modelSize=null;this.modelScale=1;this.surfaceMode='original';this.surfaceStates=null;this.geometryNormalsAuthored=null;
-    this.objEntry=null;this.objUrl=null;this.objManager=null;this.objMtlCandidates=[];this.selectedMtlKey='__auto__';this.bonePresentation='overlay';
+    this.objEntry=null;this.objUrl=null;this.objManager=null;this.objMtlCandidates=[];this.selectedMtlKey='__auto__';this.modelEntry=null;this.dependencyPrompted=false;this.bonePresentation='overlay';
     $('#modelCanvas').classList.add('hidden');
   }
 };
