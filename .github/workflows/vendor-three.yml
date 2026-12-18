@@ -143,26 +143,33 @@ jobs:
           print("Standalone: %d app script(s), %d style block(s), %d embedded vendor libraries." %
                 (standalone_counts[0], standalone_counts[1], len(embedded_ids)))
           PY
+          check_file() {
+            if [[ ! -s "$1" ]]; then echo "VALIDATION ERROR: expected non-empty file $1"; exit 1; fi
+          }
+          check_marker() {
+            if ! grep -q "$2" "$1"; then echo "VALIDATION ERROR: marker '$2' missing from $1"; exit 1; fi
+          }
           for source in JS/three/three.umd.*.js; do
-            test -s "$source"
-            node --check "$source"
+            echo "Checking generated loader syntax: $source"
+            check_file "$source"
+            node --check "$source" || { echo "VALIDATION ERROR: JavaScript syntax failed in $source"; exit 1; }
           done
-          grep -q 'THREE.TDSLoader = TDSLoader' JS/three/three.umd.TDSLoader.js
-          grep -q 'THREE.LWOLoader = LWOLoader' JS/three/three.umd.LWOLoader.js
-          grep -q 'THREE.DRACOLoader = DRACOLoader' JS/three/three.umd.DRACOLoader.js
-          test -s JS/three/draco/gltf/draco_wasm_wrapper.js
-          test -s JS/three/draco/gltf/draco_decoder.wasm
-          test -s JS/three/draco/gltf/draco_decoder.js
-          grep -q 'vendor-DRACOLoader' Universal-Media-Player-Standalone.html
-          grep -q 'vendor-KTX2Loader' Universal-Media-Player-Standalone.html
-          grep -q 'vendor-MeshoptDecoder' Universal-Media-Player-Standalone.html
-          test -s JS/three/three.umd.KTX2Loader.js
-          test -s JS/three/three.umd.MeshoptDecoder.js
-          test -s JS/three/basis/basis_transcoder.js
-          test -s JS/three/basis/basis_transcoder.wasm
-          grep -q 'THREE.IFFParser = IFFParser' JS/three/three.umd.LWOLoader.js
-          grep -q 'globalThis.THREE.FBXLoader' JS/three/three.umd.FBXLoader.js
-          grep -q 'globalThis.THREE.BVHLoader' JS/three/three.umd.BVHLoader.js
+          check_marker JS/three/three.umd.TDSLoader.js 'THREE.TDSLoader = TDSLoader'
+          check_marker JS/three/three.umd.LWOLoader.js 'THREE.LWOLoader = LWOLoader'
+          check_marker JS/three/three.umd.DRACOLoader.js 'THREE.DRACOLoader = DRACOLoader'
+          check_file JS/three/draco/gltf/draco_wasm_wrapper.js
+          check_file JS/three/draco/gltf/draco_decoder.wasm
+          check_file JS/three/draco/gltf/draco_decoder.js
+          check_marker Universal-Media-Player-Standalone.html 'vendor-DRACOLoader'
+          check_marker Universal-Media-Player-Standalone.html 'vendor-KTX2Loader'
+          check_marker Universal-Media-Player-Standalone.html 'vendor-MeshoptDecoder'
+          check_file JS/three/three.umd.KTX2Loader.js
+          check_file JS/three/three.umd.MeshoptDecoder.js
+          check_file JS/three/basis/basis_transcoder.js
+          check_file JS/three/basis/basis_transcoder.wasm
+          check_marker JS/three/three.umd.LWOLoader.js 'THREE.IFFParser = IFFParser'
+          check_marker JS/three/three.umd.FBXLoader.js 'globalThis.THREE.FBXLoader'
+          check_marker JS/three/three.umd.BVHLoader.js 'globalThis.THREE.BVHLoader'
           echo 'Embedded app, standalone, and all local model/animation loader syntax checks passed.'
       - name: Sync pinned Draco/KTX2/Meshopt runtime into Android site
         run: |
