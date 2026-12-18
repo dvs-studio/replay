@@ -96,6 +96,7 @@ def convert(source_name,output_name,helpers=()):
 def main():
     convert("OrbitControls.js","three.umd.OrbitControls.js")
     convert("loaders/DRACOLoader.js","three.umd.DRACOLoader.js")
+    convert("loaders/MTLLoader.js","three.umd.MTLLoader.js")
     convert("loaders/KTX2Loader.js","three.umd.KTX2Loader.js",("utils/WorkerPool.js","libs/ktx-parse.module.js","libs/zstddec.module.js"))
     convert("libs/meshopt_decoder.module.js","three.umd.MeshoptDecoder.js")
     for name in ("GLTFLoader","OBJLoader","STLLoader","PLYLoader","TDSLoader"):
