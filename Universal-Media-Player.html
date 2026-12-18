@@ -4979,6 +4979,7 @@ Viewers.model = {
     input.click();
   },
   promptForModelDependencies(url){
+    if(/draco|decoder|wasm|basis|meshopt|ktx2/i.test(String(url||'')))return;
     if(this.dependencyPrompted)return;this.dependencyPrompted=true;
     const entry=this.modelEntry||this.objEntry||State.library[State.currentIndex];
     const body=el('div',{class:'hintLine',text:'A model sidecar or texture could not be loaded'+(url?' ('+String(url).split('/').pop()+')':'')+'. Select the missing files or open the folder containing the model and its assets.'});
