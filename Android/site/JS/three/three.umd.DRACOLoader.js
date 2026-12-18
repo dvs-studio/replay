@@ -5,6 +5,7 @@ if(!THREE){console.error('THREE global missing');return;}
 const {BufferAttribute, BufferGeometry, FileLoader, Loader}=THREE;
 
 
+
 const _taskCache = new WeakMap();
 
 class DRACOLoader extends Loader {

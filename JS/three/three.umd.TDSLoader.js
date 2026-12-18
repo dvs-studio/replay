@@ -5,6 +5,7 @@ if(!THREE){console.error('THREE global missing');return;}
 const {AdditiveBlending, BufferGeometry, Color, DoubleSide, FileLoader, Float32BufferAttribute, Group, Loader, LoaderUtils, Matrix4, Mesh, MeshPhongMaterial, TextureLoader}=THREE;
 
 
+
 /**
  * Autodesk 3DS three.js file loader, based on lib3ds.
  *

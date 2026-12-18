@@ -5,6 +5,7 @@ if(!THREE){console.error('THREE global missing');return;}
 const {BufferGeometry, FileLoader, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Loader, Material, Mesh, MeshPhongMaterial, Points, PointsMaterial, Vector3, Color}=THREE;
 
 
+
 // o object_name | g group_name
 const _object_pattern = /^[og]\s*(.+)?/;
 // mtllib file_reference

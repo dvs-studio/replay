@@ -5,6 +5,7 @@ if(!THREE){console.error('THREE global missing');return;}
 const {BufferGeometry, FileLoader, Float32BufferAttribute, Loader, Color}=THREE;
 
 
+
 /**
  * Description: A THREE loader for PLY ASCII files (known as the Polygon
  * File Format or the Stanford Triangle Format).

@@ -1,8 +1,8 @@
 /* Generated from loaders/LWOLoader.js by build-umd.py. Three.js Authors, MIT. */
 (function(THREE){'use strict';
 if(!THREE){console.error('THREE global missing');return;}
-
-/* Inlined helper: loaders/lwo/IFFParser.js */
+const __replayHelper0 = (function(THREE){'use strict';
+const {}=THREE;
 /**
  * === IFFParser ===
  * - Parses data from the IFF buffer.
@@ -1222,8 +1222,10 @@ function printBuffer( buffer, from, to ) {
 
 
 
-
+return {IFFParser: IFFParser};
+})(THREE);
 const {AddOperation, BackSide, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DoubleSide, EquirectangularReflectionMapping, EquirectangularRefractionMapping, FileLoader, Float32BufferAttribute, FrontSide, LineBasicMaterial, LineSegments, Loader, Mesh, MeshPhongMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MirroredRepeatWrapping, Points, PointsMaterial, RepeatWrapping, TextureLoader, Vector2}=THREE;
+const IFFParser = __replayHelper0.IFFParser;
 /**
  * @version 1.1.1
  *
@@ -2268,6 +2270,6 @@ function extractParentUrl( url, dir ) {
 
 
 
-THREE.IFFParser = IFFParser;
+THREE.IFFParser = __replayHelper0.IFFParser;
 THREE.LWOLoader = LWOLoader;
 })(typeof THREE!=='undefined'?THREE:null);

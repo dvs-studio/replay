@@ -1,8 +1,8 @@
 /* Generated from loaders/GLTFLoader.js by build-umd.py. Three.js Authors, MIT. */
 (function(THREE){'use strict';
 if(!THREE){console.error('THREE global missing');return;}
-
-/* Inlined helper: utils/BufferGeometryUtils.js */
+const __replayHelper0 = (function(THREE){'use strict';
+const {BufferAttribute, BufferGeometry, Float32BufferAttribute, InstancedBufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, TriangleFanDrawMode, TriangleStripDrawMode, TrianglesDrawMode, Vector3}=THREE;
 
 
 function computeTangents() {
@@ -1327,8 +1327,23 @@ function toCreasedNormals( geometry, creaseAngle = Math.PI / 3 /* 60 degrees */ 
 
 
 
-
-const {AnimationClip, Bone, Box3, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DirectionalLight, DoubleSide, FileLoader, FrontSide, Group, ImageBitmapLoader, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, Interpolant, InterpolateDiscrete, InterpolateLinear, Line, LineBasicMaterial, LineLoop, LineSegments, LinearFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, Loader, LoaderUtils, Material, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MirroredRepeatWrapping, NearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, NumberKeyframeTrack, Object3D, OrthographicCamera, PerspectiveCamera, PointLight, Points, PointsMaterial, PropertyBinding, Quaternion, QuaternionKeyframeTrack, RepeatWrapping, Skeleton, SkinnedMesh, Sphere, SpotLight, Texture, TextureLoader, TriangleFanDrawMode, TriangleStripDrawMode, Vector2, Vector3, VectorKeyframeTrack, sRGBEncoding, Float32BufferAttribute, InstancedBufferAttribute, TrianglesDrawMode}=THREE;
+return {computeTangents: computeTangents, computeMikkTSpaceTangents: computeMikkTSpaceTangents, mergeBufferGeometries: mergeBufferGeometries, mergeBufferAttributes: mergeBufferAttributes, interleaveAttributes: interleaveAttributes, estimateBytesUsed: estimateBytesUsed, mergeVertices: mergeVertices, toTrianglesDrawMode: toTrianglesDrawMode, computeMorphedAttributes: computeMorphedAttributes, mergeGroups: mergeGroups, toCreasedNormals: toCreasedNormals, deepCloneAttribute: deepCloneAttribute, deinterleaveAttribute: deinterleaveAttribute, deinterleaveGeometry: deinterleaveGeometry};
+})(THREE);
+const {AnimationClip, Bone, Box3, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DirectionalLight, DoubleSide, FileLoader, FrontSide, Group, ImageBitmapLoader, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, Interpolant, InterpolateDiscrete, InterpolateLinear, Line, LineBasicMaterial, LineLoop, LineSegments, LinearFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, Loader, LoaderUtils, Material, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MirroredRepeatWrapping, NearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, NumberKeyframeTrack, Object3D, OrthographicCamera, PerspectiveCamera, PointLight, Points, PointsMaterial, PropertyBinding, Quaternion, QuaternionKeyframeTrack, RepeatWrapping, Skeleton, SkinnedMesh, Sphere, SpotLight, Texture, TextureLoader, TriangleFanDrawMode, TriangleStripDrawMode, Vector2, Vector3, VectorKeyframeTrack, sRGBEncoding}=THREE;
+const computeTangents = __replayHelper0.computeTangents;
+const computeMikkTSpaceTangents = __replayHelper0.computeMikkTSpaceTangents;
+const mergeBufferGeometries = __replayHelper0.mergeBufferGeometries;
+const mergeBufferAttributes = __replayHelper0.mergeBufferAttributes;
+const interleaveAttributes = __replayHelper0.interleaveAttributes;
+const estimateBytesUsed = __replayHelper0.estimateBytesUsed;
+const mergeVertices = __replayHelper0.mergeVertices;
+const toTrianglesDrawMode = __replayHelper0.toTrianglesDrawMode;
+const computeMorphedAttributes = __replayHelper0.computeMorphedAttributes;
+const mergeGroups = __replayHelper0.mergeGroups;
+const toCreasedNormals = __replayHelper0.toCreasedNormals;
+const deepCloneAttribute = __replayHelper0.deepCloneAttribute;
+const deinterleaveAttribute = __replayHelper0.deinterleaveAttribute;
+const deinterleaveGeometry = __replayHelper0.deinterleaveGeometry;
 
 
 
@@ -5578,16 +5593,19 @@ function addPrimitiveAttributes( geometry, primitiveDef, parser ) {
 
 
 
-THREE.computeTangents = computeTangents;
-THREE.computeMikkTSpaceTangents = computeMikkTSpaceTangents;
-THREE.mergeBufferGeometries = mergeBufferGeometries;
-THREE.mergeBufferAttributes = mergeBufferAttributes;
-THREE.interleaveAttributes = interleaveAttributes;
-THREE.estimateBytesUsed = estimateBytesUsed;
-THREE.mergeVertices = mergeVertices;
-THREE.toTrianglesDrawMode = toTrianglesDrawMode;
-THREE.computeMorphedAttributes = computeMorphedAttributes;
-THREE.mergeGroups = mergeGroups;
-THREE.toCreasedNormals = toCreasedNormals;
+THREE.computeTangents = __replayHelper0.computeTangents;
+THREE.computeMikkTSpaceTangents = __replayHelper0.computeMikkTSpaceTangents;
+THREE.mergeBufferGeometries = __replayHelper0.mergeBufferGeometries;
+THREE.mergeBufferAttributes = __replayHelper0.mergeBufferAttributes;
+THREE.interleaveAttributes = __replayHelper0.interleaveAttributes;
+THREE.estimateBytesUsed = __replayHelper0.estimateBytesUsed;
+THREE.mergeVertices = __replayHelper0.mergeVertices;
+THREE.toTrianglesDrawMode = __replayHelper0.toTrianglesDrawMode;
+THREE.computeMorphedAttributes = __replayHelper0.computeMorphedAttributes;
+THREE.mergeGroups = __replayHelper0.mergeGroups;
+THREE.toCreasedNormals = __replayHelper0.toCreasedNormals;
+THREE.deepCloneAttribute = __replayHelper0.deepCloneAttribute;
+THREE.deinterleaveAttribute = __replayHelper0.deinterleaveAttribute;
+THREE.deinterleaveGeometry = __replayHelper0.deinterleaveGeometry;
 THREE.GLTFLoader = GLTFLoader;
 })(typeof THREE!=='undefined'?THREE:null);

@@ -5,6 +5,7 @@ if(!THREE){console.error('THREE global missing');return;}
 const {BufferAttribute, BufferGeometry, FileLoader, Float32BufferAttribute, Loader, Vector3}=THREE;
 
 
+
 /**
  * Description: A THREE loader for STL ASCII files, as created by Solidworks and other CAD programs.
  *
