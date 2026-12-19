@@ -4883,6 +4883,7 @@ Viewers.model = {
       if(entry.ext==='fbx')return new Promise((resolve,reject)=>new LoaderClass(manager).load(url,object=>{
         object.name=object.name||entry.name;
         object.animations=Array.isArray(object.animations)?object.animations:[];
+        self.autoPairModelTextures(object,entry);
         resolve(object);
       },undefined,error=>reject(new Error('FBX parse failed: '+((error&&error.message)||'unsupported FBX variant or external texture dependency')))));
       if(entry.ext==='bvh')return new Promise((resolve,reject)=>new LoaderClass(manager).load(url,data=>{
@@ -5048,8 +5049,74 @@ Viewers.model = {
           try{materialUrl=manager.resolveURL(new URL(explicit,url).href);}catch(_){}
           loadMaterials(materialUrl);return;
         }
+        // When an OBJ has usemtl declarations but no MTL sidecar, synthesize a
+        // small MTL from same-folder image names that match material names.
+        const materialNames=[...new Set(String(text).split(/\\r?\\n/).map(line=>line.match(/^\\s*usemtl\\s+(.+?)\\s*$/i)).filter(Boolean).map(match=>match[1].trim()))];
+        const imageItems=State.library.filter(item=>item&&item.kind==='image'&&directory(item.path||item.name)===directory(current.path||current.name));
+        const norm=value=>String(value||'').toLowerCase().replace(/\\.[^.]*$/,'').replace(/[^a-z0-9]+/g,'');
+        const modelKey=norm(current.name);
+        const matchImage=materialName=>{
+          const key=norm(materialName);
+          const ranked=imageItems.map(item=>{const imageKey=norm(item.name);let score=0;
+            if(imageKey===key)score=100;
+            else if(imageKey.startsWith(key)||key.startsWith(imageKey))score=80;
+            else if(imageKey.includes(key)||key.includes(imageKey))score=60;
+            else if(modelKey&&imageKey.includes(modelKey))score=25;
+            return {item,score};
+          }).sort((a,b)=>b.score-a.score);
+          if(ranked[0]&&ranked[0].score>=25)return ranked[0].item;
+          return materialNames.length===1&&imageItems.length===1?imageItems[0]:null;
+        };
+        const generated=materialNames.map(name=>({name,image:matchImage(name)})).filter(item=>item.image);
+        if(generated.length){
+          LibLoader.ensureUMD('MTLLoader').then(()=>{
+            try{
+              const loader=new THREE.MTLLoader(manager);
+              const folder=String(current.path||current.name).replace(/\\/g,'/').replace(/[^/]*$/,'');
+              const resourcePath='https://replay-files.invalid/files/'+folder.split('/').filter(Boolean).map(encodeURIComponent).join('/')+'/';
+              if(loader.setResourcePath)loader.setResourcePath(resourcePath);
+              const mtlText=generated.map(item=>'newmtl '+item.name+'\\nKd 1 1 1\\nmap_Kd '+item.image.name).join('\\n');
+              finish(loader.parse(mtlText,resourcePath));
+            }catch(error){console.warn('Replay: automatic OBJ texture pairing failed.',error);finish(null);}
+          }).catch(()=>finish(null));
+          return;
+        }
         finish(null);
       },undefined,error=>reject(new Error('OBJ read failed: '+((error&&error.message)||'file could not be read'))));
+    });
+  },
+  autoPairModelTextures(root,entry){
+    if(!root||!entry)return;
+    const directory=String(entry.path||entry.name).replace(/\\\\/g,'/').replace(/\\/[^/]*$/,'').toLowerCase();
+    const images=State.library.filter(item=>item&&item.kind==='image'&&String(item.path||item.name).replace(/\\\\/g,'/').replace(/\\/[^/]*$/,'').toLowerCase()===directory);
+    if(!images.length)return;
+    const norm=value=>String(value||'').toLowerCase().replace(/\\.[^.]*$/,'').replace(/[^a-z0-9]+/g,'');
+    const modelKey=norm(entry.name);
+    const textureLoader=new this.THREE.TextureLoader();
+    const assigned=new Set();
+    root.traverse(node=>{
+      if(!node.isMesh||!node.material)return;
+      const materials=Array.isArray(node.material)?node.material:[node.material];
+      materials.forEach(material=>{
+        if(!material||material.map||assigned.has(material.uuid))return;
+        const key=norm(material.name||node.name||'');
+        const ranked=images.map(item=>{const imageKey=norm(item.name);let score=0;
+          if(key&&imageKey===key)score=100;
+          else if(key&&(imageKey.startsWith(key)||key.startsWith(imageKey)))score=80;
+          else if(key&&(imageKey.includes(key)||key.includes(imageKey)))score=60;
+          else if(modelKey&&imageKey.includes(modelKey))score=25;
+          return {item,score};
+        }).sort((a,b)=>b.score-a.score);
+        const match=ranked[0]&&ranked[0].score>=25?ranked[0].item:(images.length===1?images[0]:null);
+        if(!match)return;
+        assigned.add(material.uuid);
+        textureLoader.load(entryURL(match),texture=>{
+          if(material.map)return;
+          if('colorSpace' in texture&&this.THREE.SRGBColorSpace)texture.colorSpace=this.THREE.SRGBColorSpace;
+          else if('encoding' in texture&&this.THREE.sRGBEncoding)texture.encoding=this.THREE.sRGBEncoding;
+          material.map=texture;material.needsUpdate=true;
+        },undefined,error=>console.warn('Replay: paired texture could not be loaded:',match.name,error));
+      });
     });
   },
   chooseModelFolderAssets(){
