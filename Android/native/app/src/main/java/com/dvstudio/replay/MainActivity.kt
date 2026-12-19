@@ -50,6 +50,9 @@ import java.net.Socket
 import java.net.URI
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -62,10 +65,10 @@ class MainActivity : Activity() {
     private var pendingFolderMessageId: String? = null
     private var pendingMediaReply: JavaScriptReplyProxy? = null
     private var pendingMediaMessageId: String? = null
-    private var pendingShowRecent = false
     private val previewIndex = ConcurrentHashMap<String, DocumentFile>()
     @Volatile private var localHttpServer: ServerSocket? = null
     @Volatile private var localHttpThread: Thread? = null
+    private val localHttpWorkers = ThreadPoolExecutor(4, 4, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32), ThreadPoolExecutor.CallerRunsPolicy())
     private val preferences by lazy { getSharedPreferences("replay-directory", MODE_PRIVATE) }
 
     companion object {
@@ -123,15 +126,6 @@ class MainActivity : Activity() {
         setOnlineMode(true); if (::addressBar.isInitialized) addressBar.clearFocus(); webView.loadUrl(uri.toString())
     }
     private fun loadReplayHome() { pendingShowRecent = false; if (::addressBar.isInitialized) addressBar.clearFocus(); webView.loadUrl(START_URL) }
-    private fun loadReplayRecent() {
-        addressBar.clearFocus()
-        if (webView.url?.startsWith(BRIDGE_ORIGIN) == true) {
-            webView.evaluateJavascript("window.ReplayAndroidRecent ? window.ReplayAndroidRecent() : window.ReplayAndroidHome && window.ReplayAndroidHome()", null)
-        } else {
-            pendingShowRecent = true
-            webView.loadUrl(START_URL)
-        }
-    }
     private fun navigateBack(finishIfUnhandled: Boolean) {
         if (!::webView.isInitialized) return
         if (webView.canGoBack()) { webView.goBack(); return }
@@ -209,10 +203,7 @@ class MainActivity : Activity() {
                 updateAddressBar(url); progressBar.progress = 100; progressBar.visibility = ProgressBar.GONE
                 setBrowserStatus(if (url.startsWith("http://127.0.0.1:")) "Local HTTP project ready · assets served from the selected SAF folder" else if (url.startsWith(PREVIEW_ORIGIN)) "Legacy local preview" else if (url.startsWith(BRIDGE_ORIGIN)) "Replay home · choose an HTML file or folder" else "Page ready · ${if (isOnlineMode()) "online mode" else "offline mode"}")
                 if (url.startsWith(BRIDGE_ORIGIN)) {
-                    if (pendingShowRecent) {
-                        pendingShowRecent = false
-                        view.evaluateJavascript("window.ReplayAndroidRecent ? window.ReplayAndroidRecent() : window.ReplayAndroidResume && window.ReplayAndroidResume()", null)
-                    } else view.evaluateJavascript("window.ReplayAndroidResume && window.ReplayAndroidResume()", null)
+                    view.evaluateJavascript("window.ReplayAndroidResume && window.ReplayAndroidResume()", null)
                 }
             }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
@@ -781,13 +772,13 @@ class MainActivity : Activity() {
     @Synchronized
     private fun ensureLocalHttpServer(): Int {
         localHttpServer?.takeIf { !it.isClosed }?.let { return it.localPort }
-        val server = ServerSocket(0, 24, InetAddress.getByName("127.0.0.1"))
+        val server = ServerSocket(0, 24, InetAddress.getByName("127.0.0.1")).apply { reuseAddress = true }
         localHttpServer = server
         localHttpThread = Thread({
             while (!server.isClosed) {
                 try {
                     val client = server.accept()
-                    Thread({ serveLocalHttpClient(client) }, "replay-http-client").apply { isDaemon = true; start() }
+                    localHttpWorkers.execute { serveLocalHttpClient(client) }
                 } catch (_: Exception) {
                     if (!server.isClosed) continue
                 }
@@ -1098,6 +1089,7 @@ class MainActivity : Activity() {
             webView.destroy()
         }
         runCatching { localHttpServer?.close() }; localHttpServer = null
+        localHttpWorkers.shutdownNow()
         super.onDestroy()
     }
 }
