@@ -92,11 +92,11 @@ gradle --no-daemon -p Android/native :app:assembleDebug
 
 For an installed debug APK, use Android/native/app/build/outputs/apk/debug/app-debug.apk. For a signed release APK, use Actions → Build Replay Android → Run workflow and choose the appropriate signing mode. Random signing keys are disposable; use the securely stored certificate for update-compatible releases.
 
-## Android HTML browser and recent-file improvements — 2026-12-17
+## Android HTML browser and recent-file improvements — 2026-12-17 (historical; recent history removed 2026-12-19)
 - SAF-backed HTML files are opened as top-level documents in the native WebView at the isolated replay-files.invalid HTTPS origin, rather than in a sandboxed iframe. Relative CSS, JS/module, images, fonts, workers, WASM and local links resolve through the selected tree.
 - The native browser bar provides Back, Replay Home, editable URL, Go, Online ON/OFF, Reload, page progress and status. Direct URLs are limited to HTTP/HTTPS.
 - Online mode is opt-in and off by default. When enabled, WebView may load ordinary remote resources referenced by the page. Local-page CSP allows remote HTTP/HTTPS sources only in this mode. When disabled, external resource requests are blocked. The app bridge remains restricted to the app shell origin and is not available to previewed pages.
-- Recent items record the SAF-relative path and can be reopened after the app shell is restored, provided the same persisted folder grant remains available. Temporary picker-only files still require re-selection.
+- The earlier persistent recent-file implementation was retired on 2026-12-19; Android no longer stores or displays recent-file history.
 - The Android model viewer now has the desktop octahedral bone presenter and a selector for Model only / Model + skeleton / Skeleton only.
 - Both root and Android GLTFLoader configurations register the pinned Three.js r149 KTX2/Basis transcoder and Meshopt decoder. The standalone build embeds the Basis JS/WASM payloads; the Android vendor workflow synchronizes the UMD loaders and transcoder files.
 - Tree foliage transparency relies on the glTF material alphaMode (OPAQUE/MASK/BLEND) and base-colour texture alpha. KTX2/Basis textures and Meshopt geometry are now decoded before the material is rendered. Verify on representative tree fixtures; CI cannot establish visual correctness.
