@@ -6345,7 +6345,7 @@ function wireGlobalEvents(){
   });
   // Review chrome
   bind('#btnBack','click',exitReviewAndHome);
-  bind('#btnFullscreen','click',Fullscreen.toggle);
+  bind('#btnFullscreen','click',()=>Fullscreen.toggle());
   bind('#btnInfo','click',()=>{
     const e=PlayerCore.currentEntry(); if(!e) return;
     const V=Viewers[State.activeViewer];
@@ -6354,11 +6354,11 @@ function wireGlobalEvents(){
        ['Path',e.path],['Modified',e.lastModified?new Date(e.lastModified).toLocaleString():'?']];
     SidePanel.show(rows,'Media info');
   });
-  bind('#btnSpClose','click',SidePanel.hide);
-  bind('#btnStereo','click',Dialogs.stereo);
+  bind('#btnSpClose','click',()=>SidePanel.hide());
+  bind('#btnStereo','click',()=>Dialogs.stereo());
   // Keep chrome visible while interacting with it
-  ['#controller','#reviewTop'].forEach(sel=> { const target=$(sel); if(target)target.addEventListener('pointerenter',Chrome.arm); });
-  bind('#controller','pointerdown',Chrome.arm);
+  ['#controller','#reviewTop'].forEach(sel=> { const target=$(sel); if(target)target.addEventListener('pointerenter',()=>Chrome.arm()); });
+  bind('#controller','pointerdown',()=>Chrome.arm());
   // Keyboard shortcuts
   window.addEventListener('keydown',e=>{
     if ($('#dialogLayer').classList.contains('active')){ if(e.key==='Escape') Dialogs.close(); return; }
