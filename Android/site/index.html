@@ -5260,7 +5260,10 @@ Viewers.model = {
         resolvedPath=parts.join('/');
         if(!resolvedPath&&decoded)resolvedPath=[parent,decoded].filter(Boolean).join('/');
       }
-      const textureName=key(fallbackName(value));\n      const pickedTexture=this.objTextureFiles&&this.objTextureFiles.get(textureName);\n      if(pickedTexture&&pickedTexture.file)return entryURL(pickedTexture);\n      const match=byPath.get(key(resolvedPath))||byName.get(key(fallbackName(value)));
+      const textureName=key(fallbackName(value));
+      const pickedTexture=this.objTextureFiles&&this.objTextureFiles.get(textureName);
+      if(pickedTexture&&pickedTexture.file)return entryURL(pickedTexture);
+      const match=byPath.get(key(resolvedPath))||byName.get(key(fallbackName(value)));
       if(match){
         if(match.nativePath&&api&&api.previewUrl)return api.previewUrl(match.path);
         if(match.path&&entry.nativePath&&api&&api.previewUrl)return api.previewUrl(match.path);
