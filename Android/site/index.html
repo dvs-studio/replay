@@ -93,10 +93,10 @@ input,select{ font:inherit; color:inherit; }
   border-color:rgba(90,200,250,.5); }
 .bigBtn:hover{ border-color:var(--accent); }
 #heroFormats{ font-size:.7em; color:var(--faint); max-width:46em; line-height:1.7; }
-#heroRecent,#heroPlaylists{ width:min(56em,92vw); }
+#heroPlaylists{ width:min(56em,92vw); }
 .rowTitle{ display:flex; align-items:center; gap:.5em; font-size:.8em; color:var(--dim);
   text-transform:uppercase; letter-spacing:.08em; margin:.4em 0; }
-#heroRecentStrip,#heroPlaylistStrip{ display:flex; gap:.7em; overflow-x:auto; padding:.3em .1em .8em; }
+#heroPlaylistStrip{ display:flex; gap:.7em; overflow-x:auto; padding:.3em .1em .8em; }
 .miniCard{ flex:0 0 auto; width:8.5em; background:var(--bg2); border:1px solid var(--line);
   border-radius:.55em; overflow:hidden; text-align:left; }
 .miniCard .thumb{ height:4.8em; display:grid; place-items:center; background:var(--bg0); }
@@ -2733,6 +2733,7 @@ function loadSettings(){
   State.settings = Object.assign({}, structuredCloneSafe(DEFAULTS), stored);
   for (const k of Object.keys(DEFAULTS.gestures))
     State.settings.gestures[k] = Object.assign({}, structuredCloneSafe(DEFAULTS.gestures[k]), (stored.gestures||{})[k]||{});
+  saveSettings(); // persist removal of the retired recent-history field immediately
 }
 function saveSettings(){
   try{ localStorage.setItem(LS_KEY, JSON.stringify(State.settings)); }catch(e){ /* private mode/quota */ }
@@ -3467,11 +3468,16 @@ function openMenu(){ $('#menuDrawer').classList.add('open'); $('#menuScrim').cla
   renderPlaylists(); }
 function closeMenu(){ $('#menuDrawer').classList.remove('open'); $('#menuScrim').classList.remove('show'); }
 function wireMenu(){
-  $('#btnMenu').addEventListener('click', openMenu);
-  $('#btnMenuClose').addEventListener('click', closeMenu);
-  $('#menuScrim').addEventListener('click', closeMenu);
-  $$('.secHead').forEach(h=> h.addEventListener('click',()=> h.parentElement.classList.toggle('open')));
-  $('#menuScroll').addEventListener('click',(ev)=>{
+  const bind=(selector,event,handler)=>{
+    const target=$(selector);
+    if(target)target.addEventListener(event,handler);
+    else console.warn('Replay menu binding skipped; element not found:',selector);
+  };
+  bind('#btnMenu','click',openMenu);
+  bind('#btnMenuClose','click',closeMenu);
+  bind('#menuScrim','click',closeMenu);
+  $('.secHead').forEach(h=> h.addEventListener('click',()=> h.parentElement.classList.toggle('open')));
+  bind('#menuScroll','click',(ev)=>{
     const mi=ev.target.closest('.mi'); if(!mi||!mi.dataset.act) return;
     const act=mi.dataset.act;
     MenuActions[act] && MenuActions[act]();
@@ -4591,16 +4597,19 @@ Viewers.html={
     this.urls.forEach(url=>URL.revokeObjectURL(url));
     this.urls.clear();
     const api=window.ReplayDirectory;
-    if(api&&api.previewUrl&&entry.path){
+    if(api&&api.openPreview){
       const info=await api.info().catch(()=>null);
-      if(info&&info.granted){
-        this.nativeOrigin=true;
-        const opened=await api.openPreview(entry.path);
-        if(!opened||!opened.ok)throw new Error((opened&&opened.message)||'Android could not open this HTML file.');
-        $('#htmlPreviewBar').textContent='Android HTML browser · '+entry.name+' · native WebView navigation';
-        this.ctx={mode:'html',info:()=>[['Name',entry.name],['Kind','HTML page'],['Size',fmtBytes(entry.size)],['Origin','Isolated local HTTPS origin'],['Storage access','Read-only selected folder'],['Network','Controlled by Android Online mode']]};
-        return;
-      }
+      if(!info||!info.granted)throw new Error('Select an Android folder first, then open the HTML file from that folder. Android HTML projects now open in your external browser.');
+      if(!entry.path)throw new Error('This HTML file has no path inside the selected Android folder. Open it from the Android folder browser.');
+      this.nativeOrigin=true;
+      const opened=await api.openPreview(entry.path);
+      if(!opened||!opened.ok)throw new Error((opened&&opened.message)||'Android could not start the local HTML server.');
+      $('#htmlPreviewBar').textContent='Opening in external browser · '+entry.name;
+      this.ctx={mode:'html',info:()=>[['Name',entry.name],['Kind','HTML page'],['Size',fmtBytes(entry.size)],['Origin','Temporary localhost HTTP server'],['Storage access','Read-only selected folder'],['Network','External browser network policy']]};
+      // The local HTTP server is now serving the project. Leave the app's
+      // review layer so returning from the browser lands on a working Replay home.
+      exitReviewAndHome();
+      return;
     }
     this.nativeOrigin=false;
     const frame=$('#htmlPreview');
@@ -6348,7 +6357,7 @@ function wireGlobalEvents(){
   bind('#btnSpClose','click',SidePanel.hide);
   bind('#btnStereo','click',Dialogs.stereo);
   // Keep chrome visible while interacting with it
-  ['#controller','#reviewTop'].forEach(sel=> $(sel).addEventListener('pointerenter',Chrome.arm));
+  ['#controller','#reviewTop'].forEach(sel=> { const target=$(sel); if(target)target.addEventListener('pointerenter',Chrome.arm); });
   bind('#controller','pointerdown',Chrome.arm);
   // Keyboard shortcuts
   window.addEventListener('keydown',e=>{
@@ -6358,6 +6367,8 @@ function wireGlobalEvents(){
       return;
     }
     if (!State.reviewing){ return; }
+    const tag=e.target&&e.target.tagName;
+    if ((tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT') && e.key!=='Escape') return;
     switch(e.key){
       case 'Escape': exitReviewAndHome(); break;
       case ' ': e.preventDefault(); PlayerCore.togglePlayCurrent(); break;
