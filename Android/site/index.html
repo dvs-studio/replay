@@ -5240,7 +5240,7 @@ Viewers.model = {
   },
   async optimizeAndroidTextures(root){
     if(!/Android/i.test(navigator.userAgent||'')||!root||!root.traverse)return;
-    const cap=2048,seen=new Set();let processed=0;
+    const cap=Math.min(2048,Number(State.settings.maxTextureDim)||2048),seen=new Set();let processed=0;
     const textureSlots=['map','emissiveMap','normalMap','roughnessMap','metalnessMap','aoMap','alphaMap','bumpMap','displacementMap','lightMap','envMap','clearcoatMap','clearcoatRoughnessMap','clearcoatNormalMap','specularMap','specularColorMap','transmissionMap','thicknessMap','sheenColorMap','sheenRoughnessMap','iridescenceMap','iridescenceThicknessMap','anisotropyMap','matcap','gradientMap'];
     root.traverse(object=>{
       if(!object||!object.material)return;
@@ -6227,6 +6227,7 @@ const Dialogs = {
       this.field('GPU pixel-ratio cap',(()=>{ const s=el('select',{class:'ddl'});
         [1,1.5,2,3].forEach(v=>{ const o=el('option',{value:v,text:'×'+v}); if((State.settings.pixelRatioCap||2)===v)o.selected=true; s.append(o); });
         s.addEventListener('change',()=>{ State.settings.pixelRatioCap=+s.value; saveSettings(); toast('Applies to next viewer session.'); }); return s; })()),
+      el('div',{class:'hintLine',text:'Android stability profile: render pixel ratio is capped at ×1.25 (×1.0 in Low-power mode), MSAA is disabled, and oversized decoded model textures are reduced to a maximum 2048 px edge. Compressed GPU textures are preserved.'}),
       (()=>{ const m=Diag.memory();
         return el('div',{class:'hintLine',text:'WebView JavaScript heap: '+(m? fmtBytes(m.used)+' used of '+fmtBytes(m.total)+' allocated':'not reported by this browser')+
           '. This is an Android WebView runtime/device constraint, not a Replay model-size cap. The Android SAF viewer opens model files directly without applying the temporary gallery-cache file-size limit. Active object URLs: '+State.urlRegistry.size+'.'}); })()
