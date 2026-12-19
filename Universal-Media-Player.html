@@ -3964,11 +3964,19 @@ function cBtn(icon,title,onclick,on,disabled){
   b.append(el('span',{class:'icn','data-icon':icon})); return b;
 }
 function appendMediaTurntable(opts,ctx){
-  const spin=cBtn('ROTATE','Turntable rotation',()=>{const on=ctx.toggleSpin();spin.classList.toggle('on',on);toast('Turntable: '+(on?'on':'off'));},!!(ctx.spinning&&ctx.spinning()));
+  const supported=!!(ctx&&typeof ctx.toggleSpin==='function'&&typeof ctx.setTurntableSpeed==='function');
+  const spin=cBtn('ROTATE','Turntable rotation',()=>{
+    if(!supported)return;
+    const on=!!ctx.toggleSpin();
+    spin.classList.toggle('on',on);spin.setAttribute('aria-pressed',String(on));
+    toast('Turntable: '+(on?'on':'off'));
+  },!!(supported&&ctx.spinning&&ctx.spinning()),!supported);
+  spin.setAttribute('aria-pressed',String(!!(supported&&ctx.spinning&&ctx.spinning())));
   const speed=el('select',{class:'ddl',title:'Turntable speed'});
-  [['10','Slow'],['20','Normal'],['35','Fast'],['60','Very fast']].forEach(([value,label])=>speed.append(el('option',{value,text:label})));
-  speed.value=String(ctx.turntableSpeed?ctx.turntableSpeed():20);
-  speed.addEventListener('change',()=>ctx.setTurntableSpeed(+speed.value));
+  [['5','Very slow'],['10','Slow'],['20','Normal'],['35','Fast'],['60','Very fast'],['90','Maximum']].forEach(([value,label])=>speed.append(el('option',{value,text:label})));
+  speed.value=String(ctx&&ctx.turntableSpeed?ctx.turntableSpeed():20);
+  speed.disabled=!supported;
+  speed.addEventListener('change',()=>{if(supported)ctx.setTurntableSpeed(+speed.value);});
   opts.append(spin,speed);
 }
 function buildController(entry, viewer){
@@ -4653,7 +4661,13 @@ Viewers.pano = {
     cancelAnimationFrame(this.raf);
     const loop=()=>{
       const now=performance.now();
-      if(this.spin){if(this.spinLast)this.yaw+=(now-this.spinLast)/1000*this.spinSpeed*this.spinDirection*Math.PI/180;this.spinLast=now;}else this.spinLast=0;
+      if(this.spin){
+        if(this.spinLast){
+          const elapsed=Math.min(0.1,Math.max(0,(now-this.spinLast)/1000));
+          this.yaw=(this.yaw+elapsed*this.spinSpeed*this.spinDirection*Math.PI/180)%(Math.PI*2);
+        }
+        this.spinLast=now;
+      }else this.spinLast=0;
       const q=new this.THREE.Quaternion();
       const e=new this.THREE.Euler(this.pitch,this.yaw,0,'YXZ');
       this.camera.quaternion.setFromEuler(e);
