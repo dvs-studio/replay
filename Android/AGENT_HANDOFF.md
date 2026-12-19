@@ -151,3 +151,13 @@ SAF remains the default and least-privilege storage route. Android 11+ blocks SA
 - Desktop HTML and standalone HTML now preprocess GLB JSON chunks that use the deprecated `KHR_materials_pbrSpecularGlossiness` extension into core metallic-roughness fields before Three.js r149 parsing. Diffuse factors/textures are retained; glossiness factor is approximated as roughness, metallic is set to zero. Embedded BIN/image data and animation chunks are preserved. Specular-glossiness texture channel conversion is not yet implemented, so assets relying heavily on that texture may still need a more exact conversion pass.
 - The desktop GLB compatibility change is intentionally not copied into Android. Android GLB rendering remains unchanged pending explicit user approval after desktop testing.
 - Android release build is triggered from the main-branch Android source update. Device validation remains required for MTL selection, multi-image matching, folder selection, and OBJ reload.
+
+
+## Skeleton display and bundled GLB — 2026-12-19
+- Both desktop `Universal-Media-Player.html` and Android `Android/site/index.html` now expose skeleton visibility, bone-shape selection (square, bendy, hairline, octahedron), hairline multicolour/uniform colour selection, and a skeleton X-ray checkbox.
+- Root-named bones use a blue rounded-plane visual independently of the selected non-root bone style.
+- Bendy bones use a curved tube representation; square bones use block geometry; hairline bones use thin links; octahedron remains the default.
+- The existing `Trees.glb` repository asset is also available at `Android/site/models/Trees.glb` for Android-side testing.
+- Desktop OBJ controls now open a dedicated MTL picker followed by multi-image selection or an alternative image-folder picker; image filenames are matched against MTL texture references where possible.
+- Android retains its existing dedicated OBJ MTL + texture workflow.
+- CI syntax validation and Android compilation are being checked for the latest commits. Physical-device validation of the bundled GLB and skeleton modes remains required.
