@@ -44,15 +44,26 @@ Status (2026-12-15): Android debug build, Android HTML/JS syntax validation, Thr
 - Revoke permission and verify clear fallback.
 - Test large folders against the scan cap and memory limits.
 
-## Offline HTML viewer
-Prepare a folder containing index.html, about.html, css/style.css, js/app.js, images/logo.png and a local font.
-- Confirm index.html renders inside Replay.
-- Verify local CSS, scripts, images, font and audio/video.
-- Follow a local anchor to about.html.
-- Confirm remote script, stylesheet, image and navigation URLs do not load.
-- Confirm iframe cannot access parent DOM and cannot open popups.
-- Test malformed HTML and missing local resources.
-- Test modules, WASM, fetch/XHR and service workers as documented limitations. Do not weaken the sandbox.
+## Android HTML project — external browser + localhost server
+Prepare a selected SAF folder containing index.html, about.html, css/style.css, js/app.js, images/logo.png, a local font, a module script and a WASM asset.
+- Open the folder in Replay, then open index.html from the folder browser.
+- Confirm Replay starts a temporary server bound to 127.0.0.1 on an automatically selected port and launches the localhost URL in the external browser.
+- Verify local CSS, scripts, modules, images, fonts, audio/video, WASM, relative links and root-relative links load from the selected SAF tree.
+- Follow a local anchor to about.html and verify the external browser stays on the same localhost origin.
+- Verify the HTML page is not rendered inside Replay's WebView and that returning to Replay shows the home screen rather than a blank HTML stage.
+- Verify remote HTTP/HTTPS resources work under the external browser's own network policy; do not claim Replay scrapes or mirrors remote websites.
+- Test malformed HTML, missing local resources, percent-encoded filenames, large media assets and byte-range video requests.
+- Verify traversal paths cannot escape the selected SAF root and that only GET/HEAD are accepted.
+- Confirm the temporary server stops when the Android Activity is destroyed. Repeat after process recreation and confirm a fresh server/port is started.
+- Confirm opening a picker-only HTML file without a path inside the selected SAF folder gives a clear instruction to open it from the folder browser.
+
+
+## Android UI button and interaction audit
+- Verify menu open/close, every section header, every menu action, home open-file/open-folder/browser actions, browser search/sort/grid/list/add/clear, and file-manager actions.
+- Verify all viewer controls: back, fullscreen, info, side-panel close, stereo options, play/pause, previous/next, timeline, volume, speed, image zoom/pan/rotate, panorama controls, and all 3D presentation/normal/animation/camera controls.
+- Verify dialogs: display, interface, UI scale, gestures, performance, diagnostics, about, playlist creation and playlist actions.
+- Cancel each Android picker and confirm no empty operation or stuck pending callback occurs.
+- Open/close the menu and dialogs repeatedly; confirm no dead controls, duplicate listeners, or stuck overlay remains.
 
 ## Media and 3D
 - Image: PNG, JPEG, GIF, WebP, AVIF; fit, zoom, pan and rotate.
