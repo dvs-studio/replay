@@ -5051,9 +5051,9 @@ Viewers.model = {
         }
         // When an OBJ has usemtl declarations but no MTL sidecar, synthesize a
         // small MTL from same-folder image names that match material names.
-        const materialNames=[...new Set(String(text).split(/\\r?\\n/).map(line=>line.match(/^\\s*usemtl\\s+(.+?)\\s*$/i)).filter(Boolean).map(match=>match[1].trim()))];
+        const materialNames=[...new Set(String(text).split(/\r?\n/).map(line=>line.match(/^\s*usemtl\s+(.+?)\s*$/i)).filter(Boolean).map(match=>match[1].trim()))];
         const imageItems=State.library.filter(item=>item&&item.kind==='image'&&directory(item.path||item.name)===directory(current.path||current.name));
-        const norm=value=>String(value||'').toLowerCase().replace(/\\.[^.]*$/,'').replace(/[^a-z0-9]+/g,'');
+        const norm=value=>String(value||'').toLowerCase().replace(/\.[^.]*$/,'').replace(/[^a-z0-9]+/g,'');
         const modelKey=norm(current.name);
         const matchImage=materialName=>{
           const key=norm(materialName);
@@ -5075,7 +5075,7 @@ Viewers.model = {
               const folder=String(current.path||current.name).replace(/\\/g,'/').replace(/[^/]*$/,'');
               const resourcePath='https://replay-files.invalid/files/'+folder.split('/').filter(Boolean).map(encodeURIComponent).join('/')+'/';
               if(loader.setResourcePath)loader.setResourcePath(resourcePath);
-              const mtlText=generated.map(item=>'newmtl '+item.name+'\\nKd 1 1 1\\nmap_Kd '+item.image.name).join('\\n');
+              const mtlText=generated.map(item=>'newmtl '+item.name+'\nKd 1 1 1\nmap_Kd '+item.image.name).join('\n');
               finish(loader.parse(mtlText,resourcePath));
             }catch(error){console.warn('Replay: automatic OBJ texture pairing failed.',error);finish(null);}
           }).catch(()=>finish(null));
@@ -5087,10 +5087,10 @@ Viewers.model = {
   },
   autoPairModelTextures(root,entry){
     if(!root||!entry)return;
-    const directory=String(entry.path||entry.name).replace(/\\\\/g,'/').replace(/\\/[^/]*$/,'').toLowerCase();
-    const images=State.library.filter(item=>item&&item.kind==='image'&&String(item.path||item.name).replace(/\\\\/g,'/').replace(/\\/[^/]*$/,'').toLowerCase()===directory);
+    const directory=String(entry.path||entry.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase();
+    const images=State.library.filter(item=>item&&item.kind==='image'&&String(item.path||item.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase()===directory);
     if(!images.length)return;
-    const norm=value=>String(value||'').toLowerCase().replace(/\\.[^.]*$/,'').replace(/[^a-z0-9]+/g,'');
+    const norm=value=>String(value||'').toLowerCase().replace(/\.[^.]*$/,'').replace(/[^a-z0-9]+/g,'');
     const modelKey=norm(entry.name);
     const textureLoader=new this.THREE.TextureLoader();
     const assigned=new Set();
