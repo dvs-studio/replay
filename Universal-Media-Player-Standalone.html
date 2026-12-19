@@ -5083,12 +5083,11 @@ Viewers.model = {
     const pickMtl=document.createElement('input');pickMtl.type='file';pickMtl.accept='.mtl';pickMtl.multiple=false;
     pickMtl.onchange=()=>{
       const mtl=pickMtl.files&&pickMtl.files[0];if(!mtl)return;
-      const added=addToLibrary([mtl],null,{replaceSession:false});
-      const item=added.find(entry=>entry.ext==='mtl');
-      if(!item){toast('The selected file is not a readable MTL.');return;}
-      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(candidate=>!candidate.picked);
-      const candidate={id:item.id,name:item.name,file:item.file,picked:true};
-      this.objMtlCandidates.push(candidate);
+      const current=this.objEntry;
+      const folder=current?String(current.path||current.name).replace(/\\/g,'/').replace(/[^/]*$/,''):'';
+      const candidate={id:'manual_mtl_'+Date.now().toString(36),name:mtl.name,ext:'mtl',file:mtl,path:folder+mtl.name,url:URL.createObjectURL(mtl),picked:true,privateSidecar:true};
+      (this.objMtlCandidates||[]).filter(item=>item.privateSidecar&&item.url).forEach(item=>URL.revokeObjectURL(item.url));
+      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.privateSidecar).concat(candidate);
       const read=new FileReader();
       read.onload=()=>{
         const refs=String(read.result||'').split(/\r?\n/).map(line=>line.trim())
@@ -5125,9 +5124,12 @@ Viewers.model = {
     const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='.mtl,image/*,.png,.jpg,.jpeg,.tga,.bmp,.webp,.tif,.tiff';
     input.onchange=()=>{
       const files=input.files;if(!files||!files.length)return;
-      const added=addToLibrary(files,null,{replaceSession:false});
-      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.picked);
-      added.filter(item=>item.ext==='mtl').forEach(item=>this.objMtlCandidates.push({id:item.id,name:item.name,file:item.file,picked:true}));
+      const mtlFiles=Array.from(files).filter(file=>ext(file.name)==='mtl');
+      const mediaFiles=Array.from(files).filter(file=>ext(file.name)!=='mtl');
+      const added=addToLibrary(mediaFiles,null,{replaceSession:false});
+      const folder=this.objEntry?String(this.objEntry.path||this.objEntry.name).replace(/\\/g,'/').replace(/[^/]*$/,''):'';
+      const sidecars=mtlFiles.map((file,index)=>({id:'manual_mtl_'+Date.now().toString(36)+'_'+index,name:file.name,ext:'mtl',file,path:folder+file.name,url:URL.createObjectURL(file),picked:true,privateSidecar:true}));
+      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.privateSidecar).concat(sidecars);
       const entry=this.objEntry,url=this.objUrl;
       if(!entry||!url)return;
       const manager=this.createBrowserLoadingManager(entry);
