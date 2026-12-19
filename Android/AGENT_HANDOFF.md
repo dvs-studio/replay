@@ -157,7 +157,16 @@ SAF remains the default and least-privilege storage route. Android 11+ blocks SA
 - Both desktop `Universal-Media-Player.html` and Android `Android/site/index.html` now expose skeleton visibility, bone-shape selection (square, bendy, hairline, octahedron), hairline multicolour/uniform colour selection, and a skeleton X-ray checkbox.
 - Root-named bones use a blue rounded-plane visual independently of the selected non-root bone style.
 - Bendy bones use a curved tube representation; square bones use block geometry; hairline bones use thin links; octahedron remains the default.
-- The existing `Trees.glb` repository asset is also available at `Android/site/models/Trees.glb` for Android-side testing.
+- The sample `Trees.glb` is not bundled in the Android application. Users can select external GLB files through the normal file picker.
 - Desktop OBJ controls now open a dedicated MTL picker followed by multi-image selection or an alternative image-folder picker; image filenames are matched against MTL texture references where possible.
 - Android retains its existing dedicated OBJ MTL + texture workflow.
 - CI syntax validation and Android compilation are being checked for the latest commits. Physical-device validation of the bundled GLB and skeleton modes remains required.
+
+
+## Desktop folder-based model pairing and lean Android build — 2026-12-19
+- Desktop HTML and standalone HTML now offer a multi-file folder picker for supported 3D model files and their image assets.
+- The folder scan exposes supported 3D model files and image files to the media library; MTL files are kept as private sidecars and are not listed as media.
+- OBJ MTL pairing checks the OBJ `mtllib` reference first, then same-folder model-name matches, then a single unambiguous MTL candidate. MTL texture references resolve against folder paths and filename matches.
+- FBX external textures are resolved through the same folder path/name URL mapping. A manual MTL + texture picker remains available in the desktop HTML build.
+- Android build packaging no longer includes the extra `Android/site/models/Trees.glb` sample copy. The repository's pre-existing root-level sample file is retained but is not part of Android app assets.
+- Android HTML/JS and skeleton changes remain in place; the Android build is being rerun without the bundled sample model.
