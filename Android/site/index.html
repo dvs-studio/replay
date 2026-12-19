@@ -2457,10 +2457,6 @@ select.ddl{ background:var(--bg2); border:1px solid var(--line); border-radius:.
         360° equirectangular &amp; 180° panoramas (photo/video, mono/stereo)
         &nbsp;|&nbsp; 3D GLB · glTF · OBJ · STL · PLY · 3DS · LWO — unsupported formats are reported, never guessed
       </div>
-      <div id="heroRecent" class="hidden">
-        <div class="rowTitle"><span class="icn" data-icon="RECENT"></span> Recent media</div>
-        <div id="heroRecentStrip"></div>
-      </div>
       <div id="heroPlaylists" class="hidden">
         <div class="rowTitle"><span class="icn" data-icon="PLAYLIST"></span> Playlists</div>
         <div id="heroPlaylistStrip"></div>
@@ -2512,11 +2508,6 @@ select.ddl{ background:var(--bg2); border:1px solid var(--line); border-radius:.
         <button class="mi" data-act="browser"><span class="icn" data-icon="BROWSER"></span>Media browser</button>
         <div class="subnote" id="folderSupportNote"></div>
       </div>
-    </div>
-    <div class="sec" data-sec="recent">
-      <button class="secHead"><span class="icn" data-icon="RECENT"></span>Recent files<span class="chev icn" data-icon="CHEVRON"></span></button>
-      <div class="secBody"><div id="recentList"></div>
-        <button class="mi" data-act="clearRecent"><span class="icn" data-icon="TRASH"></span>Clear recents</button></div>
     </div>
     <div class="sec" data-sec="playlists">
       <button class="secHead"><span class="icn" data-icon="PLAYLIST"></span>Playlists<span class="chev icn" data-icon="CHEVRON"></span></button>
@@ -2685,7 +2676,6 @@ const CFG = {
   PANO_HINT: /(360|pano|equi|vr\b|immersive|_2x1)/i,
   STEREO_HINT: /(_|-)?(sbs|tb|ab|lr|rl|hs|vs|ou|stereo|side[-_]?by[-_]?side|top[-_]?and[-_]?bottom)/i,
   CONTROLLER_IDLE_MS: 3200,
-  MAX_RECENT: 24,
   THUMB_QUEUE: 4
 };
 
@@ -2719,7 +2709,7 @@ const State = {
 const DEFAULTS = {
   uiScale:100,
   view:'grid', sort:'name',
-  recent:[], playlists:{},
+  playlists:{},
   defaultVolume:1,
   bgModel:'#141925', bgImage:'checker',
   antialias:true, pixelRatioCap:2, powerPreference:'high-performance',
@@ -2739,6 +2729,7 @@ const DEFAULTS = {
 function loadSettings(){
   let stored={};
   try{ stored=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); }catch(e){ stored={}; }
+  delete stored.recent; // retire persisted recent-file history from older Android builds
   State.settings = Object.assign({}, structuredCloneSafe(DEFAULTS), stored);
   for (const k of Object.keys(DEFAULTS.gestures))
     State.settings.gestures[k] = Object.assign({}, structuredCloneSafe(DEFAULTS.gestures[k]), (stored.gestures||{})[k]||{});
@@ -3298,14 +3289,6 @@ const TempGalleryStore = {
 };
 function findEntry(id){ return State.library.find(e=>e.id===id); }
 function sameFile(a,b){ return a&&b&&a.name===b.name&&a.size===b.size&&(a.lastModified||0)===(b.lastModified||0); }
-function pushRecent(entry){
-  const r=State.settings.recent.filter(x=> !(x.name===entry.name&&x.size===entry.size&&x.path===entry.path));
-  r.unshift({ name:entry.name, size:entry.size, kind:entry.kind, ext:entry.ext, ts:Date.now(), path:entry.path, nativePath:!!entry.nativePath });
-  State.settings.recent=r.slice(0,CFG.MAX_RECENT);
-  saveSettings(); renderRecentLists();
-}
-function findLiveEntry(rec){ return State.library.find(e=>sameFile(e,rec)); }
-
 /*@@THUMBNAILS@@*/
 const ThumbQ={ queue:[], running:0 };
 function requestThumb(entry){
@@ -3445,45 +3428,6 @@ function switchHome(view){
   $('#browserView').classList.toggle('hidden', view!=='browser');
   if (view==='browser') renderBrowser();
 }
-async function openRecentEntry(recent){
-  const live=findLiveEntry(recent);if(live){openFromLibrary(live);return;}
-  if(!recent||!recent.nativePath||!recent.path){toast('This item came from a temporary picker. Re-select it with Open media or Open folder.',3800);return;}
-  installReplayDirectoryAdapter();const api=window.ReplayDirectory;
-  if(!api||!api.list){toast('Android storage access is not available in this host.');return;}
-  try{
-    const info=await api.info().catch(()=>({granted:false}));
-    if(!info.granted){const grant=await api.pick();if(!grant||!grant.granted)return;}
-    const parts=String(recent.path).split('/').filter(Boolean),name=parts.pop(),parent=parts.join('/');
-    const listing=await api.list(parent);
-    if(!listing||!listing.ok)throw new Error(listing&&listing.message||'Could not reopen the saved folder.');
-    const item=(listing.entries||[]).find(entry=>!entry.directory&&entry.name===name);
-    if(!item)throw new Error('The saved item is not in the currently granted folder. Re-select its original folder.');
-    const entry=nativeEntryForItem(item,api),existing=State.library.find(candidate=>candidate.nativePath&&candidate.path===entry.path);
-    if(existing){openFromLibrary(existing);return;}
-    State.library.push(entry);renderBrowser();renderHomeExtras();openFromLibrary(entry);
-  }catch(error){toast('Could not reopen '+recent.name+': '+(error.message||error),4200);}
-}
-function renderRecentLists(){
-  const rl=$('#recentList'); if(!rl) return; rl.innerHTML='';
-  const rs=State.settings.recent;
-  if (!rs.length) rl.append(el('div',{class:'subnote',text:'No recent items yet.'}));
-  rs.forEach(r=>{
-    const live=findLiveEntry(r);
-    rl.append(el('button',{class:'mi',onclick:()=>openRecentEntry(r)},[ el('span',{class:'icn','data-icon':kindIcon(r)}), el('span',{class:'nm',text:r.name}) ]));
-  });
-  hydrateIcons(rl);
-  const strip=$('#heroRecentStrip'); strip.innerHTML='';
-  rs.slice(0,10).forEach(r=>{
-    const live=findLiveEntry(r);
-    const th=el('div',{class:'thumb'});
-    if (live&&live.thumbUrl) th.append(el('img',{alt:'',src:live.thumbUrl}));
-    else th.append(el('span',{class:'icn','data-icon':kindIcon(r)}));
-    strip.append(el('button',{class:'miniCard',onclick:()=>openRecentEntry(r)},[th, el('div',{class:'lbl',text:r.name})]));
-    if (live) requestThumb(live);
-  });
-  $('#heroRecent').classList.toggle('hidden', !rs.length);
-  hydrateIcons($('#heroRecent'));
-}
 function renderPlaylists(){
   const pl=$('#playlistList'); if(!pl) return; pl.innerHTML='';
   const names=Object.keys(State.settings.playlists||{});
@@ -3507,7 +3451,6 @@ function openPlaylist(name){
   setQueue(entries,0);
 }
 function renderHomeExtras(){
-  renderRecentLists();
   const strip=$('#heroPlaylistStrip'); strip.innerHTML='';
   Object.keys(State.settings.playlists||{}).forEach(n=>{
     strip.append(el('button',{class:'miniCard',onclick:()=>openPlaylist(n)},[
@@ -3521,7 +3464,7 @@ function renderHomeExtras(){
 
 /*@@MENU@@*/
 function openMenu(){ $('#menuDrawer').classList.add('open'); $('#menuScrim').classList.add('show');
-  renderRecentLists(); renderPlaylists(); }
+  renderPlaylists(); }
 function closeMenu(){ $('#menuDrawer').classList.remove('open'); $('#menuScrim').classList.remove('show'); }
 function wireMenu(){
   $('#btnMenu').addEventListener('click', openMenu);
@@ -3554,7 +3497,6 @@ const MenuActions = {
   browser:()=>{ closeMenu(); switchHome('browser'); },
   fileManager:()=>openAndroidFileManager(),
   scanSharedMedia:()=>scanSharedMediaLibrary(),
-  clearRecent:()=>{ State.settings.recent=[]; saveSettings(); renderRecentLists(); },
   newPlaylist:()=>Dialogs.newPlaylist(),
   addCurrentToPlaylist:()=>Dialogs.addCurrentToPlaylist(),
   vmAuto:()=>{ State.forceMode=null; const cur=PlayerCore.currentEntry(); if(cur) cur.forcedPano=false; toast('Viewing mode: standard centered default (360° opt-in)'); if(State.reviewing) reapplyViewerForCurrent(); },
@@ -4095,7 +4037,6 @@ function openCurrent(){
   if (entry.kind==='other'){ toast('Unsupported file type: '+(entry.ext||entry.mime||'unknown')+' — no decoder/parser available.'); return; }
   const want=pickViewerFor(entry);
   startReview(entry, want);
-  pushRecent(entry);
   $('#nowPlaying').textContent=entry.name;
   renderBrowser();
 }
@@ -5213,7 +5154,8 @@ Viewers.model = {
         scene.userData.__replayGltfAsset={asset:gltf.asset||{},extensionsUsed:gltf.parser&&gltf.parser.json&&gltf.parser.json.extensionsUsed||[],extensionsRequired:gltf.parser&&gltf.parser.json&&gltf.parser.json.extensionsRequired||[]};
         return scene;
       }).catch(error=>{throw new Error('glTF/GLB parse failed: '+((error&&error.message)||'invalid container or unavailable external sidecar'));});
-    }).then(object=>{
+    }).then(async object=>{
+      await self.optimizeAndroidTextures(object);
       self.place(object);
       self.installAnimations(object);
       self.collectInfo(entry);
@@ -5230,14 +5172,7 @@ Viewers.model = {
     const decode=value=>{try{return decodeURIComponent(value);}catch(_){return value;}};
     const fallbackName=value=>decode(String(value||'').replace(/\\/g,'/').split(/[?#]/)[0].split('/').pop()||'');
     const parent=String(entry.path||entry.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'');
-    (State.library||[]).forEach(item=>{
-      if(!item||!item.file)return;
-      const path=String(item.path||item.name||'');
-      byPath.set(key(path),item);
-      const name=key(path.split('/').pop());
-      if(!byName.has(name))byName.set(name,item);
-    });
-    if(entry.nativePath&&api&&api.list){
+    if(entry.ext!=='glb'&&entry.nativePath&&api&&api.list){
       try{
         const listing=await api.list(parent);
         if(listing&&listing.ok)(listing.entries||[]).forEach(item=>{
@@ -5285,12 +5220,45 @@ Viewers.model = {
     });
     return manager;
   },
+  async optimizeAndroidTextures(root){
+    if(!/Android/i.test(navigator.userAgent||'')||!root||!root.traverse)return;
+    const cap=2048,seen=new Set();let processed=0;
+    const textureSlots=['map','emissiveMap','normalMap','roughnessMap','metalnessMap','aoMap','alphaMap','bumpMap','displacementMap','lightMap','envMap'];
+    root.traverse(object=>{
+      if(!object||!object.material)return;
+      const materials=Array.isArray(object.material)?object.material:[object.material];
+      materials.forEach(material=>textureSlots.forEach(slot=>{
+        const texture=material&&material[slot];
+        if(texture&&texture.isTexture&&!texture.isCompressedTexture)seen.add(texture);
+      }));
+    });
+    for(const texture of seen){
+      const source=texture.image;
+      const width=source&&(source.naturalWidth||source.videoWidth||source.width)||0;
+      const height=source&&(source.naturalHeight||source.videoHeight||source.height)||0;
+      if(!source||!width||!height||Math.max(width,height)<=cap)continue;
+      try{
+        const scale=cap/Math.max(width,height),canvas=document.createElement('canvas');
+        canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+        const context=canvas.getContext('2d');
+        if(!context)continue;
+        context.drawImage(source,0,0,canvas.width,canvas.height);
+        texture.image=canvas;texture.needsUpdate=true;
+        if(source.close)source.close();
+      }catch(error){console.warn('Could not downscale a large model texture:',error);}
+      if(++processed%2===0)await new Promise(resolve=>setTimeout(resolve,0));
+    }
+  },
   initGL(canvas){
     if(this.renderer)return;
     const THREE=window.THREE;this.THREE=THREE;
     const settings=State.settings;
-    this.renderer=new THREE.WebGLRenderer({canvas,antialias:settings.antialias!==false,powerPreference:settings.powerPreference||'high-performance',alpha:false});
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,settings.lowPower?1:(settings.pixelRatioCap||2)));
+    const androidRuntime=/Android/i.test(navigator.userAgent||'');
+    const pixelCap=androidRuntime
+      ? (settings.lowPower?1:Math.min(settings.pixelRatioCap||2,1.25))
+      : Math.min(window.devicePixelRatio||1,settings.lowPower?1:(settings.pixelRatioCap||2));
+    this.renderer=new THREE.WebGLRenderer({canvas,antialias:!androidRuntime&&settings.antialias!==false,powerPreference:settings.powerPreference||'high-performance',alpha:false});
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,pixelCap));
     this.renderer.outputEncoding=THREE.sRGBEncoding;
     this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure=1;
@@ -6315,14 +6283,21 @@ const Dialogs = {
 
 /*@@BOOT@@*/
 function wireGlobalEvents(){
+  const bind=(selector,event,handler)=>{
+    const target=$(selector);
+    if(target)target.addEventListener(event,handler);
+    else console.warn('Replay UI binding skipped; element not found:',selector);
+  };
   // File pickers
-  $('#filePicker').addEventListener('change',e=>{
+  bind('#filePicker','change',e=>{
+    if (!e.target.files || !e.target.files.length) { NEXT_PICK_MODE='replace'; e.target.value=''; return; }
     const replaceSession = NEXT_PICK_MODE !== 'append';
     NEXT_PICK_MODE = 'replace';
     PlayerCore.openFiles(e.target.files, { replaceSession });
     e.target.value='';
   });
-  $('#folderPicker').addEventListener('change',e=>{
+  bind('#folderPicker','change',e=>{
+    if (!e.target.files || !e.target.files.length) { NEXT_PICK_MODE='replace'; e.target.value=''; return; }
     const replaceSession = NEXT_PICK_MODE !== 'append';
     NEXT_PICK_MODE = 'replace';
     const files=e.target.files, paths=[]; Array.from(files).forEach(f=>paths.push(f.webkitRelativePath||f.name));
@@ -6331,27 +6306,29 @@ function wireGlobalEvents(){
     e.target.value='';
   });
   // Hero buttons
-  $('#heroOpenFiles').addEventListener('click',()=>triggerFilePicker('replace'));
-  $('#heroOpenFolder').addEventListener('click',()=>triggerFolderPicker('replace'));
-  $('#heroBrowser').addEventListener('click',()=>switchHome('browser'));
+  bind('#heroOpenFiles','click',()=>triggerFilePicker('replace'));
+  bind('#heroOpenFolder','click',()=>triggerFolderPicker('replace'));
+  bind('#heroBrowser','click',()=>switchHome('browser'));
   // Browser toolbar
-  $('#searchInput').addEventListener('input',debounce(renderBrowser,160));
-  $('#sortSel').addEventListener('change',e=>{ State.settings.sort=e.target.value; saveSettings(); renderBrowser(); });
-  $('#btnGridView').addEventListener('click',()=>{ State.settings.view='grid'; saveSettings(); renderBrowser(); });
-  $('#btnListView').addEventListener('click',()=>{ State.settings.view='list'; saveSettings(); renderBrowser(); });
-  $('#btnAddFiles').addEventListener('click',()=>triggerFilePicker('append'));
-  $('#btnAddFolder').addEventListener('click',()=>triggerFolderPicker('append'));
-  $('#btnClearAll').addEventListener('click',()=>{
+  bind('#searchInput','input',debounce(renderBrowser,160));
+  bind('#sortSel','change',e=>{ State.settings.sort=e.target.value; saveSettings(); renderBrowser(); });
+  bind('#btnGridView','click',()=>{ State.settings.view='grid'; saveSettings(); renderBrowser(); });
+  bind('#btnListView','click',()=>{ State.settings.view='list'; saveSettings(); renderBrowser(); });
+  bind('#btnAddFiles','click',()=>triggerFilePicker('append'));
+  bind('#btnAddFolder','click',()=>triggerFolderPicker('append'));
+  bind('#btnClearAll','click',()=>{
     if (State.reviewing) exitReview();
     State.library.forEach(releaseEntry);
-    State.library=[]; State.currentIndex=-1; State.navQueue=null;
+    State.library=[]; State.currentIndex=-1; State.navQueue=null; State.forceMode=null;
+    const fp=$('#filePicker'); if(fp) fp.value='';
+    const dp=$('#folderPicker'); if(dp) dp.value='';
     TempGalleryStore.clear().then(()=> toast('Library and temporary browser cache cleared'));
     renderBrowser(); renderHomeExtras();
   });
   // Review chrome
-  $('#btnBack').addEventListener('click',exitReviewAndHome);
-  $('#btnFullscreen').addEventListener('click',Fullscreen.toggle);
-  $('#btnInfo').addEventListener('click',()=>{
+  bind('#btnBack','click',exitReviewAndHome);
+  bind('#btnFullscreen','click',Fullscreen.toggle);
+  bind('#btnInfo','click',()=>{
     const e=PlayerCore.currentEntry(); if(!e) return;
     const V=Viewers[State.activeViewer];
     const rows=(V&&V.ctx&&V.ctx.info)? V.ctx.info() :
@@ -6359,11 +6336,11 @@ function wireGlobalEvents(){
        ['Path',e.path],['Modified',e.lastModified?new Date(e.lastModified).toLocaleString():'?']];
     SidePanel.show(rows,'Media info');
   });
-  $('#btnSpClose').addEventListener('click',SidePanel.hide);
-  $('#btnStereo').addEventListener('click',Dialogs.stereo);
+  bind('#btnSpClose','click',SidePanel.hide);
+  bind('#btnStereo','click',Dialogs.stereo);
   // Keep chrome visible while interacting with it
   ['#controller','#reviewTop'].forEach(sel=> $(sel).addEventListener('pointerenter',Chrome.arm));
-  $('#controller').addEventListener('pointerdown',Chrome.arm);
+  bind('#controller','pointerdown',Chrome.arm);
   // Keyboard shortcuts
   window.addEventListener('keydown',e=>{
     if ($('#dialogLayer').classList.contains('active')){ if(e.key==='Escape') Dialogs.close(); return; }
@@ -6440,14 +6417,6 @@ window.ReplayAndroidHome=function(){
   switchHome('home');return true;
 };
 window.ReplayAndroidResume=function(){if(State.reviewing)exitReviewAndHome();else switchHome('home');return true;};
-window.ReplayAndroidRecent=function(){
-  if(State.reviewing)exitReviewAndHome();
-  switchHome('home');
-  const recent=$('#heroRecent');
-  if(recent&&!recent.classList.contains('hidden'))recent.scrollIntoView({behavior:'smooth',block:'center'});
-  else toast('No recent Android files yet. Open a file to add it to Recent.');
-  return true;
-};
 function boot(){
   if (booted) return;
   booted=true;
@@ -6459,7 +6428,7 @@ function boot(){
   hydrateIcons(document);
   wireMenu();
   wireGlobalEvents();
-  renderRecentLists(); renderPlaylists(); renderHomeExtras(); renderBrowser();
+  renderPlaylists(); renderHomeExtras(); renderBrowser();
   TempGalleryStore.inspect().then(summary=>{
     if (summary && summary.count && !State.library.length && !$('#dialogLayer').classList.contains('active')){
       Dialogs.restoreSession(summary);
