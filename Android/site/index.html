@@ -2689,6 +2689,19 @@ const CFG = {
   THUMB_QUEUE: 4
 };
 
+function convertLegacySpecGlossGLB(input){
+  const view=new DataView(input);if(view.byteLength<20||view.getUint32(0,true)!==0x46546c67||view.getUint32(4,true)!==2)return input;
+  const total=view.getUint32(8,true);if(total>view.byteLength)return input;
+  let offset=12,json=null,binary=[];
+  while(offset+8<=total){const length=view.getUint32(offset,true),type=view.getUint32(offset+4,true);offset+=8;if(offset+length>total)throw new Error('Invalid GLB chunk length.');if(type===0x4e4f534a)json=JSON.parse(new TextDecoder().decode(new Uint8Array(input,offset,length)).trim());else binary.push({type,bytes:new Uint8Array(input,offset,length)});offset+=length;}
+  if(!json)return input;let changed=false;
+  (json.materials||[]).forEach(material=>{const ext=material.extensions&&material.extensions.KHR_materials_pbrSpecularGlossiness;if(!ext)return;const pbr=material.pbrMetallicRoughness||(material.pbrMetallicRoughness={});if(ext.diffuseFactor)pbr.baseColorFactor=ext.diffuseFactor.slice();if(ext.diffuseTexture)pbr.baseColorTexture=ext.diffuseTexture;pbr.roughnessFactor=Math.max(.04,Math.min(1,1-(Number.isFinite(ext.glossinessFactor)?ext.glossinessFactor:1)));pbr.metallicFactor=0;delete material.extensions.KHR_materials_pbrSpecularGlossiness;if(!Object.keys(material.extensions).length)delete material.extensions;changed=true;});
+  if(!changed)return input;['extensionsUsed','extensionsRequired'].forEach(key=>{if(Array.isArray(json[key])){json[key]=json[key].filter(name=>name!=='KHR_materials_pbrSpecularGlossiness');if(!json[key].length)delete json[key];}});
+  let jsonBytes=new TextEncoder().encode(JSON.stringify(json));const pad=(4-jsonBytes.length%4)%4;if(pad){const padded=new Uint8Array(jsonBytes.length+pad);padded.set(jsonBytes);padded.fill(0x20,jsonBytes.length);jsonBytes=padded;}
+  const chunks=[{type:0x4e4f534a,bytes:jsonBytes},...binary],size=12+chunks.reduce((n,c)=>n+8+c.bytes.length,0),output=new ArrayBuffer(size),dst=new DataView(output);dst.setUint32(0,0x46546c67,true);dst.setUint32(4,2,true);dst.setUint32(8,size,true);let at=12;
+  chunks.forEach(chunk=>{dst.setUint32(at,chunk.bytes.length,true);dst.setUint32(at+4,chunk.type,true);new Uint8Array(output,at+8,chunk.bytes.length).set(chunk.bytes);at+=8+chunk.bytes.length;});return output;
+}
+
 const FORMAT_LABEL = { image:'Image', video:'Video', audio:'Audio', model:'3D Model', html:'HTML page', other:'File' };
 
 /*@@STATE@@*/
@@ -5187,13 +5200,19 @@ Viewers.model = {
       gltfLoader.setDRACOLoader(await LibLoader.ensureDraco());
       gltfLoader.setKTX2Loader(await LibLoader.ensureKTX2(self.renderer));
       gltfLoader.setMeshoptDecoder(await LibLoader.ensureMeshopt());
-      return new Promise((resolve,reject)=>gltfLoader.load(url,gltf=>{
+      const parseGltfAsset=async()=>{
+        if(entry.ext!=='glb')return new Promise((resolve,reject)=>gltfLoader.load(url,resolve,undefined,reject));
+        const response=await fetch(url);if(!response.ok)throw new Error('Could not read GLB ('+response.status+').');
+        const buffer=convertLegacySpecGlossGLB(await response.arrayBuffer());
+        return new Promise((resolve,reject)=>gltfLoader.parse(buffer,'',resolve,reject));
+      };
+      return parseGltfAsset().then(gltf=>{
         const scene=gltf.scene||gltf.scenes&&gltf.scenes[0];
-        if(!scene)return reject(new Error('glTF parsed but did not contain a scene.'));
+        if(!scene)throw new Error('glTF parsed but did not contain a scene.');
         scene.animations=Array.isArray(gltf.animations)?gltf.animations:[];
         scene.userData.__replayGltfAsset={asset:gltf.asset||{},extensionsUsed:gltf.parser&&gltf.parser.json&&gltf.parser.json.extensionsUsed||[],extensionsRequired:gltf.parser&&gltf.parser.json&&gltf.parser.json.extensionsRequired||[]};
-        resolve(scene);
-      },undefined,error=>reject(new Error('glTF/GLB parse failed: '+((error&&error.message)||'invalid container or unavailable external sidecar')))));
+        return scene;
+      }).catch(error=>{throw new Error('glTF/GLB parse failed: '+((error&&error.message)||'invalid container or unavailable external sidecar'));});
     }).then(object=>{
       self.place(object);
       self.installAnimations(object);
