@@ -135,3 +135,12 @@ SAF remains the default and least-privilege storage route. Android 11+ blocks SA
 - 360° panorama image and video viewers have a toggleable turntable control and adjustable speed; the camera yaw rotates independently of video playback.
 - Draco decoder paths are resolved against the app document base URL to avoid relative-path failures in Android WebView.
 - Build and real-device acceptance are required after these changes; a successful APK compile does not prove SAF provider or WebView resource behavior.
+
+
+## Android external HTML browser handoff + 360° repair (2026-12-19)
+- Replay's Android home/library remains inside the app WebView. The embedded HTML project viewer and its native URL/navigation toolbar have been removed.
+- When a user opens an HTML project, Replay indexes the selected SAF tree, starts its temporary read-only loopback HTTP host, and launches the resulting `http://127.0.0.1:<port>/...` URL in the user's external browser. Returning to Replay restores the existing app interface. The server remains available while the Replay activity process is alive and is closed on activity destruction.
+- The Android HTML app had a runtime failure: the panorama controller called `appendMediaTurntable(...)`, but that helper was missing from `Android/site/index.html`. The helper is now present and safely checks the context methods before enabling controls.
+- Panorama spin delta-time is clamped to avoid a large jump after browser/app suspension, yaw is wrapped to one revolution, and the control exposes pressed state and a wider speed range. The same timing repair is present in the desktop source and standalone build.
+- Android button icons continue to use the bundled Bootstrap Icons asset map; `ROTATE` is explicitly mapped to `bi-arrow-clockwise`.
+- Build run 77 is the required signed Android release for this change. Complete physical-device tests for external-browser handoff, returning to Replay, nested project assets, and 360° image/video rotation before marking the change device-verified.
