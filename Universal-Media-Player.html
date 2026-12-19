@@ -4897,7 +4897,7 @@ Viewers.model = {
       self.collectInfo(entry);
       self.buildCtx(entry);
       buildController(entry,'model');
-      if(entry.ext==='obj'){const dep=cBtn('FOLDER','Add MTL / textures',()=>self.chooseOBJDependencies());$('#ctrlOpts').append(dep);}
+      if(entry.ext==='obj'){const dep=cBtn('FOLDER','Choose MTL + textures…',()=>self.chooseOBJMtl());$('#ctrlOpts').append(dep);}
       else{const dep=cBtn('FOLDER','Add related files…',()=>self.chooseModelDependencies());$('#ctrlOpts').append(dep);}
       self.startLoop();
     });
@@ -5012,6 +5012,48 @@ Viewers.model = {
         finish(null);
       },undefined,error=>reject(new Error('OBJ read failed: '+((error&&error.message)||'file could not be read'))));
     });
+  },
+  chooseOBJMtl(){
+    const pickMtl=document.createElement('input');pickMtl.type='file';pickMtl.accept='.mtl';pickMtl.multiple=false;
+    pickMtl.onchange=()=>{
+      const mtl=pickMtl.files&&pickMtl.files[0];if(!mtl)return;
+      const added=addToLibrary([mtl],null,{replaceSession:false});
+      const item=added.find(entry=>entry.ext==='mtl');
+      if(!item){toast('The selected file is not a readable MTL.');return;}
+      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(candidate=>!candidate.picked);
+      const candidate={id:item.id,name:item.name,file:item.file,picked:true};
+      this.objMtlCandidates.push(candidate);
+      const read=new FileReader();
+      read.onload=()=>{
+        const refs=String(read.result||'').split(/\r?\n/).map(line=>line.trim())
+          .filter(line=>/^(map_Kd|map_Ka|map_Ks|map_Ns|map_d|map_Bump|bump|disp|decal|norm)\s+/i.test(line))
+          .map(line=>line.replace(/^\S+\s+/,'').trim().replace(/^["']|["']$/g,'').split(/\s+/).pop());
+        const names=[...new Set(refs.map(value=>value.split(/[\\/]/).pop().toLowerCase()).filter(Boolean))];
+        const useFolder=confirm('MTL selected: '+item.name+'\n\nChoose OK to select multiple texture images. Choose Cancel to select an alternative image folder.');
+        const imageInput=document.createElement('input');imageInput.type='file';imageInput.accept='image/*';imageInput.multiple=true;
+        if(!useFolder){imageInput.webkitdirectory=true;imageInput.directory=true;}
+        imageInput.onchange=()=>{
+          const files=Array.from(imageInput.files||[]).filter(file=>file.type.startsWith('image/')||/\.(png|jpe?g|webp|bmp|gif|tiff?|tga)$/i.test(file.name));
+          if(files.length){
+            const matched=files.filter(file=>!names.length||names.includes(file.name.toLowerCase()));
+            const selected=matched.length?matched:files;
+            addToLibrary(selected,null,{replaceSession:false});
+            toast('Added '+selected.length+' texture image(s)'+(matched.length?' matching MTL references.':'.'));
+          }
+          const entry=this.objEntry,url=this.objUrl;
+          if(!entry||!url){toast('MTL and textures added. Reopen the OBJ to apply them.');return;}
+          const manager=this.createBrowserLoadingManager(entry);
+          this.loadOBJ(url,manager,entry,candidate.id).then(object=>{
+            this.place(object);this.installAnimations(object);this.collectInfo(entry);this.buildCtx(entry);buildController(entry,'model');
+            const dep=cBtn('FOLDER','Choose MTL + textures…',()=>this.chooseOBJMtl());$('#ctrlOpts').append(dep);
+          }).catch(error=>toast('Could not apply OBJ materials: '+((error&&error.message)||error),4200));
+        };
+        imageInput.click();
+      };
+      read.onerror=()=>toast('Could not read the selected MTL file.');
+      read.readAsText(mtl);
+    };
+    pickMtl.click();
   },
   chooseOBJDependencies(){
     const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='.mtl,image/*,.png,.jpg,.jpeg,.tga,.bmp,.webp,.tif,.tiff';
