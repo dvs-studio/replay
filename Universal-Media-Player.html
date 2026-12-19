@@ -4174,16 +4174,25 @@ function buildController(entry, viewer){
     };
     [surfaceMode,creaseEnable,creaseAngle,preserveSharp].forEach(control=>control.addEventListener('change',updateSurfaceControls));
     surfacePanel.append(surfaceMode);opts.append(surfacePanel,creaseOptions);updateSurfaceControls();
-    const boneSelect=el('select',{class:'ddl',id:'modelBoneSelect',title:'Bone presentation'});
+    const boneSelect=el('select',{class:'ddl',id:'modelBoneSelect',title:'Skeleton visibility'});
     ctx.bonePresentationOptions().forEach(option=>boneSelect.append(el('option',{value:option.value,text:option.label})));
-    boneSelect.value=ctx.bonePresentation||'overlay';
-    boneSelect.disabled=!ctx.bonePresentationAvailable();
+    boneSelect.value=ctx.bonePresentation||'overlay';boneSelect.disabled=!ctx.bonePresentationAvailable();
     if(boneSelect.disabled)boneSelect.title='This model does not contain a detected skeleton.';
-    boneSelect.addEventListener('change',()=>{
-      const mode=ctx.setBonePresentation(boneSelect.value);
-      toast(mode==='skeleton'?'Showing skeleton only':mode==='off'?'Bone display hidden':'Showing model with octahedral skeleton');
-    });
+    boneSelect.addEventListener('change',()=>{const mode=ctx.setBonePresentation(boneSelect.value);toast(mode==='skeleton'?'Showing skeleton only':mode==='off'?'Bone display hidden':'Showing model with skeleton');});
     opts.append(boneSelect);
+    const boneStyle=el('select',{class:'ddl',id:'modelBoneStyle',title:'Skeleton bone shape'});
+    [['square','Square bones'],['bendy','Bendy bones'],['hairline','Hairline bones'],['octahedron','Octahedron bones']].forEach(([value,label])=>boneStyle.append(el('option',{value,text:label})));
+    boneStyle.value=Viewers.model.boneStyle||'octahedron';boneStyle.disabled=!ctx.bonePresentationAvailable();
+    boneStyle.addEventListener('change',()=>{Viewers.model.applyBoneStyle(boneStyle.value);hairlineMode.disabled=boneStyle.value!=='hairline';});
+    opts.append(boneStyle);
+    const hairlineMode=el('select',{class:'ddl',id:'modelHairlineColor',title:'Hairline bone colours'});
+    [['multi','Multicolour'],['uniform','Same colour']].forEach(([value,label])=>hairlineMode.append(el('option',{value,text:label})));
+    hairlineMode.value=Viewers.model.boneHairlineColorMode||'multi';hairlineMode.disabled=boneStyle.value!=='hairline';
+    hairlineMode.addEventListener('change',()=>Viewers.model.setBoneHairlineColorMode(hairlineMode.value));opts.append(hairlineMode);
+    const xrayLabel=el('label',{class:'cLabel',style:'display:inline-flex;align-items:center;gap:.4em;'});
+    const xray=el('input',{type:'checkbox',id:'modelBoneXray'});xray.checked=!!Viewers.model.boneXray;
+    xray.addEventListener('change',()=>Viewers.model.setBoneXray(xray.checked));
+    xrayLabel.append(xray,document.createTextNode('Skeleton X-ray'));opts.append(xrayLabel);
     const grid=cBtn('GRIDVIEW','Toggle ground grid',()=>{const on=ctx.toggleGrid();grid.classList.toggle('on',on);toast('Ground grid: '+(on?'on':'off'));}, !!(ctx.gridOn&&ctx.gridOn()));
     opts.append(grid);
     const turntable=cBtn('ROTATE','Turntable rotation',()=>{const on=ctx.toggleSpin();turntable.classList.toggle('on',on);toast('Turntable: '+(on?'on':'off'));}, !!(ctx.spinning&&ctx.spinning()));
@@ -5251,75 +5260,100 @@ Viewers.model = {
 
   clearBoneDisplay(){
     if(this.boneDisplayGroup&&this.scene)this.scene.remove(this.boneDisplayGroup);
-    if(this.boneGeometry)this.boneGeometry.dispose();
-    if(this.boneMaterial)this.boneMaterial.dispose();
-    this.boneDisplayGroup=null;this.boneGeometry=null;this.boneMaterial=null;this.boneVisuals=[];
+    if(this.boneGeometries)this.boneGeometries.forEach(g=>g&&g.dispose());
+    if(this.boneMaterials)this.boneMaterials.forEach(m=>m&&m.dispose());
+    this.boneDisplayGroup=null;this.boneGeometries=[];this.boneMaterials=[];this.boneVisuals=[];
   },
   createBoneDisplay(root){
     this.clearBoneDisplay();
     const THREE=this.THREE,bones=[],seen=new Set();
     const addBone=bone=>{if(bone&&bone.isBone&&!seen.has(bone.uuid)){seen.add(bone.uuid);bones.push(bone);}};
-    root.traverse(node=>{
-      if(node.isBone)addBone(node);
-      if(node.isSkinnedMesh&&node.skeleton&&Array.isArray(node.skeleton.bones))node.skeleton.bones.forEach(addBone);
-    });
+    root.traverse(node=>{if(node.isBone)addBone(node);if(node.isSkinnedMesh&&node.skeleton&&Array.isArray(node.skeleton.bones))node.skeleton.bones.forEach(addBone);});
     if(!bones.length)return;
     this.boneDisplayGroup=new THREE.Group();
-    this.boneDisplayGroup.name='Replay octahedral bone overlay';
-    this.boneGeometry=new THREE.OctahedronGeometry(1,0);
-    this.boneMaterial=new THREE.MeshStandardMaterial({
-      color:0x5ac8fa,metalness:.12,roughness:.42,transparent:true,opacity:.9,depthWrite:false
-    });
-    const add=(from,to,isTip)=>{
-      const mesh=new THREE.Mesh(this.boneGeometry,this.boneMaterial);
+    this.boneDisplayGroup.name='Replay skeleton display';
+    const rootShape=new THREE.Shape(),w=.34,h=1,r=.12;
+    rootShape.moveTo(-w/2+r,-h/2);rootShape.lineTo(w/2-r,-h/2);rootShape.quadraticCurveTo(w/2,-h/2,w/2,-h/2+r);
+    rootShape.lineTo(w/2,h/2-r);rootShape.quadraticCurveTo(w/2,h/2,w/2-r,h/2);
+    rootShape.lineTo(-w/2+r,h/2);rootShape.quadraticCurveTo(-w/2,h/2,-w/2,h/2-r);
+    rootShape.lineTo(-w/2,-h/2+r);rootShape.quadraticCurveTo(-w/2,-h/2,-w/2+r,-h/2);
+    const rootGeometry=new THREE.ShapeGeometry(rootShape);
+    const squareGeometry=new THREE.BoxGeometry(1,1,1);
+    const bendyGeometry=new THREE.CylinderGeometry(.16,.16,1,10,1);
+    const hairGeometry=new THREE.CylinderGeometry(.018,.018,1,6,1);
+    const octaGeometry=new THREE.OctahedronGeometry(1,0);
+    this.boneGeometries=[rootGeometry,squareGeometry,bendyGeometry,hairGeometry,octaGeometry];
+    this.boneMaterials=[];
+    const makeMaterial=(color,depthTest=true)=>new THREE.MeshBasicMaterial({color,transparent:true,opacity:.94,depthWrite:false,depthTest,side:THREE.DoubleSide});
+    this.boneBaseMaterial=makeMaterial(0x5ac8fa,true);
+    this.boneRootMaterial=makeMaterial(0x168cff,true);
+    this.boneMaterials.push(this.boneBaseMaterial,this.boneRootMaterial);
+    const palette=[0x54c8ff,0x68e0b5,0xffc857,0xc58cff,0xff7f9f,0x83a9ff];
+    bones.forEach((bone,index)=>{
+      const isRoot=/(^|[\s_.:-])root([\s_.:-]|$)/i.test(String(bone.name||''))||/^root/i.test(String(bone.name||''));
+      const geometry=isRoot?rootGeometry:octaGeometry;
+      const material=isRoot?this.boneRootMaterial:makeMaterial(palette[index%palette.length],true);
+      if(!isRoot)this.boneMaterials.push(material);
+      const mesh=new THREE.Mesh(geometry,material);
       mesh.userData.__replayBoneVisual=true;mesh.frustumCulled=false;
       this.boneDisplayGroup.add(mesh);
-      this.boneVisuals.push({from,to,mesh,isTip:!!isTip});
-    };
-    bones.forEach(bone=>{
       const children=bone.children.filter(child=>child.isBone);
-      if(children.length)children.forEach(child=>add(bone,child,false));
-      else add(bone,null,true);
+      if(children.length)children.forEach(child=>this.boneVisuals.push({from:bone,to:child,mesh,isRoot,isTip:false,index}));
+      else this.boneVisuals.push({from:bone,to:null,mesh,isRoot,isTip:true,index});
     });
     this.scene.add(this.boneDisplayGroup);
+    this.boneStyle=this.boneStyle||'octahedron';this.boneXray=!!this.boneXray;
+    this.applyBoneStyle();this.setBoneXray(this.boneXray);
     this.setBonePresentation(this.bonePresentation||'overlay');
     this.updateBoneDisplay();
   },
+  applyBoneStyle(style){
+    if(style)this.boneStyle=style;
+    const allowed=['square','bendy','hairline','octahedron'];
+    if(!allowed.includes(this.boneStyle))this.boneStyle='octahedron';
+    if(!this.boneVisuals)return this.boneStyle;
+    const geometryMap={square:this.boneGeometries[1],bendy:this.boneGeometries[2],hairline:this.boneGeometries[3],octahedron:this.boneGeometries[4]};
+    this.boneVisuals.forEach(item=>{if(!item.isRoot)item.mesh.geometry=geometryMap[this.boneStyle];});
+    this.updateBoneDisplay();return this.boneStyle;
+  },
+  setBoneHairlineColorMode(mode){
+    this.boneHairlineColorMode=mode==='uniform'?'uniform':'multi';
+    if(this.boneVisuals)this.boneVisuals.forEach(item=>{if(!item.isRoot&&this.boneStyle==='hairline'&&item.mesh.material&&item.mesh.material.color)item.mesh.material.color.set(this.boneHairlineColorMode==='uniform'?0x5ac8fa:[0x54c8ff,0x68e0b5,0xffc857,0xc58cff,0xff7f9f,0x83a9ff][item.index%6]);});
+    return this.boneHairlineColorMode;
+  },
+  setBoneXray(enabled){
+    this.boneXray=!!enabled;
+    if(this.boneMaterials)this.boneMaterials.forEach(material=>{material.depthTest=!this.boneXray;material.needsUpdate=true;});
+    return this.boneXray;
+  },
   setBonePresentation(mode){
-    const allowed=['off','overlay','skeleton'];
-    if(!allowed.includes(mode))mode='overlay';
+    const allowed=['off','overlay','skeleton'];if(!allowed.includes(mode))mode='overlay';
     this.bonePresentation=mode;
     if(this.root)this.root.visible=mode!=='skeleton';
     if(this.boneDisplayGroup)this.boneDisplayGroup.visible=mode!=='off';
     return mode;
   },
   bonePresentationAvailable(){return !!(this.boneVisuals&&this.boneVisuals.length);},
-  bonePresentationOptions(){return [
-    {value:'off',label:'Model only'},
-    {value:'overlay',label:'Model + octahedral skeleton'},
-    {value:'skeleton',label:'Skeleton only'}
-  ];},
+  bonePresentationOptions(){return [{value:'off',label:'Model only'},{value:'overlay',label:'Model + skeleton'},{value:'skeleton',label:'Skeleton only'}];},
   updateBoneDisplay(){
     if(!this.root||!this.boneVisuals||!this.boneVisuals.length)return;
-    const THREE=this.THREE,start=new THREE.Vector3(),end=new THREE.Vector3();
-    const direction=new THREE.Vector3(),axis=new THREE.Vector3(0,1,0);
+    const THREE=this.THREE,start=new THREE.Vector3(),end=new THREE.Vector3(),direction=new THREE.Vector3(),axis=new THREE.Vector3(0,1,0);
     this.root.updateMatrixWorld(true);
     this.boneVisuals.forEach(item=>{
       item.from.getWorldPosition(start);
-      if(item.isTip){
-        item.mesh.position.copy(start);item.mesh.quaternion.identity();
-        item.mesh.scale.setScalar(.018);item.mesh.visible=true;return;
-      }
-      item.to.getWorldPosition(end);
-      direction.subVectors(end,start);
-      const length=direction.length();
+      if(item.isTip){item.mesh.position.copy(start);item.mesh.quaternion.identity();item.mesh.scale.setScalar(.018);item.mesh.visible=true;return;}
+      item.to.getWorldPosition(end);direction.subVectors(end,start);const length=direction.length();
       if(length<.0001){item.mesh.visible=false;return;}
-      item.mesh.visible=true;
-      item.mesh.position.copy(start).addScaledVector(direction,.5);
+      item.mesh.visible=true;item.mesh.position.copy(start).addScaledVector(direction,.5);
       item.mesh.quaternion.setFromUnitVectors(axis,direction.normalize());
-      item.mesh.scale.set(.012,length*.5,.012);
+      if(item.isRoot)item.mesh.scale.set(.075,length,1);
+      else if(this.boneStyle==='square')item.mesh.scale.set(.055,length,.055);
+      else if(this.boneStyle==='bendy')item.mesh.scale.set(.045,length,.045);
+      else if(this.boneStyle==='hairline')item.mesh.scale.set(1,length,1);
+      else item.mesh.scale.set(.012,length*.5,.012);
     });
-  },  place(object){
+  },
+  place(object){
     const THREE=this.THREE;
     this.clearBoneDisplay();
     if(this.root){this.restoreSurfaceState();this.disposeSurfaceState();this.scene.remove(this.root);disposeTree(this.root);}
