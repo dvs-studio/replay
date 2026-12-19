@@ -93,48 +93,14 @@ class MainActivity : Activity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
     private fun buildNativeBrowserShell() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(9, 12, 19)) }
-        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), dp(5), dp(6), dp(5)); setBackgroundColor(Color.rgb(16, 21, 31)) }
-        fun action(label: String, description: String, onClick: () -> Unit): Button = Button(this).apply {
-            text = label; contentDescription = description; textSize = 12f; isAllCaps = false
-            minWidth = dp(48); minimumWidth = dp(48); minHeight = dp(46); minimumHeight = dp(46)
-            setPadding(dp(5), 0, dp(5), 0); setOnClickListener { onClick() }
-            setTextColor(Color.WHITE)
+        // Replay itself remains in the native WebView. HTML projects are handed off
+        // to the user's external browser through the temporary loopback HTTP host.
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; progress = 0; visibility = ProgressBar.GONE
         }
-        val navRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        listOf(
-            action("‹ Back", "Back") { navigateBack(false) },
-            action("⌂ Home", "Replay home") { loadReplayHome() },
-            action("★ Recent", "Recent files") { loadReplayRecent() },
-            action("↻ Reload", "Reload current page") { webView.reload() }
-        ).forEach { button -> navRow.addView(button, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(3) }) }
-        toolbar.addView(navRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
-        val addressRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        addressBar = EditText(this).apply {
-            setSingleLine(true); hint = "URL or local HTML project"; textSize = 13f
-            setTextColor(Color.WHITE); setHintTextColor(Color.rgb(151, 160, 177))
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_ACTION_GO; setPadding(dp(10), 0, dp(10), 0); setSelectAllOnFocus(true)
-            setBackgroundColor(Color.rgb(28, 35, 49))
-            setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) { loadAddressBarUrl(); true } else false
-            }
-        }
-        addressRow.addView(addressBar, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(4) })
-        addressRow.addView(action("Go", "Open entered URL") { loadAddressBarUrl() }, LinearLayout.LayoutParams(dp(54), dp(46)).apply { marginEnd = dp(3) })
-        onlineButton = action("Online", "Toggle remote HTML assets") {
-            val enabled = !isOnlineMode(); setOnlineMode(enabled)
-            if (webView.url?.startsWith("http://127.0.0.1:") == true || webView.url?.startsWith("https://") == true) webView.reload()
-        }
-        addressRow.addView(onlineButton, LinearLayout.LayoutParams(dp(82), dp(46)))
-        toolbar.addView(addressRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
-        root.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(108)))
-        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0; visibility = ProgressBar.GONE }
-        root.addView(progressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
-        statusLabel = TextView(this).apply { textSize = 11f; setTextColor(Color.rgb(166, 179, 199)); setPadding(dp(10), 0, dp(10), 0); gravity = Gravity.CENTER_VERTICAL; text = "Replay · local files stay on this device" }
-        root.addView(statusLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)))
-        root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root); setOnlineMode(isOnlineMode(), refresh = false)
+        statusLabel = TextView(this).apply { visibility = View.GONE }
+        setContentView(webView)
+        setOnlineMode(isOnlineMode(), refresh = false)
     }
     private fun isOnlineMode(): Boolean = preferences.getBoolean(ONLINE_MODE_KEY, false)
     private fun setOnlineMode(enabled: Boolean, refresh: Boolean = false) {
@@ -346,7 +312,14 @@ class MainActivity : Activity() {
                         JSONObject().put("ok", true).put("url", target)
                             .put("indexedFiles", indexResult.first).put("truncated", indexResult.second)
                     ).toString())
-                    webView.loadUrl(target)
+                    // The temporary read-only HTTP host is reachable by another app
+                    // on this device through loopback. Returning from the browser
+                    // brings the user back to Replay's existing interface.
+                    val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+                    }
+                    runCatching { startActivity(Intent.createChooser(browserIntent, "Open HTML project in browser")) }
+                        .onFailure { setBrowserStatus("No browser is available to open this HTML project.") }
                 }
             }, "replay-html-project-preflight").start()
             return
