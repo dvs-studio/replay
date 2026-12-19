@@ -120,9 +120,9 @@ class MainActivity : Activity() {
         if (!value.contains("://")) value = "https://$value"
         val uri = runCatching { Uri.parse(value) }.getOrNull()
         if (uri == null || uri.host.isNullOrBlank() || (uri.scheme != "http" && uri.scheme != "https")) { setBrowserStatus("Only HTTP and HTTPS web addresses are supported."); return }
-        setOnlineMode(true); addressBar.clearFocus(); webView.loadUrl(uri.toString())
+        setOnlineMode(true); if (::addressBar.isInitialized) addressBar.clearFocus(); webView.loadUrl(uri.toString())
     }
-    private fun loadReplayHome() { pendingShowRecent = false; addressBar.clearFocus(); webView.loadUrl(START_URL) }
+    private fun loadReplayHome() { pendingShowRecent = false; if (::addressBar.isInitialized) addressBar.clearFocus(); webView.loadUrl(START_URL) }
     private fun loadReplayRecent() {
         addressBar.clearFocus()
         if (webView.url?.startsWith(BRIDGE_ORIGIN) == true) {
