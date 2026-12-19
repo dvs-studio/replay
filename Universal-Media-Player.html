@@ -5323,7 +5323,8 @@ Viewers.model = {
     rootShape.lineTo(-w/2,-h/2+r);rootShape.quadraticCurveTo(-w/2,-h/2,-w/2+r,-h/2);
     const rootGeometry=new THREE.ShapeGeometry(rootShape);
     const squareGeometry=new THREE.BoxGeometry(1,1,1);
-    const bendyCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,-.5,0),new THREE.Vector3(.2,-.18,0),new THREE.Vector3(-.16,.2,0),new THREE.Vector3(0,.5,0)]);\n    const bendyGeometry=new THREE.TubeGeometry(bendyCurve,12,.09,8,false);
+    const bendyCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,-.5,0),new THREE.Vector3(.2,-.18,0),new THREE.Vector3(-.16,.2,0),new THREE.Vector3(0,.5,0)]);
+    const bendyGeometry=new THREE.TubeGeometry(bendyCurve,12,.09,8,false);
     const hairGeometry=new THREE.CylinderGeometry(.018,.018,1,6,1);
     const octaGeometry=new THREE.OctahedronGeometry(1,0);
     this.boneGeometries=[rootGeometry,squareGeometry,bendyGeometry,hairGeometry,octaGeometry];
