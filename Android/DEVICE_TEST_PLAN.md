@@ -125,3 +125,11 @@ web2apk: publish Android/site with the Pages workflow; wrap its deployment URL; 
 - Multi-select OBJ + one or more MTL files + texture images; verify automatic MTL matching and texture resolution. Also test missing sidecars, then use Add MTL / textures.
 - Test 360° photo and video turntable on/off, speed changes, and interaction with manual camera movement.
 - Test compressed GLB assets requiring Draco on physical Android, with both WebAssembly and JS decoder fallback environments.
+
+
+## Android external-browser handoff + 360° viewer (2026-12-19)
+1. Open a nested local HTML project from the Replay library. Confirm Replay starts the temporary loopback HTTP host and opens the project in the device's external browser rather than an in-app HTML viewer.
+2. Verify relative and root-relative CSS, JS modules, images, fonts, WASM and other sibling assets load. Confirm online CDN resources work when online access is enabled by the project handoff policy.
+3. Return from the external browser to Replay. Confirm the Replay library/interface is still present and usable; repeat the project open to confirm the temporary server can be reused.
+4. Open both a 360° image and a 360° video. Confirm the turntable toggle is visible, responds without JavaScript errors, starts/stops rotation, and all speed choices change the rate. Rotate manually while spinning, pause/resume video, and background/restore the browser to confirm no large yaw jump occurs.
+5. Confirm the Bootstrap Icons button assets render, including the turntable icon, and no native browser toolbar remains above Replay.
