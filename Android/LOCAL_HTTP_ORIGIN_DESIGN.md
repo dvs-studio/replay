@@ -71,7 +71,7 @@ A selected HTML document is opened as a top-level page on a random-port HTTP ori
 - Relative URLs resolve from the selected HTML document's folder.
 - Root-relative URLs resolve from the selected SAF tree root.
 - Local scripts, stylesheets, modules, fonts, SVG, images and WASM are served directly over HTTP without rewriting the document into `srcdoc` or Blob URLs.
-- The native toolbar provides Back, Home, Recent, URL entry, Go, Online ON/OFF, Reload, progress and page status.
+- Replay opens the localhost URL in the external browser; the native app does not provide an in-app HTML browser toolbar or recent-file history. Returning from the external browser restores Replay's home screen.
 - Opening a local HTML project enables Online mode so deliberately remote dependencies can load. The Online control can disable remote HTTP/HTTPS requests again. Local loopback requests remain available in either mode.
 - The loopback server does not send permissive CORS headers; project assets are same-origin and the response sets same-origin resource policy.
 - The separate `replay-files.invalid` virtual origin remains available to the 3D model/sidecar loader and MediaStore asset resolver. It is not the top-level HTML project origin.
