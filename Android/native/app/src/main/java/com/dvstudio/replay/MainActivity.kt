@@ -98,7 +98,7 @@ class MainActivity : Activity() {
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100; progress = 0; visibility = ProgressBar.GONE
         }
-        statusLabel = TextView(this).apply { visibility = View.GONE }
+        statusLabel = TextView(this)
         setContentView(webView)
         setOnlineMode(isOnlineMode(), refresh = false)
     }
