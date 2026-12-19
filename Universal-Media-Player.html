@@ -4899,8 +4899,10 @@ Viewers.model = {
       self.collectInfo(entry);
       self.buildCtx(entry);
       buildController(entry,'model');
-      if(entry.ext==='obj'){const dep=cBtn('FOLDER','Choose MTL + textures…',()=>self.chooseOBJMtl());$('#ctrlOpts').append(dep);}
-      else{const dep=cBtn('FOLDER','Add related files…',()=>self.chooseModelDependencies());$('#ctrlOpts').append(dep);}
+      if(['obj','fbx'].includes(entry.ext)){
+        const folder=cBtn('FOLDER','Open model folder…',()=>self.chooseModelFolderAssets());$('#ctrlOpts').append(folder);
+        if(entry.ext==='obj'){const dep=cBtn('FILE','Manual MTL / textures…',()=>self.chooseOBJMtl());$('#ctrlOpts').append(dep);}
+      }else{const dep=cBtn('FOLDER','Add related files…',()=>self.chooseModelDependencies());$('#ctrlOpts').append(dep);}
       self.startLoop();
     });
   },
@@ -4942,12 +4944,15 @@ Viewers.model = {
     const manager=new this.THREE.LoadingManager(),byPath=new Map(),byName=new Map();
     manager.onError=url=>this.promptForModelDependencies(url);
     const key=value=>String(value||'').replace(/\\/g,'/').replace(/^\/+/,'').toLowerCase();
-    State.library.forEach(item=>{
-      if(!item.path||!item.file)return;
+    const registerAsset=item=>{
+      if(!item||!item.path||!item.file)return;
       byPath.set(key(item.path),item);
       const name=key(item.path.split('/').pop());
       if(!byName.has(name))byName.set(name,item);
-    });
+    };
+    State.library.forEach(registerAsset);
+    // MTL files discovered by the folder picker are private sidecars, never gallery items.
+    (this.objMtlCandidates||[]).forEach(registerAsset);
     const basePath=String(entry.path||entry.name).split('/').map(encodeURIComponent).join('/');
     manager.setURLModifier(raw=>{
       const value=String(raw||'');
@@ -4968,7 +4973,7 @@ Viewers.model = {
     const directory=path=>String(path||'').replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase();
     const stem=name=>String(name||'').split(/[\\/]/).pop().replace(/\.[^.]*$/,'').toLowerCase();
     const candidates=State.library.filter(item=>item&&item.ext==='mtl'&&directory(item.path||item.name)===directory(current.path||current.name));
-    (this.objMtlCandidates||[]).filter(item=>item&&item.file).forEach(item=>{if(!candidates.some(candidate=>candidate.id===item.id))candidates.push(item);});
+    (this.objMtlCandidates||[]).filter(item=>item&&item.file&&directory(item.path||item.name)===directory(current.path||current.name)).forEach(item=>{if(!candidates.some(candidate=>candidate.id===item.id))candidates.push(item);});
     return new Promise((resolve,reject)=>{
       new THREE.FileLoader(manager).load(url,text=>{
         const finish=materials=>{
@@ -5015,6 +5020,41 @@ Viewers.model = {
       },undefined,error=>reject(new Error('OBJ read failed: '+((error&&error.message)||'file could not be read'))));
     });
   },
+  chooseModelFolderAssets(){
+    const input=document.createElement('input');
+    input.type='file';input.multiple=true;input.webkitdirectory=true;input.directory=true;
+    input.onchange=()=>{
+      const files=Array.from(input.files||[]);
+      if(!files.length)return;
+      const modelExt=new Set(CFG.MODEL_EXT);
+      const imageExt=new Set(CFG.IMAGE_EXT);
+      const models=[],modelPaths=[],images=[],imagePaths=[],mtls=[];
+      files.forEach(file=>{
+        const path=String(file.webkitRelativePath||file.name).replace(/\\/g,'/');
+        const extension=ext(file.name);
+        if(extension==='mtl'){
+          const id='sidecar_'+Date.now().toString(36)+'_'+mtls.length;
+          mtls.push({id,name:file.name,ext:'mtl',file,path,url:URL.createObjectURL(file),privateSidecar:true});
+        }else if(modelExt.has(extension)){
+          models.push(file);modelPaths.push(path);
+        }else if(imageExt.has(extension)||String(file.type||'').startsWith('image/')){
+          images.push(file);imagePaths.push(path);
+        }
+      });
+      if(!models.length){mtls.forEach(item=>URL.revokeObjectURL(item.url));toast('No supported 3D model files were found in that folder.');return;}
+      (this.objMtlCandidates||[]).filter(item=>item.privateSidecar&&item.url).forEach(item=>URL.revokeObjectURL(item.url));
+      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.privateSidecar).concat(mtls);
+      const selectedFiles=models.concat(images),selectedPaths=modelPaths.concat(imagePaths);
+      const added=addToLibrary(selectedFiles,selectedPaths,{replaceSession:false});
+      const addedModels=added.filter(item=>item.kind==='model');
+      const preferred=addedModels.find(item=>item.ext==='obj')||addedModels.find(item=>item.ext==='fbx')||addedModels[0];
+      if(!preferred){toast('The folder was scanned, but no new model entries were added.');return;}
+      const sidecarCount=mtls.length,textureCount=images.length;
+      toast('Scanned '+addedModels.length+' model(s), '+textureCount+' texture image(s), and '+sidecarCount+' private MTL sidecar(s).');
+      switchHome('browser');openFromLibrary(preferred);
+    };
+    input.click();
+  },
   chooseOBJMtl(){
     const pickMtl=document.createElement('input');pickMtl.type='file';pickMtl.accept='.mtl';pickMtl.multiple=false;
     pickMtl.onchange=()=>{
@@ -5047,7 +5087,7 @@ Viewers.model = {
           const manager=this.createBrowserLoadingManager(entry);
           this.loadOBJ(url,manager,entry,candidate.id).then(object=>{
             this.place(object);this.installAnimations(object);this.collectInfo(entry);this.buildCtx(entry);buildController(entry,'model');
-            const dep=cBtn('FOLDER','Choose MTL + textures…',()=>this.chooseOBJMtl());$('#ctrlOpts').append(dep);
+            const dep=cBtn('FILE','Manual MTL / textures…',()=>this.chooseOBJMtl());$('#ctrlOpts').append(dep);
           }).catch(error=>toast('Could not apply OBJ materials: '+((error&&error.message)||error),4200));
         };
         imageInput.click();
