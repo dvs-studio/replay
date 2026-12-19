@@ -5172,6 +5172,15 @@ Viewers.model = {
     const decode=value=>{try{return decodeURIComponent(value);}catch(_){return value;}};
     const fallbackName=value=>decode(String(value||'').replace(/\\/g,'/').split(/[?#]/)[0].split('/').pop()||'');
     const parent=String(entry.path||entry.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'');
+    if(entry.ext!=='glb'){
+      (State.library||[]).forEach(item=>{
+        if(!item||!item.file)return;
+        const path=String(item.path||item.name||'');
+        byPath.set(key(path),item);
+        const name=key(path.split('/').pop());
+        if(!byName.has(name))byName.set(name,item);
+      });
+    }
     if(entry.ext!=='glb'&&entry.nativePath&&api&&api.list){
       try{
         const listing=await api.list(parent);
