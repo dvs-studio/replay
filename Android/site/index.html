@@ -5181,7 +5181,7 @@ Viewers.model = {
     const decode=value=>{try{return decodeURIComponent(value);}catch(_){return value;}};
     const fallbackName=value=>decode(String(value||'').replace(/\\/g,'/').split(/[?#]/)[0].split('/').pop()||'');
     const parent=String(entry.path||entry.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'');
-    if(entry.ext!=='glb'){
+    if(!(entry.ext==='glb'&&entry.nativePath)){
       (State.library||[]).forEach(item=>{
         if(!item||!item.file)return;
         const path=String(item.path||item.name||'');
@@ -5241,7 +5241,7 @@ Viewers.model = {
   async optimizeAndroidTextures(root){
     if(!/Android/i.test(navigator.userAgent||'')||!root||!root.traverse)return;
     const cap=2048,seen=new Set();let processed=0;
-    const textureSlots=['map','emissiveMap','normalMap','roughnessMap','metalnessMap','aoMap','alphaMap','bumpMap','displacementMap','lightMap','envMap'];
+    const textureSlots=['map','emissiveMap','normalMap','roughnessMap','metalnessMap','aoMap','alphaMap','bumpMap','displacementMap','lightMap','envMap','clearcoatMap','clearcoatRoughnessMap','clearcoatNormalMap','specularMap','specularColorMap','transmissionMap','thicknessMap','sheenColorMap','sheenRoughnessMap','iridescenceMap','iridescenceThicknessMap','anisotropyMap','matcap','gradientMap'];
     root.traverse(object=>{
       if(!object||!object.material)return;
       const materials=Array.isArray(object.material)?object.material:[object.material];
@@ -5262,7 +5262,6 @@ Viewers.model = {
         if(!context)continue;
         context.drawImage(source,0,0,canvas.width,canvas.height);
         texture.image=canvas;texture.needsUpdate=true;
-        if(source.close)source.close();
       }catch(error){console.warn('Could not downscale a large model texture:',error);}
       if(++processed%2===0)await new Promise(resolve=>setTimeout(resolve,0));
     }
