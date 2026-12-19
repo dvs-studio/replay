@@ -170,3 +170,14 @@ SAF remains the default and least-privilege storage route. Android 11+ blocks SA
 - FBX external textures are resolved through the same folder path/name URL mapping. A manual MTL + texture picker remains available in the desktop HTML build.
 - Android build packaging no longer includes the extra `Android/site/models/Trees.glb` sample copy. The repository's pre-existing root-level sample file is retained but is not part of Android app assets.
 - Android HTML/JS and skeleton changes remain in place; the Android build is being rerun without the bundled sample model.
+
+
+## Android stability pass — 2026-12-19
+- HTML project preview now exclusively uses the temporary read-only localhost HTTP server in the native Android build and launches the URL in an external browser. The in-app HTML iframe remains only as the non-native browser-wrapper fallback; the native app requires the selected SAF folder and a folder-relative HTML path.
+- Returning from the external browser restores Replay home. Recent-file persistence, the recent menu section, the home recent strip and the native recent navigation hook have been removed; old recent settings are deleted when settings are loaded and saved.
+- Fixed event callback context loss for fullscreen, side-panel close, stereo options and controller auto-hide. Primary UI bindings now tolerate missing optional elements rather than aborting later bindings. Cancelled file/folder picker callbacks are ignored safely.
+- Native loopback HTTP connections use a four-worker bounded executor and a 32-request queue to avoid unbounded per-request thread creation.
+- Android GLB loads no longer enumerate the selected SAF sibling directory as a preflight step. GLB external dependencies still resolve through the selected folder's direct virtual URL; non-GLB sidecar matching remains enabled.
+- Android WebGL uses a maximum 1.25 device-pixel ratio (or 1.0 in low-power mode) and disables MSAA to reduce GPU fill and memory pressure. Oversized decoded model textures are downscaled to a maximum 2048 px edge on Android before the model is placed in the scene. Compressed textures are left unchanged.
+- Desktop Universal-Media-Player.html remains the reference for shared viewer behavior; Android-specific storage, localhost handoff and mobile GPU optimizations remain in Android/.
+- Android version bumped to 1.4.0 / versionCode 4. CI compilation and physical-device tests are still required; no physical-device result is claimed from source inspection alone.
