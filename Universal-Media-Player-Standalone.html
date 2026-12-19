@@ -5024,17 +5024,23 @@ Viewers.model = {
         else selected=candidates.find(item=>item.name.toLowerCase()===explicitName)
           ||candidates.find(item=>stem(item.name)===stem(current.name))
           ||(candidates.length===1?candidates[0]:null);
-        const loadMaterials=materialUrl=>{
+        const loadMaterials=(materialUrl,sidecar)=>{
           if(!materialUrl){finish(null);return;}
           LibLoader.ensureUMD('MTLLoader').then(()=>{
             const loader=new THREE.MTLLoader(manager);
+            // Give folder-picked sidecars a virtual directory so their relative texture maps
+            // resolve through the same filename/path matcher as FBX external textures.
+            if(sidecar&&sidecar.path&&loader.setResourcePath){
+              const folder=String(sidecar.path).replace(/\\/g,'/').replace(/[^/]*$/,'');
+              loader.setResourcePath('https://replay-files.invalid/files/'+folder.split('/').filter(Boolean).map(encodeURIComponent).join('/')+'/');
+            }
             loader.load(materialUrl,creator=>finish(creator),undefined,error=>{
               console.warn('Replay: MTL could not be loaded; OBJ geometry will use fallback material.',error);
               this.promptForModelDependencies(materialUrl);finish(null);
             });
           }).catch(error=>{console.warn('Replay: MTLLoader unavailable.',error);finish(null);});
         };
-        if(selected){loadMaterials(entryURL(selected));return;}
+        if(selected){loadMaterials(entryURL(selected),selected);return;}
         if(explicit){
           let materialUrl=explicit;
           try{materialUrl=manager.resolveURL(new URL(explicit,url).href);}catch(_){}
