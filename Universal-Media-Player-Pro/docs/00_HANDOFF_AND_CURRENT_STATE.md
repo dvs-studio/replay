@@ -39,7 +39,7 @@ Existing Replay remains unchanged. This new directory is the source of truth for
 
 ## Build baseline in this kit
 
-- compileSdk 37, targetSdk 36, minSdk 26.
+- compileSdk 36, targetSdk 36, minSdk 26.
 - AGP 9.5.0, Gradle 9.6.0, JDK 17.
 - AGP 9 built-in Kotlin model; Compose compiler plugin version must align with the built-in Kotlin version.
 - NDK 30.0.16248370, CMake 3.22.1.
