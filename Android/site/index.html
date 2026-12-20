@@ -5208,7 +5208,7 @@ Viewers.model = {
     const basePath=String(entry.path||entry.name).replace(/\\/g,'/').split('/').map(encodeURIComponent).join('/');
     manager.setURLModifier(raw=>{
       const value=String(raw||'').replace(/\\/g,'/');
-      const replayVirtual=/^https?:\\/\\/replay-files\\.invalid\\/files\\//i.test(value);
+      const replayVirtual=/^https?:\/\/replay-files\.invalid\/files\//i.test(value);
       if(/^(data:|blob:|https?:|file:)/i.test(value)&&!replayVirtual)return value;
       let resolvedPath='';
       if(replayVirtual){try{const virtualUrl=new URL(value);resolvedPath=decode(virtualUrl.pathname.slice('/files/'.length));}catch(_){}}
