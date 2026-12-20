@@ -4967,7 +4967,7 @@ Viewers.model = {
     const basePath=String(entry.path||entry.name).split('/').map(encodeURIComponent).join('/');
     manager.setURLModifier(raw=>{
       const value=String(raw||'');
-      if(/^(data:|blob:|https?:|file:)/i.test(value))return value;
+      if(/^(data:|blob:|file:)/i.test(value))return value;
       try{
         const resolved=new URL(value,'https://replay-files.invalid/files/'+basePath);
         if(resolved.hostname!=='replay-files.invalid'||!resolved.pathname.startsWith('/files/'))return value;
