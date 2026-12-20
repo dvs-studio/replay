@@ -4915,7 +4915,7 @@ Viewers.model = {
       buildController(entry,'model');
       if(['obj','fbx'].includes(entry.ext)){
         const folder=cBtn('FOLDER','Open model folder…',()=>self.chooseModelFolderAssets());$('#ctrlOpts').append(folder);
-      }else{const dep=cBtn('FOLDER','Add related files…',()=>self.chooseModelDependencies());$('#ctrlOpts').append(dep);}
+      }else{const dep=cBtn('FOLDER','Load textures…',()=>self.chooseModelTextures());$('#ctrlOpts').append(dep);}
       self.startLoop();
     });
   },
@@ -5026,6 +5026,29 @@ Viewers.model = {
       this.activeOBJMtl=sidecar||null;this.place(object);this.installAnimations(object);this.collectInfo(entry);this.buildCtx(entry);this.showOBJInfo();
       toast(sidecar?'Loaded MTL: '+sidecar.name:'OBJ materials cleared.');
     }catch(error){toast('Could not apply OBJ materials: '+((error&&error.message)||error),4500);}
+  },
+  modelPanelActions(){
+    const entry=this.modelEntry||this.objEntry;
+    if(!entry)return [];
+    if(entry.ext==='obj')return this.objPanelActions();
+    return [{label:'Load external textures / choose folder…',onclick:()=>this.chooseModelTextures()}];
+  },
+  chooseModelTextures(){
+    const body=el('div',{class:'hintLine',text:'Choose external image textures or a folder containing this model’s material and texture sidecars. Embedded materials and textures are preserved.'});
+    const pick=folder=>{
+      Dialogs.close();const input=document.createElement('input');input.type='file';input.accept='image/*';input.multiple=true;
+      if(folder){input.webkitdirectory=true;input.directory=true;}
+      input.onchange=()=>{
+        const files=Array.from(input.files||[]).filter(file=>file&&(String(file.type||'').startsWith('image/')||CFG.IMAGE_EXT.includes(ext(file.name))));
+        if(!files.length){toast('No supported texture images were selected.');return;}
+        const paths=folder?files.map(file=>file.webkitRelativePath||file.name):null;
+        const added=addToLibrary(files,paths,{replaceSession:false});
+        const entry=this.modelEntry||State.library[State.currentIndex];
+        if(entry)openFromLibrary(entry);
+        toast('Added '+added.length+' external texture image(s).');
+      };input.click();
+    };
+    Dialogs.open('Load model textures',body,[el('button',{class:'btn',text:'Choose texture files',onclick:()=>pick(false)}),el('button',{class:'btn',text:'Choose texture folder',onclick:()=>pick(true)})]);
   },
   showOBJInfo(){if(this.ctx)SidePanel.show(this.ctx.info(),'Model info',this.objPanelActions());},
   objPanelActions(){
@@ -5641,7 +5664,7 @@ Viewers.model = {
       animationOptions(){return self.animationOptions();},animationState(){return self.animationState();},
       cameraOptions(){return self.cameraOptions();},setPresentationCamera(value){return self.setPresentationCamera(value);},
       bonePresentationOptions(){return self.bonePresentationOptions();},bonePresentationAvailable(){return self.bonePresentationAvailable();},setBonePresentation(value){return self.setBonePresentation(value);},
-      info(){return self.infoRows||[];},step(direction){stepMedia(direction);}
+      info(){return self.infoRows||[];},modelActions(){return self.modelPanelActions();},step(direction){stepMedia(direction);}
     };
     this.origMats.clear();
     this.root.traverse(object=>{
