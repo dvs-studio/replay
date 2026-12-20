@@ -33,8 +33,12 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install pinned Android toolchain
+      - name: Accept Android SDK licenses and install pinned toolchain
         run: |
+          set -euo pipefail
+          set +o pipefail
+          yes | sdkmanager --licenses
+          set -o pipefail
           sdkmanager --install \
             "platform-tools" \
             "platforms;android-37" \
