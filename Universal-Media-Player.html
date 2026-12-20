@@ -4226,7 +4226,7 @@ function buildController(entry, viewer){
       style:'width:2.2em;height:2.2em;border:1px solid var(--line);background:none;border-radius:.5em;cursor:pointer;padding:0',
       oninput:event=>ctx.setBackground(event.target.value)});
     opts.append(background);
-    opts.append(cBtn('INFO','Model information',()=> $('#sidePanel').classList.contains('open') ? SidePanel.hide() : SidePanel.show(ctx.info(),'Model info')));
+    opts.append(cBtn('INFO','Model information',()=> $('#sidePanel').classList.contains('open') ? SidePanel.hide() : SidePanel.show(ctx.info(),'Model info',Viewers.model.objPanelActions())));
     opts.append(el('div',{class:'spacer'}));
     opts.append(el('span',{class:'cLabel',text:'Turntable · camera presentation · shading'}));
   }
@@ -4248,9 +4248,10 @@ function setPlayIcon(playing){
 
 /*@@SIDE_PANEL@@*/
 const SidePanel = {
-  show(rows,title){
+  show(rows,title,actions){
     $('#spTitle').textContent=title||'Information';
     const b=$('#spBody'); b.innerHTML='';
+    if(actions&&actions.length){const tools=el('div',{style:'display:flex;flex-direction:column;gap:.5em;margin:0 0 .85em;padding-bottom:.8em;border-bottom:1px solid var(--line);'});actions.forEach(action=>tools.append(el('button',{class:'btn',text:action.label,onclick:action.onclick})));b.append(tools);}
     rows.forEach(([k,v])=> b.append(el('div',{class:'kv'},[el('b',{text:k}),el('span',{text:String(v==null?'—':v)})])));
     $('#sidePanel').classList.add('open'); Chrome.arm();
   },
@@ -4837,7 +4838,7 @@ Viewers.pano = {
 // Three.js model viewer: GLB/glTF/OBJ/STL/PLY/3DS/LWO via locally stored UMD loaders.
 // FBX/USDZ and less common formats still need additional parsers.
 Viewers.model = {
-  renderer:null,scene:null,camera:null,activeCamera:null,controls:null,grid:null,root:null,objEntry:null,objUrl:null,objManager:null,objMtlCandidates:[],modelEntry:null,
+  renderer:null,scene:null,camera:null,activeCamera:null,controls:null,grid:null,root:null,objEntry:null,objUrl:null,objManager:null,objMtlCandidates:[],objText:'',activeOBJMtl:null,modelEntry:null,
   raf:null,clock:null,origMats:new Map(),shading:0,bound:false,cleanupFns:[],spin:false,
   geometryNormalsAuthored:new WeakMap(),surfaceStates:new Map(),surfaceMode:'original',surfaceCreaseEnabled:false,surfaceCreaseAngle:30,surfacePreserveImportedSharp:true,
   spinSpeed:.45,spinDirection:1,mixer:null,activeAction:null,animationClips:[],
@@ -4908,7 +4909,6 @@ Viewers.model = {
       buildController(entry,'model');
       if(['obj','fbx'].includes(entry.ext)){
         const folder=cBtn('FOLDER','Open model folder…',()=>self.chooseModelFolderAssets());$('#ctrlOpts').append(folder);
-        if(entry.ext==='obj'){const dep=cBtn('FILE','Manual MTL / textures…',()=>self.chooseOBJMtl());$('#ctrlOpts').append(dep);}
       }else{const dep=cBtn('FOLDER','Add related files…',()=>self.chooseModelDependencies());$('#ctrlOpts').append(dep);}
       self.startLoop();
     });
@@ -4975,97 +4975,80 @@ Viewers.model = {
     return manager;
   },
   loadOBJ(url,manager,entry,forcedMtl){
-    const THREE=this.THREE, current=entry;
+    const THREE=this.THREE,current=entry;
     this.objEntry=current;this.objUrl=url;this.objManager=manager;
-    const directory=path=>String(path||'').replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase();
-    const stem=name=>String(name||'').split(/[\\/]/).pop().replace(/\.[^.]*$/,'').toLowerCase();
-    const candidates=State.library.filter(item=>item&&item.ext==='mtl'&&directory(item.path||item.name)===directory(current.path||current.name));
-    (this.objMtlCandidates||[]).filter(item=>item&&item.file&&directory(item.path||item.name)===directory(current.path||current.name)).forEach(item=>{if(!candidates.some(candidate=>candidate.id===item.id))candidates.push(item);});
     return new Promise((resolve,reject)=>{
       new THREE.FileLoader(manager).load(url,text=>{
+        this.objText=String(text||'');
         const finish=materials=>{
           try{
             if(materials)materials.preload();
             const loader=new THREE.OBJLoader(manager);
             if(materials)loader.setMaterials(materials);
-            const object=loader.parse(text);
-            object.traverse(mesh=>{
-              if(mesh.isMesh&&!mesh.material)mesh.material=new THREE.MeshStandardMaterial({color:0xc7d2e8,roughness:.72,metalness:.06,side:THREE.DoubleSide});
-            });
+            const object=loader.parse(this.objText);
+            object.traverse(mesh=>{if(mesh.isMesh&&!mesh.material)mesh.material=new THREE.MeshStandardMaterial({color:0xc7d2e8,roughness:.72,metalness:.06,side:THREE.DoubleSide});});
             object.userData=object.userData||{};
-            object.userData.__replayMtlName=selected?selected.name:'';
-            this.selectedMtlKey=selected?selected.id:'__auto__';
+            object.userData.__replayMtlName=materials&&this.activeOBJMtl?this.activeOBJMtl.name:'';
             resolve(object);
           }catch(error){reject(new Error('OBJ parse failed: '+((error&&error.message)||'invalid geometry or material')));}
         };
-        const materialLine=String(text).split(/\r?\n/).map(line=>line.match(/^\s*mtllib\s+(.+?)\s*$/i)).find(Boolean);
-        const explicit=materialLine?materialLine[1].trim().replace(/^["']|["']$/g,'').replace(/\\/g,'/').split(/\s+/)[0]:'';
-        const explicitName=decodeURIComponentSafe(explicit.split('/').pop()||'').toLowerCase();
-        const decodeURIComponentSafe=value=>{try{return decodeURIComponent(value);}catch(_){return value;}};
-        let selected=null;
-        if(forcedMtl&&forcedMtl!=='__auto__')selected=candidates.find(item=>item.id===forcedMtl)||null;
-        else selected=candidates.find(item=>item.name.toLowerCase()===explicitName)
-          ||candidates.find(item=>stem(item.name)===stem(current.name))
-          ||(candidates.length===1?candidates[0]:null);
-        const loadMaterials=(materialUrl,sidecar)=>{
-          if(!materialUrl){finish(null);return;}
-          LibLoader.ensureUMD('MTLLoader').then(()=>{
-            const loader=new THREE.MTLLoader(manager);
-            // Give folder-picked sidecars a virtual directory so their relative texture maps
-            // resolve through the same filename/path matcher as FBX external textures.
-            if(sidecar&&sidecar.path&&loader.setResourcePath){
-              const folder=String(sidecar.path).replace(/\\/g,'/').replace(/[^/]*$/,'');
-              loader.setResourcePath('https://replay-files.invalid/files/'+folder.split('/').filter(Boolean).map(encodeURIComponent).join('/')+'/');
-            }
-            loader.load(materialUrl,creator=>finish(creator),undefined,error=>{
-              console.warn('Replay: MTL could not be loaded; OBJ geometry will use fallback material.',error);
-              this.promptForModelDependencies(materialUrl);finish(null);
-            });
-          }).catch(error=>{console.warn('Replay: MTLLoader unavailable.',error);finish(null);});
-        };
-        if(selected){loadMaterials(entryURL(selected),selected);return;}
-        if(explicit){
-          let materialUrl=explicit;
-          try{materialUrl=manager.resolveURL(new URL(explicit,url).href);}catch(_){}
-          loadMaterials(materialUrl);return;
+        // Parse geometry first; MTL and textures are selected separately from Model info.
+        if(forcedMtl){
+          const selected=(this.objMtlCandidates||[]).find(item=>item&&item.id===forcedMtl);
+          if(selected){this.loadOBJMaterial(selected,manager).then(materials=>{this.activeOBJMtl=selected;finish(materials);}).catch(error=>{console.warn('Replay: selected MTL could not be loaded.',error);finish(null);});return;}
         }
-        // When an OBJ has usemtl declarations but no MTL sidecar, synthesize a
-        // small MTL from same-folder image names that match material names.
-        const materialNames=[...new Set(String(text).split(/\r?\n/).map(line=>line.match(/^\s*usemtl\s+(.+?)\s*$/i)).filter(Boolean).map(match=>match[1].trim()))];
-        const imageItems=State.library.filter(item=>item&&item.kind==='image'&&directory(item.path||item.name)===directory(current.path||current.name));
-        const norm=value=>String(value||'').toLowerCase().replace(/\.[^.]*$/,'').replace(/[^a-z0-9]+/g,'');
-        const modelKey=norm(current.name);
-        const matchImage=materialName=>{
-          const key=norm(materialName);
-          const ranked=imageItems.map(item=>{const imageKey=norm(item.name);let score=0;
-            if(imageKey===key)score=100;
-            else if(imageKey.startsWith(key)||key.startsWith(imageKey))score=80;
-            else if(imageKey.includes(key)||key.includes(imageKey))score=60;
-            else if(modelKey&&imageKey.includes(modelKey))score=25;
-            return {item,score};
-          }).sort((a,b)=>b.score-a.score);
-          if(ranked[0]&&ranked[0].score>=25)return ranked[0].item;
-          return materialNames.length===1&&imageItems.length===1?imageItems[0]:null;
-        };
-        const generated=materialNames.map(name=>({name,image:matchImage(name)})).filter(item=>item.image);
-        if(generated.length){
-          LibLoader.ensureUMD('MTLLoader').then(()=>{
-            try{
-              const loader=new THREE.MTLLoader(manager);
-              const folder=String(current.path||current.name).replace(/\\/g,'/').replace(/[^/]*$/,'');
-              const resourcePath='https://replay-files.invalid/files/'+folder.split('/').filter(Boolean).map(encodeURIComponent).join('/')+'/';
-              if(loader.setResourcePath)loader.setResourcePath(resourcePath);
-              const mtlText=generated.map(item=>'newmtl '+item.name+'\nKd 1 1 1\nmap_Kd '+item.image.name).join('\n');
-              finish(loader.parse(mtlText,resourcePath));
-            }catch(error){console.warn('Replay: automatic OBJ texture pairing failed.',error);finish(null);}
-          }).catch(()=>finish(null));
-          return;
-        }
-        finish(null);
+        this.activeOBJMtl=null;finish(null);
       },undefined,error=>reject(new Error('OBJ read failed: '+((error&&error.message)||'file could not be read'))));
     });
   },
-  autoPairModelTextures(root,entry){
+  loadOBJMaterial(sidecar,manager){
+    if(!sidecar)return Promise.resolve(null);
+    return LibLoader.ensureUMD('MTLLoader').then(()=>{
+      const loader=new this.THREE.MTLLoader(manager);
+      if(sidecar.path&&loader.setResourcePath){const folder=String(sidecar.path).replace(/\\/g,'/').replace(/[^/]*$/,'');loader.setResourcePath('https://replay-files.invalid/files/'+folder.split('/').filter(Boolean).map(encodeURIComponent).join('/')+'/');}
+      return new Promise((resolve,reject)=>loader.load(sidecar.url||entryURL(sidecar),resolve,undefined,reject));
+    });
+  },
+  async applyOBJMaterials(sidecar){
+    const entry=this.objEntry;if(!entry||!this.objText){toast('Open an OBJ file before loading materials.');return;}
+    try{
+      const manager=this.createBrowserLoadingManager(entry);
+      const materials=sidecar?await this.loadOBJMaterial(sidecar,manager):null;
+      if(materials)materials.preload();
+      const loader=new this.THREE.OBJLoader(manager);if(materials)loader.setMaterials(materials);
+      const object=loader.parse(this.objText);object.userData=object.userData||{};object.userData.__replayMtlName=sidecar?sidecar.name:'';
+      this.activeOBJMtl=sidecar||null;this.place(object);this.installAnimations(object);this.collectInfo(entry);this.buildCtx(entry);this.showOBJInfo();
+      toast(sidecar?'Loaded MTL: '+sidecar.name:'OBJ materials cleared.');
+    }catch(error){toast('Could not apply OBJ materials: '+((error&&error.message)||error),4500);}
+  },
+  showOBJInfo(){if(this.ctx)SidePanel.show(this.ctx.info(),'Model info',this.objPanelActions());},
+  objPanelActions(){
+    if(!this.objEntry||this.objEntry.ext!=='obj')return [];
+    return [{label:this.activeOBJMtl?'Change MTL file…':'Load MTL file…',onclick:()=>this.chooseOBJMtl()},{label:'Load texture files / choose folder…',onclick:()=>this.chooseOBJTextures()}];
+  },
+  chooseOBJMtl(){
+    const input=document.createElement('input');input.type='file';input.accept='.mtl,text/plain';input.multiple=false;
+    input.onchange=()=>{
+      const file=input.files&&input.files[0];if(!file)return;
+      const folder=String(this.objEntry&&(this.objEntry.path||this.objEntry.name)||'').replace(/\\/g,'/').replace(/[^/]*$/,'');
+      const candidate={id:'manual_mtl_'+Date.now().toString(36),name:file.name,ext:'mtl',file,path:folder+file.name,url:URL.createObjectURL(file),picked:true,privateSidecar:true};
+      (this.objMtlCandidates||[]).filter(item=>item.privateSidecar&&item.url).forEach(item=>URL.revokeObjectURL(item.url));
+      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.privateSidecar).concat(candidate);this.applyOBJMaterials(candidate);
+    };input.click();
+  },
+  chooseOBJTextures(){
+    const body=el('div',{class:'hintLine',text:'Choose individual image files, or select a folder containing the OBJ textures. MTL map names are matched against the selected files.'});
+    const filesButton=el('button',{class:'btn',text:'Choose texture files',onclick:()=>{const input=document.createElement('input');input.type='file';input.accept='image/*,.png,.jpg,.jpeg,.tga,.bmp,.webp,.tif,.tiff';input.multiple=true;input.onchange=()=>this.addOBJTextureFiles(Array.from(input.files||[]),null);input.click();}});
+    const folderButton=el('button',{class:'btn',text:'Choose texture folder',onclick:()=>{const input=document.createElement('input');input.type='file';input.multiple=true;input.webkitdirectory=true;input.directory=true;input.onchange=()=>{const files=Array.from(input.files||[]);this.addOBJTextureFiles(files,files.map(file=>file.webkitRelativePath||file.name));};input.click();}});
+    Dialogs.open('Load OBJ textures',body,[filesButton,folderButton]);
+  },
+  addOBJTextureFiles(files,paths){
+    const images=(files||[]).filter(file=>file&&(String(file.type||'').startsWith('image/')||CFG.IMAGE_EXT.includes(ext(file.name))));
+    if(!images.length){toast('No supported texture images were selected.');return;}
+    const hints=paths?images.map(file=>paths[files.indexOf(file)]||file.name):null;
+    const added=addToLibrary(images,hints,{replaceSession:false});if(!added.length){toast('No new texture images were added.');return;}
+    if(this.activeOBJMtl)this.applyOBJMaterials(this.activeOBJMtl);else toast('Added '+added.length+' texture image(s). Load an MTL file to assign its texture maps.');
+  },  autoPairModelTextures(root,entry){
     if(!root||!entry)return;
     const directory=String(entry.path||entry.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase();
     const images=State.library.filter(item=>item&&item.kind==='image'&&String(item.path||item.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase()===directory);
@@ -5759,7 +5742,7 @@ Viewers.model = {
     if(this.root){this.restoreSurfaceState();this.disposeSurfaceState();this.scene&&this.scene.remove(this.root);disposeTree(this.root);this.root=null;}
     if(this.grid){this.scene&&this.scene.remove(this.grid);this.grid.geometry.dispose();this.grid.material.dispose();this.grid=null;}
     if(this.renderer){this.renderer.dispose();this.renderer=null;}
-    this.scene=null;this.camera=null;this.activeCamera=null;this.clock=null;this.ctx=null;this.infoRows=null;this.objEntry=null;this.objUrl=null;this.objManager=null;this.objMtlCandidates=[];this.dependencyPrompted=false;
+    this.scene=null;this.camera=null;this.activeCamera=null;this.clock=null;this.ctx=null;this.infoRows=null;this.objEntry=null;this.objUrl=null;this.objManager=null;this.objMtlCandidates=[];this.objText='';this.activeOBJMtl=null;this.dependencyPrompted=false;
     this.origMats=new Map();this.shading=0;this.spin=false;this.spinDirection=1;this.surfaceMode='original';this.surfaceCreaseEnabled=false;this.surfaceCreaseAngle=30;this.surfacePreserveImportedSharp=true;this.surfaceStates=new Map();this.geometryNormalsAuthored=new WeakMap();
     this.mixer=null;this.activeAction=null;this.animationClips=[];this.animationPlaying=false;this.animationRoot=null;
     this.modelCameras=[];this.modelBox=null;this.modelSize=null;this.modelScale=1;this.bonePresentation='overlay';this.gltfAssetInfo=null;
@@ -6172,7 +6155,7 @@ function wireGlobalEvents(){
     const rows=(V&&V.ctx&&V.ctx.info)? V.ctx.info() :
       [['Name',e.name],['Kind',FORMAT_LABEL[e.kind]],['Size',fmtBytes(e.size)],['Type',e.mime||e.ext.toUpperCase()],
        ['Path',e.path],['Modified',e.lastModified?new Date(e.lastModified).toLocaleString():'?']];
-    SidePanel.show(rows,'Media info');
+    SidePanel.show(rows,'Media info',State.activeViewer==='model'&&e.ext==='obj'?Viewers.model.objPanelActions():[]);
   });
   $('#btnSpClose').addEventListener('click',()=>SidePanel.hide());
   $('#btnStereo').addEventListener('click',()=>Dialogs.stereo());
