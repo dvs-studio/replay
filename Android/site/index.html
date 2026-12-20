@@ -5168,6 +5168,7 @@ Viewers.model = {
     }).then(async object=>{
       await self.optimizeAndroidTextures(object);
       self.autoPairModelTextures(object,entry);
+      self.pickedModelTextures=[];
       self.place(object);
       self.installAnimations(object);
       self.collectInfo(entry);
