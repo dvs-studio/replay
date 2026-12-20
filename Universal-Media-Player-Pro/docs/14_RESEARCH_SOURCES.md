@@ -56,4 +56,4 @@ Research date: 20 December 2026. Prefer official Android, Google and Apache docu
 
 ## Version pins used in starter
 
-AGP 9.5.0 / Gradle 9.6.0 / JDK17 / compileSdk37 / targetSdk36 / NDK30.0.16248370 / CMake3.22.1 / Compose BOM2026.12.00 / Media3 1.11.1. These are starting pins. Validate compatibility in CI and current official release notes before upgrading.
+AGP 9.5.0 / Gradle 9.6.0 / JDK17 / compileSdk36 / targetSdk36 / NDK30.0.16248370 / CMake3.22.1 / Compose BOM2026.12.00 / Media3 1.11.1. These are starting pins. API 37 was not available as a stable SDK platform package in the first CI runner check, so the reproducible baseline uses API 36. Validate compatibility in CI and current official release notes before upgrading.
