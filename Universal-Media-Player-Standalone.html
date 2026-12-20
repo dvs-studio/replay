@@ -4936,6 +4936,7 @@ Viewers.model = {
       }).catch(error=>{throw new Error('glTF/GLB parse failed: '+((error&&error.message)||'invalid container or unavailable external sidecar'));});
     }).then(object=>{
       self.autoPairModelTextures(object,entry);
+      self.pickedModelTextures=[];
       self.place(object);
       self.installAnimations(object);
       self.collectInfo(entry);
