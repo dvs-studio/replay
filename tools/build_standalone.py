@@ -30,6 +30,7 @@ def main():
         ("DRACOLoader", VENDOR / "three" / "three.umd.DRACOLoader.js"),
         ("GLTFLoader", VENDOR / "three" / "three.umd.GLTFLoader.js"),
         ("OBJLoader", VENDOR / "three" / "three.umd.OBJLoader.js"),
+        ("MTLLoader", VENDOR / "three" / "three.umd.MTLLoader.js"),
         ("STLLoader", VENDOR / "three" / "three.umd.STLLoader.js"),
         ("PLYLoader", VENDOR / "three" / "three.umd.PLYLoader.js"),
         ("TDSLoader", VENDOR / "three" / "three.umd.TDSLoader.js"),
