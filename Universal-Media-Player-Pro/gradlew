@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+# Small bootstrap wrapper for environments where the Gradle wrapper JAR is not included.
+# Downloads the pinned distribution into the user's Gradle cache and executes it.
+set -eu
+GRADLE_VERSION="9.6.0"
+GRADLE_HOME_BASE="${GRADLE_USER_HOME:-$HOME/.gradle}/ump-pro-bootstrap"
+GRADLE_HOME="$GRADLE_HOME_BASE/gradle-$GRADLE_VERSION"
+ZIP="$GRADLE_HOME_BASE/gradle-$GRADLE_VERSION-bin.zip"
+if [ ! -x "$GRADLE_HOME/bin/gradle" ]; then
+  mkdir -p "$GRADLE_HOME_BASE"
+  if [ ! -f "$ZIP" ]; then
+    command -v curl >/dev/null 2>&1 || { echo "curl is required to fetch Gradle $GRADLE_VERSION" >&2; exit 1; }
+    curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" -o "$ZIP"
+  fi
+  command -v unzip >/dev/null 2>&1 || { echo "unzip is required to unpack Gradle" >&2; exit 1; }
+  unzip -q -o "$ZIP" -d "$GRADLE_HOME_BASE"
+fi
+exec "$GRADLE_HOME/bin/gradle" "$@"

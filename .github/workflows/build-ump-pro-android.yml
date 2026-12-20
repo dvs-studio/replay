@@ -1,0 +1,107 @@
+name: Build Universal Media Player Pro Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Universal-Media-Player-Pro/**'
+      - '.github/workflows/build-ump-pro-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ump-pro-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android toolchain
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-37" \
+            "build-tools;36.0.0" \
+            "ndk;30.0.16248370" \
+            "cmake;3.22.1"
+
+      - name: Set up Gradle 9.6
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+
+      - name: Validate native project and run tests
+        working-directory: Universal-Media-Player-Pro
+        run: |
+          gradle --no-daemon clean testDebugUnitTest lintDebug assembleDebug assembleRelease
+
+      - name: Align, generate one-run key, sign and verify release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          INPUT="Universal-Media-Player-Pro/app/build/outputs/apk/release/app-release-unsigned.apk"
+          KEYSTORE="$RUNNER_TEMP/ump-pro-$GITHUB_RUN_ID.jks"
+          ALIAS="ump-pro-$GITHUB_RUN_ID"
+          STORE_PASS="$(openssl rand -hex 24)"
+          KEY_PASS="$(openssl rand -hex 24)"
+          echo "::add-mask::$STORE_PASS"
+          echo "::add-mask::$KEY_PASS"
+          mkdir -p dist
+          keytool -genkeypair -noprompt -v \
+            -keystore "$KEYSTORE" -storetype JKS \
+            -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+            -alias "$ALIAS" -keyalg RSA -keysize 3072 -validity 3650 \
+            -dname "CN=Universal Media Player Pro Temporary, OU=CI, O=Victory Ukpong, C=NL"
+          "$BUILD_TOOLS/zipalign" -f -v 4 "$INPUT" dist/ump-pro-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$KEYSTORE" --ks-key-alias "$ALIAS" \
+            --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" \
+            --out dist/Universal-Media-Player-Pro-random-signed.apk \
+            dist/ump-pro-aligned.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs dist/Universal-Media-Player-Pro-random-signed.apk \
+            | tee dist/signing-certificate-fingerprint.txt
+          sha256sum dist/Universal-Media-Player-Pro-random-signed.apk > dist/SHA256SUMS.txt
+          {
+            echo "Product: Universal Media Player Pro"
+            echo "Developer: Victory Ukpong"
+            echo "Commit: $GITHUB_SHA"
+            echo "Run ID: $GITHUB_RUN_ID"
+            echo "Signing: temporary random CI certificate; not update-compatible with another run"
+          } > dist/BUILD_INFO.txt
+          cp Universal-Media-Player-Pro/app/build/outputs/apk/debug/app-debug.apk dist/Universal-Media-Player-Pro-debug.apk
+          rm -f "$KEYSTORE"
+          unset STORE_PASS KEY_PASS
+
+      - name: Upload APKs and verification metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: Universal-Media-Player-Pro-random-signed
+          path: |
+            dist/Universal-Media-Player-Pro-random-signed.apk
+            dist/Universal-Media-Player-Pro-debug.apk
+            dist/SHA256SUMS.txt
+            dist/signing-certificate-fingerprint.txt
+            dist/BUILD_INFO.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove temporary private signing material
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/ump-pro-$GITHUB_RUN_ID.jks" 2>/dev/null || true

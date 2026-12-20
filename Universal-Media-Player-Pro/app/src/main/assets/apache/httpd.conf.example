@@ -1,0 +1,25 @@
+# TEMPLATE ONLY. Replace variables safely after the Android httpd port is integrated.
+ServerRoot "@SERVER_ROOT@"
+Listen 127.0.0.1:@PORT@
+ServerName localhost
+PidFile "@SERVER_ROOT@/logs/httpd.pid"
+ErrorLog "@SERVER_ROOT@/logs/error.log"
+LogLevel warn
+ServerTokens Prod
+ServerSignature Off
+TraceEnable Off
+HostnameLookups Off
+EnableSendfile Off
+EnableMMAP Off
+DocumentRoot "@WEB_ROOT@"
+<Directory />
+    AllowOverride None
+    Require all denied
+</Directory>
+<Directory "@WEB_ROOT@">
+    Options -Indexes -ExecCGI -Includes -FollowSymLinks
+    AllowOverride None
+    Require local
+</Directory>
+# Token validation, path normalization and GET/HEAD-only enforcement must be
+# implemented by the verified server integration before file lookup.
