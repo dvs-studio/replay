@@ -5208,9 +5208,11 @@ Viewers.model = {
     const basePath=String(entry.path||entry.name).replace(/\\/g,'/').split('/').map(encodeURIComponent).join('/');
     manager.setURLModifier(raw=>{
       const value=String(raw||'').replace(/\\/g,'/');
-      if(/^(data:|blob:|https?:|file:)/i.test(value))return value;
+      const replayVirtual=/^https?:\\/\\/replay-files\\.invalid\\/files\\//i.test(value);
+      if(/^(data:|blob:|https?:|file:)/i.test(value)&&!replayVirtual)return value;
       let resolvedPath='';
-      if(entry.nativePath&&api&&api.previewUrl){
+      if(replayVirtual){try{const virtualUrl=new URL(value);resolvedPath=decode(virtualUrl.pathname.slice('/files/'.length));}catch(_){}}
+      else if(entry.nativePath&&api&&api.previewUrl){
         try{
           const resolved=new URL(value,api.previewUrl(entry.path));
           if(resolved.hostname==='replay-files.invalid'&&resolved.pathname.startsWith('/files/'))resolvedPath=decode(resolved.pathname.slice('/files/'.length));
@@ -5343,7 +5345,7 @@ Viewers.model = {
       const added=addToLibrary([mtl],null,{replaceSession:false});
       const item=added.find(entry=>entry.ext==='mtl');if(!item){toast('The selected file is not a readable MTL.');return;}
       this.objMtlCandidates=(this.objMtlCandidates||[]).filter(candidate=>!candidate.picked);
-      const candidate={key:String(item.path||item.name).toLowerCase(),name:item.name,path:item.path,file:item.file,url:entryURL(item),picked:true};
+      const candidate={key:String(item.path||item.name).toLowerCase(),name:item.name,path:item.path,file:item.file,url:'https://replay-files.invalid/files/'+String(item.path||item.name).split('/').filter(Boolean).map(encodeURIComponent).join('/'),picked:true};
       this.objMtlCandidates.push(candidate);
       this.reloadOBJWithMaterial(candidate.key).then(()=>toast('Loaded MTL: '+candidate.name)).catch(error=>toast('Could not apply MTL: '+((error&&error.message)||error),4200));
     };
