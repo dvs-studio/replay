@@ -11,7 +11,7 @@ Do not edit Replay's existing Android/vendor workflows.
 ## Pipeline
 
 1. Checkout repository.
-2. Install JDK17, Android SDK platform37, build-tools36.0.0, NDK30.0.16248370 and CMake3.22.1.
+2. Install JDK17, Android SDK platform36, build-tools36.0.0, NDK30.0.16248370 and CMake3.22.1.
 3. Validate Gradle, Kotlin, manifest and native CMake.
 4. Run unit tests, lint and Android resource validation.
 5. Build debug and release APK.
