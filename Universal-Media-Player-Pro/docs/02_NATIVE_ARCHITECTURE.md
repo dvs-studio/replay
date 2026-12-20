@@ -5,7 +5,7 @@
 - Kotlin for app, file browser, permissions, lifecycle and orchestration.
 - Jetpack Compose / Material 3 for touch-first adaptive UI.
 - C++20 / NDK / CMake for direct OpenGL ES rendering and measured native hotspots.
-- compileSdk 37, targetSdk 36, minSdk 26.
+- compileSdk 36, targetSdk 36, minSdk 26.
 - AGP 9.5.0, Gradle 9.6.0, JDK17, NDK30.0.16248370, CMake3.22.1.
 - Compose BOM2026.12.00, Activity Compose1.13.0, Lifecycle2.11.1, Media3 1.11.1.
 - AGP9 has built-in Kotlin support: do not also apply org.jetbrains.kotlin.android. Compose compiler plugin must align with the selected built-in Kotlin version.
