@@ -4933,6 +4933,7 @@ Viewers.model = {
         return scene;
       }).catch(error=>{throw new Error('glTF/GLB parse failed: '+((error&&error.message)||'invalid container or unavailable external sidecar'));});
     }).then(object=>{
+      self.autoPairModelTextures(object,entry);
       self.place(object);
       self.installAnimations(object);
       self.collectInfo(entry);
@@ -5068,6 +5069,7 @@ Viewers.model = {
         if(!files.length){toast('No supported texture images were selected.');return;}
         const paths=folder?files.map(file=>file.webkitRelativePath||file.name):null;
         const added=addToLibrary(files,paths,{replaceSession:false});
+        this.pickedModelTextures=added.filter(item=>item&&item.kind==='image');
         const entry=this.modelEntry||State.library[State.currentIndex];
         if(entry)openFromLibrary(entry);
         toast('Added '+added.length+' external texture image(s).');
@@ -5105,7 +5107,7 @@ Viewers.model = {
   },  autoPairModelTextures(root,entry){
     if(!root||!entry)return;
     const directory=String(entry.path||entry.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase();
-    const images=State.library.filter(item=>item&&item.kind==='image'&&String(item.path||item.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase()===directory);
+    const picked=new Set(this.pickedModelTextures||[]);const images=State.library.filter(item=>item&&item.kind==='image'&&(picked.has(item)||String(item.path||item.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase()===directory));
     if(!images.length)return;
     const norm=value=>String(value||'').toLowerCase().replace(/\.[^.]*$/,'').replace(/[^a-z0-9]+/g,'');
     const modelKey=norm(entry.name);
