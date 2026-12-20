@@ -5106,8 +5106,7 @@ Viewers.model = {
         }
       });
       if(!models.length){mtls.forEach(item=>URL.revokeObjectURL(item.url));toast('No supported 3D model files were found in that folder.');return;}
-      (this.objMtlCandidates||[]).filter(item=>item.privateSidecar&&item.url).forEach(item=>URL.revokeObjectURL(item.url));
-      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.privateSidecar).concat(mtls);
+      const previousSidecars=(this.objMtlCandidates||[]).filter(item=>item.privateSidecar&&item.url);
       const selectedFiles=models.concat(images),selectedPaths=modelPaths.concat(imagePaths);
       const added=addToLibrary(selectedFiles,selectedPaths,{replaceSession:false});
       const addedModels=added.filter(item=>item.kind==='model');
@@ -5116,6 +5115,10 @@ Viewers.model = {
       const sidecarCount=mtls.length,textureCount=images.length;
       toast('Scanned '+addedModels.length+' model(s), '+textureCount+' texture image(s), and '+sidecarCount+' private MTL sidecar(s).');
       switchHome('browser');openFromLibrary(preferred);
+      // openFromLibrary unmounts the previous model viewer; attach the folder
+      // sidecars after that synchronous cleanup and before the OBJ read resolves.
+      previousSidecars.forEach(item=>URL.revokeObjectURL(item.url));
+      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.privateSidecar).concat(mtls);
     };
     input.click();
   },
