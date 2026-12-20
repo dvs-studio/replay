@@ -5394,7 +5394,7 @@ Viewers.model = {
     const THREE=this.THREE,api=window.ReplayDirectory;
     this.objEntry=entry||this.objEntry;this.objUrl=url;this.objManager=manager;
     const currentEntry=this.objEntry;
-    const directoryOf=path=>String(path||'').replace(/\\\\/g,'/').replace(/\\/[^/]*$/,'').toLowerCase();
+    const directoryOf=path=>String(path||'').replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase();
     const candidates=new Map();
     const addCandidate=(item,native=false)=>{
       if(!item||item.directory)return;
@@ -5440,8 +5440,8 @@ Viewers.model = {
         LibLoader.ensureUMD('MTLLoader').then(()=>{
           if(!THREE.MTLLoader)throw new Error('MTLLoader loaded without registering THREE.MTLLoader.');
           const materialLoader=new THREE.MTLLoader(manager);
-          const base=String(selectedCandidate.path||'').replace(/\\\\/g,'/').replace(/[^/]*$/,'');
-          if(materialLoader.setResourcePath&&base)materialLoader.setResourcePath(api&&api.previewUrl&&selectedCandidate.native?api.previewUrl(base):'');
+          const base=String(selectedCandidate.path||'').replace(/\\/g,'/').replace(/[^/]*$/,'');
+          if(materialLoader.setResourcePath&&base)materialLoader.setResourcePath('https://replay-files.invalid/files/'+base.split('/').filter(Boolean).map(encodeURIComponent).join('/')+'/');
           materialLoader.load(selectedCandidate.url,creator=>finish(creator),undefined,error=>{
             console.warn('Replay: selected MTL failed; retaining geometry with fallback material.',error);
             finish(null);
