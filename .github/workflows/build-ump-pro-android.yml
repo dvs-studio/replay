@@ -30,6 +30,8 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install pinned Android toolchain
         run: |
@@ -56,22 +58,21 @@ jobs:
           set -euo pipefail
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           INPUT="Universal-Media-Player-Pro/app/build/outputs/apk/release/app-release-unsigned.apk"
-          KEYSTORE="$RUNNER_TEMP/ump-pro-$GITHUB_RUN_ID.jks"
+          KEYSTORE="$RUNNER_TEMP/ump-pro-$GITHUB_RUN_ID.p12"
           ALIAS="ump-pro-$GITHUB_RUN_ID"
           STORE_PASS="$(openssl rand -hex 24)"
-          KEY_PASS="$(openssl rand -hex 24)"
           echo "::add-mask::$STORE_PASS"
-          echo "::add-mask::$KEY_PASS"
           mkdir -p dist
+          # PKCS12 uses the store password for the key password as well.
           keytool -genkeypair -noprompt -v \
-            -keystore "$KEYSTORE" -storetype JKS \
-            -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+            -keystore "$KEYSTORE" -storetype PKCS12 \
+            -storepass "$STORE_PASS" -keypass "$STORE_PASS" \
             -alias "$ALIAS" -keyalg RSA -keysize 3072 -validity 3650 \
             -dname "CN=Universal Media Player Pro Temporary, OU=CI, O=Victory Ukpong, C=NL"
-          "$BUILD_TOOLS/zipalign" -f -v 4 "$INPUT" dist/ump-pro-aligned.apk
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$INPUT" dist/ump-pro-aligned.apk
           "$BUILD_TOOLS/apksigner" sign \
             --ks "$KEYSTORE" --ks-key-alias "$ALIAS" \
-            --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" \
+            --ks-pass "pass:$STORE_PASS" --key-pass "pass:$STORE_PASS" \
             --out dist/Universal-Media-Player-Pro-random-signed.apk \
             dist/ump-pro-aligned.apk
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs dist/Universal-Media-Player-Pro-random-signed.apk \
@@ -104,4 +105,4 @@ jobs:
       - name: Remove temporary private signing material
         if: always()
         shell: bash
-        run: rm -f "$RUNNER_TEMP/ump-pro-$GITHUB_RUN_ID.jks" 2>/dev/null || true
+        run: rm -f "$RUNNER_TEMP/ump-pro-$GITHUB_RUN_ID.p12" 2>/dev/null || true
