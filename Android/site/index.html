@@ -4324,7 +4324,7 @@ function buildController(entry, viewer){
       style:'width:2.2em;height:2.2em;border:1px solid var(--line);background:none;border-radius:.5em;cursor:pointer;padding:0',
       oninput:event=>ctx.setBackground(event.target.value)});
     opts.append(background);
-    opts.append(cBtn('INFO','Model information',()=>SidePanel.show(ctx.info(),'Model info')));
+    opts.append(cBtn('INFO','Model information',()=>SidePanel.show(ctx.info(),'Model info',ctx.modelActions?ctx.modelActions():[])));
     opts.append(el('div',{class:'spacer'}));
     opts.append(el('span',{class:'cLabel',text:'Turntable · camera presentation · shading'}));
   }
@@ -4345,9 +4345,11 @@ function setPlayIcon(playing){
 
 /*@@SIDE_PANEL@@*/
 const SidePanel = {
-  show(rows,title){
+  show(rows,title,actions){
     $('#spTitle').textContent=title||'Information';
     const b=$('#spBody'); b.innerHTML='';
+    if(actions&&actions.length){const tools=el('div',{style:'display:flex;flex-direction:column;gap:.5em;margin:0 0 .85em;padding-bottom:.8em;border-bottom:1px solid var(--line);'});actions.forEach(action=>tools.append(el('button',{class:'btn',text:action.label,onclick:action.onclick})));b.append(tools);}
+    if(actions&&actions.length){const tools=el('div',{style:'display:flex;flex-direction:column;gap:.5em;margin:0 0 .85em;padding-bottom:.8em;border-bottom:1px solid var(--line);'});actions.forEach(action=>tools.append(el('button',{class:'btn',text:action.label,onclick:action.onclick})));b.append(tools);}
     rows.forEach(([k,v])=> b.append(el('div',{class:'kv'},[el('b',{text:k}),el('span',{text:String(v==null?'—':v)})])));
     $('#sidePanel').classList.add('open'); Chrome.arm();
   },
@@ -5181,7 +5183,7 @@ Viewers.model = {
     const decode=value=>{try{return decodeURIComponent(value);}catch(_){return value;}};
     const fallbackName=value=>decode(String(value||'').replace(/\\/g,'/').split(/[?#]/)[0].split('/').pop()||'');
     const parent=String(entry.path||entry.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'');
-    if(!(entry.ext==='glb'&&entry.nativePath)){
+    {
       (State.library||[]).forEach(item=>{
         if(!item||!item.file)return;
         const path=String(item.path||item.name||'');
@@ -5190,7 +5192,7 @@ Viewers.model = {
         if(!byName.has(name))byName.set(name,item);
       });
     }
-    if(entry.ext!=='glb'&&entry.nativePath&&api&&api.list){
+    if(entry.nativePath&&api&&api.list){
       try{
         const listing=await api.list(parent);
         if(listing&&listing.ok)(listing.entries||[]).forEach(item=>{
@@ -5307,6 +5309,15 @@ Viewers.model = {
   objMtlOptions(){
     return (this.objMtlCandidates||[]).map(candidate=>({key:candidate.key,name:candidate.name}));
   },
+  modelPanelActions(){
+    const entry=this.modelEntry||this.objEntry;
+    if(!entry)return [];
+    if(entry.ext==='obj')return [
+      {label:this.selectedMtlKey&&this.selectedMtlKey!=='__none__'?'Change MTL file…':'Load MTL file…',onclick:()=>this.chooseOBJMtl()},
+      {label:'Load texture files / choose folder…',onclick:()=>this.chooseOBJTextures()}
+    ];
+    return [{label:'Load external textures / choose folder…',onclick:()=>this.chooseModelTextures()}];
+  },
   promptForModelDependencies(url){
     if(/draco|decoder|wasm|basis|meshopt|ktx2/i.test(String(url||'')))return;
     if(this.dependencyPrompted)return;this.dependencyPrompted=true;
@@ -5326,38 +5337,50 @@ Viewers.model = {
     input.click();
   },
   chooseOBJMtl(){
-    const pickMtl=document.createElement('input');pickMtl.type='file';pickMtl.accept='.mtl';pickMtl.multiple=false;
+    const pickMtl=document.createElement('input');pickMtl.type='file';pickMtl.accept='.mtl,text/plain';pickMtl.multiple=false;
     pickMtl.onchange=()=>{
       const mtl=pickMtl.files&&pickMtl.files[0];if(!mtl)return;
       const added=addToLibrary([mtl],null,{replaceSession:false});
       const item=added.find(entry=>entry.ext==='mtl');if(!item){toast('The selected file is not a readable MTL.');return;}
       this.objMtlCandidates=(this.objMtlCandidates||[]).filter(candidate=>!candidate.picked);
-      const candidate={name:item.name,path:item.path,file:item.file,url:entryURL(item),picked:true};
-      this.objMtlCandidates.push(candidate);this.pickedMtlUrl=candidate.url;
-      const read=new FileReader();
-      read.onload=()=>{
-        const refs=String(read.result||'').split(/\\r?\\n/).map(line=>line.trim()).filter(line=>/^(map_Kd|map_Ka|map_Ks|map_Ns|map_d|map_Bump|bump|disp|decal|norm)\\s+/i.test(line)).map(line=>line.replace(/^\\S+\\s+/,'').trim().replace(/^["']|["']$/g,'').split(/\\s+/).pop());
-        const names=[...new Set(refs.map(value=>value.split(/[\\\\/]/).pop().toLowerCase()).filter(Boolean))];
-        const chooseTextures=confirm('MTL selected: '+item.name+'\\n\\nChoose OK to select matching texture images now. Choose Cancel to search a specific image folder instead.');
-        const imageInput=document.createElement('input');imageInput.type='file';imageInput.accept='image/*';imageInput.multiple=true;
-        if(!chooseTextures){imageInput.webkitdirectory=true;imageInput.directory=true;}
-        imageInput.onchange=()=>{
-          const files=Array.from(imageInput.files||[]).filter(file=>file.type.startsWith('image/')||/\\.(png|jpe?g|webp|bmp|gif|tiff?|tga)$/i.test(file.name));
-          if(!files.length){this.reloadOBJWithMaterial(candidate.key).catch(error=>toast(error.message||String(error),4200));return;}
-          const matched=files.filter(file=>!names.length||names.includes(file.name.toLowerCase()));
-          const selected=matched.length?matched:files;
-          const textureEntries=addToLibrary(selected,null,{replaceSession:false});
-          this.objTextureFiles=new Map();
-          textureEntries.forEach(entry=>{if(entry.file){this.objTextureFiles.set(entry.name.toLowerCase(),entry);this.objTextureFiles.set(String(entry.path||entry.name).split(/[\\\\/]/).pop().toLowerCase(),entry);}});
-          toast('Added '+textureEntries.length+' image texture(s)'+(matched.length?' matching MTL references.':'.'));
-          this.reloadOBJWithMaterial(candidate.key).catch(error=>toast('Could not apply OBJ materials: '+((error&&error.message)||error),4200));
-        };
-        imageInput.click();
-      };
-      read.onerror=()=>toast('Could not read the selected MTL file.');
-      read.readAsText(mtl);
+      const candidate={key:String(item.path||item.name).toLowerCase(),name:item.name,path:item.path,file:item.file,url:entryURL(item),picked:true};
+      this.objMtlCandidates.push(candidate);
+      this.reloadOBJWithMaterial(candidate.key).then(()=>toast('Loaded MTL: '+candidate.name)).catch(error=>toast('Could not apply MTL: '+((error&&error.message)||error),4200));
     };
     pickMtl.click();
+  },
+  chooseOBJTextures(){
+    const body=el('div',{class:'hintLine',text:'Choose image files or a folder containing this OBJ model’s texture maps. Texture paths and filenames are matched against the selected MTL.'});
+    const pick=(folder)=>{
+      Dialogs.close();const input=document.createElement('input');input.type='file';input.accept='image/*,.png,.jpg,.jpeg,.tga,.bmp,.webp,.tif,.tiff';input.multiple=true;
+      if(folder){input.webkitdirectory=true;input.directory=true;}
+      input.onchange=()=>{
+        const files=Array.from(input.files||[]).filter(file=>file.type.startsWith('image/')||/\\.(png|jpe?g|webp|bmp|gif|tiff?|tga)$/i.test(file.name));
+        if(!files.length){toast('No supported texture images were selected.');return;}
+        const paths=folder?files.map(file=>file.webkitRelativePath||file.name):null;
+        const added=addToLibrary(files,paths,{replaceSession:false});
+        toast('Added '+added.length+' texture image(s).');
+        if(this.selectedMtlKey&&this.selectedMtlKey!=='__none__')this.reloadOBJWithMaterial(this.selectedMtlKey).catch(error=>toast(error.message||String(error),4200));
+      };input.click();
+    };
+    Dialogs.open('Load OBJ textures',body,[el('button',{class:'btn',text:'Choose texture files',onclick:()=>pick(false)}),el('button',{class:'btn',text:'Choose texture folder',onclick:()=>pick(true)})]);
+  },
+  chooseModelTextures(){
+    const body=el('div',{class:'hintLine',text:'Choose external image textures or a folder containing this model’s material and texture sidecars. Embedded textures and materials are preserved.'});
+    const pick=folder=>{
+      Dialogs.close();const input=document.createElement('input');input.type='file';input.accept='image/*';input.multiple=true;
+      if(folder){input.webkitdirectory=true;input.directory=true;}
+      input.onchange=()=>{
+        const files=Array.from(input.files||[]).filter(file=>file.type.startsWith('image/')||/\\.(png|jpe?g|webp|bmp|gif|tiff?|tga)$/i.test(file.name));
+        if(!files.length){toast('No supported texture images were selected.');return;}
+        const paths=folder?files.map(file=>file.webkitRelativePath||file.name):null;
+        const added=addToLibrary(files,paths,{replaceSession:false});
+        const entry=this.modelEntry||State.library[State.currentIndex];
+        if(entry)openFromLibrary(entry);
+        toast('Added '+added.length+' external texture image(s).');
+      };input.click();
+    };
+    Dialogs.open('Load model textures',body,[el('button',{class:'btn',text:'Choose texture files',onclick:()=>pick(false)}),el('button',{class:'btn',text:'Choose texture folder',onclick:()=>pick(true)})]);
   },
   reloadOBJWithMaterial(key){
     const entry=this.objEntry,url=this.objUrl;
@@ -5371,13 +5394,12 @@ Viewers.model = {
     const THREE=this.THREE,api=window.ReplayDirectory;
     this.objEntry=entry||this.objEntry;this.objUrl=url;this.objManager=manager;
     const currentEntry=this.objEntry;
-    const directoryOf=path=>String(path||'').replace(/\\/g,'/').replace(/\/[^/]*$/,'').toLowerCase();
-    const baseName=name=>String(name||'').split(/[\\/]/).pop().replace(/\.[^.]*$/,'').toLowerCase();
+    const directoryOf=path=>String(path||'').replace(/\\\\/g,'/').replace(/\\/[^/]*$/,'').toLowerCase();
     const candidates=new Map();
     const addCandidate=(item,native=false)=>{
       if(!item||item.directory)return;
       const name=item.name||String(item.path||'').split('/').pop()||'';
-      if(!/\.mtl$/i.test(name))return;
+      if(!/\\.mtl$/i.test(name))return;
       const path=String(item.path||name),key=path.toLowerCase();
       if(candidates.has(key))return;
       let candidateUrl=null;
@@ -5392,19 +5414,18 @@ Viewers.model = {
       if(directoryOf(item.path||item.name)===directoryOf(currentEntry.path||currentEntry.name))addCandidate(item,!!item.nativePath);
     });
     (this.objMtlCandidates||[]).filter(item=>item.picked).forEach(item=>addCandidate(item,false));
-    this.objMtlCandidates=Array.from(candidates.values()).sort((a,b)=>a.name.localeCompare(b.name));
+    this.objMtlCandidates=Array.from(candidates.values()).sort((x,y)=>x.name.localeCompare(y.name));
     return new Promise((resolve,reject)=>{
       new THREE.FileLoader(manager).load(url,text=>{
+        this.objText=String(text||'');
         const finish=materials=>{
           try{
             if(materials)materials.preload();
             const loader=new THREE.OBJLoader(manager);
             if(materials)loader.setMaterials(materials);
-            const object=loader.parse(text);
+            const object=loader.parse(this.objText);
             object.traverse(mesh=>{
-              if(mesh.isMesh&&!mesh.material)mesh.material=new THREE.MeshStandardMaterial({
-                color:0xc7d2e8,roughness:.72,metalness:.06,side:THREE.DoubleSide
-              });
+              if(mesh.isMesh&&!mesh.material)mesh.material=new THREE.MeshStandardMaterial({color:0xc7d2e8,roughness:.72,metalness:.06,side:THREE.DoubleSide});
             });
             this.selectedMtlKey=selectedKey;
             object.userData=object.userData||{};
@@ -5412,54 +5433,24 @@ Viewers.model = {
             resolve(object);
           }catch(error){reject(new Error('OBJ parse failed: '+((error&&error.message)||'invalid geometry or material')));}
         };
-        const materialLine=String(text).split(/\r?\n/).map(line=>line.match(/^\s*mtllib\s+(.+?)\s*$/i)).find(Boolean);
-        const explicitReference=materialLine?materialLine[1].trim().replace(/^[\"']|[\"']$/g,'').replace(/\\/g,'/').split(/\s+/)[0]:'';
-        const explicitName=decodeURIComponentSafe(explicitReference.split('/').pop()||'').toLowerCase();
-        const autoCandidate=()=>{
-          if(explicitName){
-            const exact=this.objMtlCandidates.find(item=>item.name.toLowerCase()===explicitName);
-            if(exact)return exact;
-          }
-          const sameStem=this.objMtlCandidates.find(item=>baseName(item.name)===baseName(currentEntry.name));
-          if(sameStem)return sameStem;
-          return this.objMtlCandidates.length===1?this.objMtlCandidates[0]:null;
-        };
-        const decodeURIComponentSafe=value=>{try{return decodeURIComponent(value);}catch(_){return value;}};
-        let selectedCandidate=null,selectedKey='__auto__';
-        if(forcedMtl==='__none__'){
-          selectedKey='__none__';finish(null);return;
-        }
-        if(forcedMtl&&forcedMtl!=='__auto__'){
-          selectedCandidate=this.objMtlCandidates.find(item=>item.key===forcedMtl)||null;
-          selectedKey=selectedCandidate?selectedCandidate.key:'__auto__';
-        }else{
-          selectedCandidate=autoCandidate();
-          selectedKey=selectedCandidate?selectedCandidate.key:'__auto__';
-        }
-        const loadMaterial=materialUrl=>{
-          if(!materialUrl){finish(null);return;}
-          LibLoader.ensureUMD('MTLLoader').then(()=>{
-            const materialLoader=new THREE.MTLLoader(manager);
-            // The LoadingManager URL modifier resolves MTL texture paths relative to the selected model folder.
-            materialLoader.load(materialUrl,creator=>finish(creator),undefined,error=>{
-              console.warn('OBJ material library could not be loaded; showing geometry with fallback material.',error);
-              this.promptForModelDependencies(materialUrl);finish(null);
-            });
-          }).catch(error=>{
-            console.warn('MTLLoader unavailable; showing OBJ geometry with fallback material.',error);
+        const selectedCandidate=forcedMtl&&forcedMtl!=='__none__'?this.objMtlCandidates.find(item=>item.key===forcedMtl)||null:null;
+        const selectedKey=selectedCandidate?selectedCandidate.key:(forcedMtl==='__none__'?'__none__':'');
+        // Always show OBJ geometry first. Only an explicit user MTL choice invokes MTLLoader.
+        if(!selectedCandidate){finish(null);return;}
+        LibLoader.ensureUMD('MTLLoader').then(()=>{
+          if(!THREE.MTLLoader)throw new Error('MTLLoader loaded without registering THREE.MTLLoader.');
+          const materialLoader=new THREE.MTLLoader(manager);
+          const base=String(selectedCandidate.path||'').replace(/\\\\/g,'/').replace(/[^/]*$/,'');
+          if(materialLoader.setResourcePath&&base)materialLoader.setResourcePath(api&&api.previewUrl&&selectedCandidate.native?api.previewUrl(base):'');
+          materialLoader.load(selectedCandidate.url,creator=>finish(creator),undefined,error=>{
+            console.warn('Replay: selected MTL failed; retaining geometry with fallback material.',error);
             finish(null);
           });
-        };
-        if(selectedCandidate){loadMaterial(selectedCandidate.url);return;}
-        if(explicitReference){
-          let materialUrl='';
-          try{materialUrl=manager.resolveURL(new URL(explicitReference,url).href);}catch(_){
-            try{materialUrl=manager.resolveURL(explicitReference);}catch(_){materialUrl=explicitReference;}
-          }
-          loadMaterial(materialUrl);
-          return;
-        }
-        finish(null);
+        }).catch(error=>{
+          console.error('Replay: MTLLoader could not be initialized.',error);
+          toast('MTL loader unavailable: '+((error&&error.message)||error),4500);
+          finish(null);
+        });
       },undefined,error=>reject(new Error('OBJ read failed: '+((error&&error.message)||'file could not be read'))));
     });
   },
@@ -5946,7 +5937,7 @@ Viewers.model = {
       setAnimationClip(value){return self.setAnimationClip(value);},setAnimationSpeed(value){return self.setAnimationSpeed(value);},
       animationOptions(){return self.animationOptions();},animationState(){return self.animationState();},
       cameraOptions(){return self.cameraOptions();},setPresentationCamera(value){return self.setPresentationCamera(value);},
-      info(){return self.infoRows||[];},step(direction){stepMedia(direction);}
+      info(){return self.infoRows||[];},modelActions(){return self.modelPanelActions();},step(direction){stepMedia(direction);}
     };
     this.origMats.clear();
     this.root.traverse(object=>{
