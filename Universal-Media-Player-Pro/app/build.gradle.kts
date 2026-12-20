@@ -4,7 +4,7 @@ plugins {
 }
 android {
     namespace = "com.victoryukpong.universalmediaplayerpro"
-    compileSdk = 37
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.victoryukpong.universalmediaplayerpro"
         minSdk = 26
