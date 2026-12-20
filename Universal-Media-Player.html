@@ -5038,8 +5038,8 @@ Viewers.model = {
   },
   chooseOBJTextures(){
     const body=el('div',{class:'hintLine',text:'Choose individual image files, or select a folder containing the OBJ textures. MTL map names are matched against the selected files.'});
-    const filesButton=el('button',{class:'btn',text:'Choose texture files',onclick:()=>{const input=document.createElement('input');input.type='file';input.accept='image/*,.png,.jpg,.jpeg,.tga,.bmp,.webp,.tif,.tiff';input.multiple=true;input.onchange=()=>this.addOBJTextureFiles(Array.from(input.files||[]),null);input.click();}});
-    const folderButton=el('button',{class:'btn',text:'Choose texture folder',onclick:()=>{const input=document.createElement('input');input.type='file';input.multiple=true;input.webkitdirectory=true;input.directory=true;input.onchange=()=>{const files=Array.from(input.files||[]);this.addOBJTextureFiles(files,files.map(file=>file.webkitRelativePath||file.name));};input.click();}});
+    const filesButton=el('button',{class:'btn',text:'Choose texture files',onclick:()=>{Dialogs.close();const input=document.createElement('input');input.type='file';input.accept='image/*,.png,.jpg,.jpeg,.tga,.bmp,.webp,.tif,.tiff';input.multiple=true;input.onchange=()=>this.addOBJTextureFiles(Array.from(input.files||[]),null);input.click();}});
+    const folderButton=el('button',{class:'btn',text:'Choose texture folder',onclick:()=>{Dialogs.close();const input=document.createElement('input');input.type='file';input.multiple=true;input.webkitdirectory=true;input.directory=true;input.onchange=()=>{const files=Array.from(input.files||[]);this.addOBJTextureFiles(files,files.map(file=>file.webkitRelativePath||file.name));};input.click();}});
     Dialogs.open('Load OBJ textures',body,[filesButton,folderButton]);
   },
   addOBJTextureFiles(files,paths){
@@ -5157,26 +5157,6 @@ Viewers.model = {
       read.readAsText(mtl);
     };
     pickMtl.click();
-  },
-  chooseOBJDependencies(){
-    const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='.mtl,image/*,.png,.jpg,.jpeg,.tga,.bmp,.webp,.tif,.tiff';
-    input.onchange=()=>{
-      const files=input.files;if(!files||!files.length)return;
-      const mtlFiles=Array.from(files).filter(file=>ext(file.name)==='mtl');
-      const mediaFiles=Array.from(files).filter(file=>ext(file.name)!=='mtl');
-      const added=addToLibrary(mediaFiles,null,{replaceSession:false});
-      const folder=this.objEntry?String(this.objEntry.path||this.objEntry.name).replace(/\\/g,'/').replace(/[^/]*$/,''):'';
-      const sidecars=mtlFiles.map((file,index)=>({id:'manual_mtl_'+Date.now().toString(36)+'_'+index,name:file.name,ext:'mtl',file,path:folder+file.name,url:URL.createObjectURL(file),picked:true,privateSidecar:true}));
-      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.privateSidecar).concat(sidecars);
-      const entry=this.objEntry,url=this.objUrl;
-      if(!entry||!url)return;
-      const manager=this.createBrowserLoadingManager(entry);
-      this.loadOBJ(url,manager,entry,'__auto__').then(object=>{
-        this.place(object);this.installAnimations(object);this.collectInfo(entry);this.buildCtx(entry);buildController(entry,'model');
-        const dep=cBtn('FOLDER','Add MTL / textures',()=>this.chooseOBJDependencies());$('#ctrlOpts').append(dep);
-      }).catch(error=>toast('Could not reload OBJ dependencies: '+((error&&error.message)||error),4200));
-    };
-    input.click();
   },
   promptForModelDependencies(url){
     if(/draco|decoder|wasm|basis|meshopt|ktx2/i.test(String(url||'')))return;
