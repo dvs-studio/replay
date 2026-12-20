@@ -5119,53 +5119,12 @@ Viewers.model = {
     };
     input.click();
   },
-  chooseOBJMtl(){
-    const pickMtl=document.createElement('input');pickMtl.type='file';pickMtl.accept='.mtl';pickMtl.multiple=false;
-    pickMtl.onchange=()=>{
-      const mtl=pickMtl.files&&pickMtl.files[0];if(!mtl)return;
-      const current=this.objEntry;
-      const folder=current?String(current.path||current.name).replace(/\\/g,'/').replace(/[^/]*$/,''):'';
-      const candidate={id:'manual_mtl_'+Date.now().toString(36),name:mtl.name,ext:'mtl',file:mtl,path:folder+mtl.name,url:URL.createObjectURL(mtl),picked:true,privateSidecar:true};
-      (this.objMtlCandidates||[]).filter(item=>item.privateSidecar&&item.url).forEach(item=>URL.revokeObjectURL(item.url));
-      this.objMtlCandidates=(this.objMtlCandidates||[]).filter(item=>!item.privateSidecar).concat(candidate);
-      const read=new FileReader();
-      read.onload=()=>{
-        const refs=String(read.result||'').split(/\r?\n/).map(line=>line.trim())
-          .filter(line=>/^(map_Kd|map_Ka|map_Ks|map_Ns|map_d|map_Bump|bump|disp|decal|norm)\s+/i.test(line))
-          .map(line=>line.replace(/^\S+\s+/,'').trim().replace(/^["']|["']$/g,'').split(/\s+/).pop());
-        const names=[...new Set(refs.map(value=>value.split(/[\\/]/).pop().toLowerCase()).filter(Boolean))];
-        const useFolder=confirm('MTL selected: '+item.name+'\n\nChoose OK to select multiple texture images. Choose Cancel to select an alternative image folder.');
-        const imageInput=document.createElement('input');imageInput.type='file';imageInput.accept='image/*';imageInput.multiple=true;
-        if(!useFolder){imageInput.webkitdirectory=true;imageInput.directory=true;}
-        imageInput.onchange=()=>{
-          const files=Array.from(imageInput.files||[]).filter(file=>file.type.startsWith('image/')||/\.(png|jpe?g|webp|bmp|gif|tiff?|tga)$/i.test(file.name));
-          if(files.length){
-            const matched=files.filter(file=>!names.length||names.includes(file.name.toLowerCase()));
-            const selected=matched.length?matched:files;
-            addToLibrary(selected,null,{replaceSession:false});
-            toast('Added '+selected.length+' texture image(s)'+(matched.length?' matching MTL references.':'.'));
-          }
-          const entry=this.objEntry,url=this.objUrl;
-          if(!entry||!url){toast('MTL and textures added. Reopen the OBJ to apply them.');return;}
-          const manager=this.createBrowserLoadingManager(entry);
-          this.loadOBJ(url,manager,entry,candidate.id).then(object=>{
-            this.place(object);this.installAnimations(object);this.collectInfo(entry);this.buildCtx(entry);buildController(entry,'model');
-            const dep=cBtn('FILE','Manual MTL / textures…',()=>this.chooseOBJMtl());$('#ctrlOpts').append(dep);
-          }).catch(error=>toast('Could not apply OBJ materials: '+((error&&error.message)||error),4200));
-        };
-        imageInput.click();
-      };
-      read.onerror=()=>toast('Could not read the selected MTL file.');
-      read.readAsText(mtl);
-    };
-    pickMtl.click();
-  },
   promptForModelDependencies(url){
     if(/draco|decoder|wasm|basis|meshopt|ktx2/i.test(String(url||'')))return;
     if(this.dependencyPrompted)return;this.dependencyPrompted=true;
     const entry=this.modelEntry||this.objEntry||State.library[State.currentIndex];
     const body=el('div',{class:'hintLine',text:'A model sidecar or texture could not be loaded'+(url?' ('+String(url).split('/').pop()+')':'')+'. Select the missing files or open the folder containing the model and its assets.'});
-    const choose=el('button',{class:'btn',text:'Choose files',onclick:()=>{Dialogs.close();entry&&entry.ext==='obj'?this.chooseOBJDependencies():this.chooseModelDependencies();}});
+    const choose=el('button',{class:'btn',text:'Choose files',onclick:()=>{Dialogs.close();entry&&entry.ext==='obj'?this.chooseOBJMtl():this.chooseModelDependencies();}});
     const folder=el('button',{class:'btn',text:'Open folder',onclick:()=>{Dialogs.close();showDirectoryPickerFlow('append').then(()=>{const found=State.library.find(item=>entry&&item.name===entry.name&&item.kind==='model');if(found)openFromLibrary(found);}).catch(error=>toast('Folder selection failed: '+((error&&error.message)||error),4000));}});
     Dialogs.open('Missing model assets',body,[choose,folder]);
   },
