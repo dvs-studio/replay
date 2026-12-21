@@ -32,22 +32,26 @@ Use Media3/device codecs. Add a MIDI synth adapter if platform playback is absen
 
 ## 3D and animation
 
-Replay model extensions: GLB, glTF, OBJ, MTL, STL, PLY, FBX, BVH, 3DS, LWO, LWS, USDZ, USD, DAE, AMF and 3DM.
+Replay model extensions: GLB, glTF, OBJ, MTL, STL, PLY, FBX, BVH, 3DS, LWO, LWS, USDZ, USD, DAE, X, AMF and 3DM.
 
-| Format | Native importer plan | Dependencies and gaps |
+> **Scope note:** `.dae`, `.fbx`, `.x`, `.3ds`, and `.lwo` native parsers belong to Universal Media Player Pro's native C++20 / OpenGL ES 3.0 engine (separate from Replay HTML/WebView).
+
+| Format | Native importer status | Dependencies and gaps |
 |---|---|---|
-| GLB/glTF | Assimp and/or tinygltf adapter | PBR, embedded buffers/images, animation/skin; Draco, KTX2 and meshopt are optional decoder tasks. |
-| OBJ + MTL | Assimp or fast_obj + custom MTL sidecar resolver | Geometry first, independent MTL and texture pickers. |
-| STL | Assimp or compact parser | Geometry-only; assign material/texture only as explicit user action. |
-| PLY | Assimp or native parser | Preserve normals, vertex colors and UV where present. |
-| FBX | Assimp adapter | Test binary/ASCII variants, materials, bones and animation separately. |
-| BVH | Dedicated hierarchy + motion parser | Skeleton display and clip playback. |
-| 3DS | Assimp/lib3ds | External bitmap sidecars. |
-| LWO/LWS | Assimp adapter or specific LightWave parser | Layer/material references must be tested. |
-| DAE/Collada | Assimp | Coordinate conversion, materials and animation. |
-| AMF | Assimp or dedicated parser | Preserve material/color properties where available. |
-| USD/USDZ | OpenUSD or validated importer | Separate optional milestone; package format and shading graphs need tests. |
-| 3DM | OpenNURBS | Optional dedicated native dependency; do not claim until built and tested. |
+| GLB/glTF | **Partial / experimental** (`MeshParsers.cpp` host-tested incl. `Trees.glb`) | Embedded BIN chunk, PBR factors, normals, UVs, indices. External `.bin`, embedded image textures, animations, Draco/KTX2/meshopt NDK decoders remain planned. |
+| OBJ + MTL | **Partial / experimental** (`MeshParsers.cpp` host-tested) | Geometry opens first with neutral fallback; independent MTL and texture pickers wired. |
+| STL | **Partial / experimental** (`MeshParsers.cpp` host-tested) | Binary and ASCII supported with auto-normal fallback. |
+| PLY | **Partial / experimental** (`MeshParsers.cpp` host-tested) | ASCII vertices, normals and vertex colors; binary PLY pending. |
+| BVH | **Partial / experimental** (`MeshParsers.cpp` host-tested) | Hierarchy skeleton rendered as colored bone segments; motion clip playback pending. |
+| DAE/Collada | **Partial / experimental** (`LegacyMeshParsers.cpp` host-tested) | Zero-dependency XML 1.4/1.5 parser (`triangles`, `polylist`, `polygons`), node transforms, materials, external texture refs, `JOINT` bone lines & animation track metadata. Full skin-weight deformation pending. |
+| FBX | **Partial / experimental** (`LegacyMeshParsers.cpp` + `TinyInflate.cpp` host-tested) | Auto-sniffs Binary v7100–v7700+ (incl. zlib-compressed arrays) and ASCII. Geometry, normals, UVs, materials, external texture refs, `LimbNode` hints & curve metadata. Complex skin deformers / legacy FBX 6.x binary remain future Assimp candidate. |
+| X (DirectX) | **Partial / experimental** (`LegacyMeshParsers.cpp` host-tested) | Auto-sniffs `xof ` header for Text (`txt`) and Binary (`bin`, 32/64-bit floats). Parses `Mesh`, normals, UVs, colors, materials, texture refs, `Frame` & `AnimationSet`. Honest error on MSZip (`tzip`/`bzip`). |
+| 3DS | **Partial / experimental** (`LegacyMeshParsers.cpp` host-tested) | Binary chunk-tree parser (Z-up → Y-up), vertices, faces, UVs, material groups, external texture refs & keyframer pivots. |
+| LWO | **Partial / experimental** (`LegacyMeshParsers.cpp` host-tested) | Big-endian IFF `FORM` parser auto-sniffing `LWO2` and legacy `LWOB`: `PNTS`, `POLS`/`FACE`, `TAGS`, `PTAG`, `VMAP` (`TXUV`/`RGB`), `CLIP`/`STIL` & `SURF`. `.lws` scene files remain external fallback. |
+| LWS | Planned / not implemented (external fallback) | LightWave scene graph pending. |
+| AMF | Planned / not implemented (external fallback) | Optional dedicated parser. |
+| USD/USDZ | Planned / not implemented (external fallback) | Optional dedicated OpenUSD adapter. |
+| 3DM | Planned / not implemented (external fallback) | Optional dedicated OpenNURBS dependency. |
 
 ### External material/texture policy
 

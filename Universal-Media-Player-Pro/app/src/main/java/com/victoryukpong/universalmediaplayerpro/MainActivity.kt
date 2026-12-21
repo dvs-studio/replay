@@ -1,115 +1,302 @@
 package com.victoryukpong.universalmediaplayerpro
 
-import android.content.Intent
-import android.net.Uri
+import android.content.ComponentCallbacks2
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import com.victoryukpong.universalmediaplayerpro.app.UmpPreferences
+import com.victoryukpong.universalmediaplayerpro.external.ExternalOpenRouter
+import com.victoryukpong.universalmediaplayerpro.graphics.Native3DViewerScreen
+import com.victoryukpong.universalmediaplayerpro.media.DecoderRegistry
+import com.victoryukpong.universalmediaplayerpro.media.NativeAudioPlayerScreen
+import com.victoryukpong.universalmediaplayerpro.media.NativeImageViewerScreen
+import com.victoryukpong.universalmediaplayerpro.media.NativeTextViewerScreen
+import com.victoryukpong.universalmediaplayerpro.media.NativeVideoPlayerScreen
+import com.victoryukpong.universalmediaplayerpro.media.ThumbnailScheduler
+import com.victoryukpong.universalmediaplayerpro.model.DecoderRoute
+import com.victoryukpong.universalmediaplayerpro.model.Destination
+import com.victoryukpong.universalmediaplayerpro.model.FileEntry
 import com.victoryukpong.universalmediaplayerpro.storage.DocumentTreeRepository
-import com.victoryukpong.universalmediaplayerpro.graphics.Native3DPreview
+import com.victoryukpong.universalmediaplayerpro.storage.MediaCollection
+import com.victoryukpong.universalmediaplayerpro.storage.MediaStoreRepository
+import com.victoryukpong.universalmediaplayerpro.ui.screens.FilesScreen
+import com.victoryukpong.universalmediaplayerpro.ui.screens.MediaCollectionScreen
+import com.victoryukpong.universalmediaplayerpro.ui.screens.SettingsScreen
+import com.victoryukpong.universalmediaplayerpro.ui.screens.ToolsScreen
+import com.victoryukpong.universalmediaplayerpro.ui.theme.UmpProTheme
+import com.victoryukpong.universalmediaplayerpro.ui.theme.rememberIsExpandedWidth
 
-private data class Destination(val title: String, val detail: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
-
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), ComponentCallbacks2 {
     private lateinit var documents: DocumentTreeRepository
+    private lateinit var mediaStore: MediaStoreRepository
+    private lateinit var prefs: UmpPreferences
+    private lateinit var thumbnails: ThumbnailScheduler
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         documents = DocumentTreeRepository(this)
-        setContent { MaterialTheme(colorScheme = darkColorScheme()) { UmpProHome() } }
-    }
+        mediaStore = MediaStoreRepository(this)
+        prefs = UmpPreferences(this)
+        thumbnails = ThumbnailScheduler(this)
 
-    @OptIn(ExperimentalMaterial3Api::class)
-    @Composable
-    private fun UmpProHome() {
-        var selected by remember { mutableStateOf("Files") }
-        var folderLabel by remember { mutableStateOf(documents.savedTreeLabel() ?: "No folder selected") }
-        var status by remember { mutableStateOf("Native preview shell · media/3D features are being implemented") }
-        val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-            if (uri != null) {
-                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                try { contentResolver.takePersistableUriPermission(uri, flags) }
-                catch (_: SecurityException) {
-                    try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                    catch (_: SecurityException) { }
-                }
-                documents.saveTree(uri)
-                folderLabel = documents.displayName(uri) ?: uri.lastPathSegment ?: "Selected folder"
-                status = "Folder permission saved. Provider operations will be checked individually."
+        setContent {
+            var themeMode by remember { mutableStateOf(prefs.themeMode) }
+            var dynamicColor by remember { mutableStateOf(prefs.dynamicColor) }
+            var animatedThumbnails by remember { mutableStateOf(prefs.animatedThumbnails) }
+
+            UmpProTheme(themeMode = themeMode, dynamicColor = dynamicColor) {
+                UmpProApp(
+                    documents = documents,
+                    mediaStore = mediaStore,
+                    prefs = prefs,
+                    thumbnails = thumbnails,
+                    themeMode = themeMode,
+                    dynamicColor = dynamicColor,
+                    animatedThumbnails = animatedThumbnails,
+                    onThemeModeChange = { themeMode = it; prefs.themeMode = it },
+                    onDynamicColorChange = { dynamicColor = it; prefs.dynamicColor = it },
+                    onAnimatedThumbnailsChange = { animatedThumbnails = it; prefs.animatedThumbnails = it }
+                )
             }
         }
-        val destinations = listOf(
-            Destination("Files", "Browse SAF folders and shared media", Icons.Default.Folder),
-            Destination("Images", "Still and animated image viewer", Icons.Default.Image),
-            Destination("Video", "Native playback and animated previews", Icons.Default.PlayCircle),
-            Destination("Audio", "Album art and waveform player", Icons.Default.MusicNote),
-            Destination("3D", "Direct OpenGL ES model viewer", Icons.Default.ViewInAr),
-            Destination("Tools", "Transcode jobs and local Apache server", Icons.Default.Build)
-        )
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Column { Text("Universal Media Player Pro"); Text("Victory Ukpong", style = MaterialTheme.typography.labelSmall) } },
-                    actions = { IconButton(onClick = { selected = "Settings" }) { Icon(Icons.Default.Settings, contentDescription = "Settings") } }
-                )
-            },
-            bottomBar = {
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::thumbnails.isInitialized) thumbnails.onTrimMemory(level)
+    }
+
+    override fun onDestroy() {
+        if (::thumbnails.isInitialized) thumbnails.shutdown()
+        super.onDestroy()
+    }
+}
+
+private fun iconFor(dest: Destination) = when (dest) {
+    Destination.FILES -> Icons.Default.Folder
+    Destination.IMAGES -> Icons.Default.Image
+    Destination.VIDEO -> Icons.Default.PlayCircle
+    Destination.AUDIO -> Icons.Default.MusicNote
+    Destination.THREE_D -> Icons.Default.ViewInAr
+    Destination.TOOLS -> Icons.Default.Build
+    Destination.SETTINGS -> Icons.Default.Settings
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UmpProApp(
+    documents: DocumentTreeRepository,
+    mediaStore: MediaStoreRepository,
+    prefs: UmpPreferences,
+    thumbnails: ThumbnailScheduler,
+    themeMode: com.victoryukpong.universalmediaplayerpro.ui.theme.ThemeMode,
+    dynamicColor: Boolean,
+    animatedThumbnails: Boolean,
+    onThemeModeChange: (com.victoryukpong.universalmediaplayerpro.ui.theme.ThemeMode) -> Unit,
+    onDynamicColorChange: (Boolean) -> Unit,
+    onAnimatedThumbnailsChange: (Boolean) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val isExpanded = rememberIsExpandedWidth()
+
+    var destination by remember { mutableStateOf(Destination.FILES) }
+    var activeEntry by remember { mutableStateOf<FileEntry?>(null) }
+    var fallbackMessage by remember { mutableStateOf<String?>(null) }
+
+    val openEntry: (FileEntry) -> Unit = { entry ->
+        val route = DecoderRegistry.routeFor(entry.displayName, entry.mimeType, entry.kind)
+        when (route) {
+            DecoderRoute.NATIVE_IMAGE,
+            DecoderRoute.NATIVE_ANIMATED_IMAGE,
+            DecoderRoute.MEDIA3_VIDEO,
+            DecoderRoute.MEDIA3_AUDIO,
+            DecoderRoute.NATIVE_3D_GLES,
+            DecoderRoute.NATIVE_TEXT -> activeEntry = entry
+            DecoderRoute.APACHE_HTML_EXTERNAL -> {
+                fallbackMessage = "HTML server is a gated M6 milestone (Apache httpd Android port). Opening via external app."
+                ExternalOpenRouter.open(context, entry.uri, entry.mimeType)
+                    .onFailure { fallbackMessage = it.message }
+            }
+            DecoderRoute.EXTERNAL_FALLBACK -> {
+                ExternalOpenRouter.open(context, entry.uri, entry.mimeType)
+                    .onFailure { fallbackMessage = it.message }
+            }
+        }
+    }
+
+    // Active full-screen native viewer overlay
+    activeEntry?.let { entry ->
+        BackHandler { activeEntry = null }
+        val route = DecoderRegistry.routeFor(entry.displayName, entry.mimeType, entry.kind)
+        val openExt = {
+            ExternalOpenRouter.open(context, entry.uri, entry.mimeType)
+                .onFailure { fallbackMessage = it.message }
+            Unit
+        }
+        when (route) {
+            DecoderRoute.NATIVE_IMAGE, DecoderRoute.NATIVE_ANIMATED_IMAGE -> {
+                NativeImageViewerScreen(entry = entry, onBack = { activeEntry = null }, onOpenExternal = openExt)
+                return
+            }
+            DecoderRoute.MEDIA3_VIDEO -> {
+                NativeVideoPlayerScreen(entry = entry, onBack = { activeEntry = null }, onOpenExternal = openExt)
+                return
+            }
+            DecoderRoute.MEDIA3_AUDIO -> {
+                NativeAudioPlayerScreen(entry = entry, thumbnails = thumbnails, onBack = { activeEntry = null }, onOpenExternal = openExt)
+                return
+            }
+            DecoderRoute.NATIVE_3D_GLES -> {
+                Native3DViewerScreen(entry = entry, documents = documents, onBack = { activeEntry = null }, onOpenExternal = openExt)
+                return
+            }
+            DecoderRoute.NATIVE_TEXT -> {
+                NativeTextViewerScreen(entry = entry, documents = documents, onBack = { activeEntry = null }, onOpenExternal = openExt)
+                return
+            }
+            else -> activeEntry = null
+        }
+    }
+
+    val primaryTabs = listOf(
+        Destination.FILES,
+        Destination.IMAGES,
+        Destination.VIDEO,
+        Destination.AUDIO,
+        Destination.THREE_D
+    )
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    androidx.compose.foundation.layout.Column {
+                        Text("Universal Media Player Pro", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            fallbackMessage ?: "Victory Ukpong · Native Android",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { destination = Destination.TOOLS }) {
+                        Icon(Icons.Default.Build, contentDescription = "Tools")
+                    }
+                    IconButton(onClick = { destination = Destination.SETTINGS }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            if (!isExpanded) {
                 NavigationBar {
-                    destinations.take(5).forEach { item ->
-                        NavigationBarItem(selected = selected == item.title, onClick = { selected = item.title },
-                            icon = { Icon(item.icon, contentDescription = item.title) }, label = { Text(item.title) })
+                    primaryTabs.forEach { dest ->
+                        NavigationBarItem(
+                            selected = destination == dest,
+                            onClick = { destination = dest; fallbackMessage = null },
+                            icon = { Icon(iconFor(dest), contentDescription = dest.label) },
+                            label = { Text(dest.label) }
+                        )
                     }
                 }
             }
-        ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (selected == "3D") {
-                    Text("Native OpenGL ES preview", style = MaterialTheme.typography.titleMedium)
-                    Native3DPreview(Modifier.fillMaxWidth().weight(1f))
-                } else {
-                    Text(when(selected) {
-                        "Files" -> "Your media library"
-                        "Images" -> "Image viewer"
-                        "Video" -> "Video library"
-                        "Audio" -> "Audio library"
-                        "Tools" -> "Utilities"
-                        else -> selected
-                    }, style = MaterialTheme.typography.headlineSmall)
-                    ElevatedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Folder access", style = MaterialTheme.typography.titleMedium)
-                            Text(folderLabel, style = MaterialTheme.typography.bodyMedium)
-                            Button(onClick = { pickFolder.launch(null) }) {
-                                Icon(Icons.Default.FolderOpen, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Choose a folder")
-                            }
-                        }
-                    }
-                    LazyVerticalGrid(columns = GridCells.Adaptive(150.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(destinations) { item ->
-                            ElevatedCard(onClick = { selected = item.title }) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Icon(item.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    Text(item.title, style = MaterialTheme.typography.titleMedium)
-                                    Text(item.detail, style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
+        }
+    ) { padding ->
+        Row(Modifier.fillMaxSize().padding(padding)) {
+            if (isExpanded) {
+                NavigationRail {
+                    Destination.entries.forEach { dest ->
+                        NavigationRailItem(
+                            selected = destination == dest,
+                            onClick = { destination = dest; fallbackMessage = null },
+                            icon = { Icon(iconFor(dest), contentDescription = dest.label) },
+                            label = { Text(dest.label) }
+                        )
                     }
                 }
-                Text(status, style = MaterialTheme.typography.labelSmall)
+            }
+            Box(Modifier.weight(1f).fillMaxSize()) {
+                when (destination) {
+                    Destination.FILES -> FilesScreen(
+                        documents = documents,
+                        prefs = prefs,
+                        thumbnails = thumbnails,
+                        animatedEnabled = animatedThumbnails,
+                        onOpenFile = openEntry
+                    )
+                    Destination.IMAGES -> MediaCollectionScreen(
+                        collection = MediaCollection.IMAGES,
+                        title = "Images",
+                        mediaStore = mediaStore,
+                        thumbnails = thumbnails,
+                        animatedEnabled = animatedThumbnails,
+                        onOpenFile = openEntry,
+                        onOpenFilesTab = { destination = Destination.FILES }
+                    )
+                    Destination.VIDEO -> MediaCollectionScreen(
+                        collection = MediaCollection.VIDEO,
+                        title = "Video",
+                        mediaStore = mediaStore,
+                        thumbnails = thumbnails,
+                        animatedEnabled = animatedThumbnails,
+                        onOpenFile = openEntry,
+                        onOpenFilesTab = { destination = Destination.FILES }
+                    )
+                    Destination.AUDIO -> MediaCollectionScreen(
+                        collection = MediaCollection.AUDIO,
+                        title = "Audio",
+                        mediaStore = mediaStore,
+                        thumbnails = thumbnails,
+                        animatedEnabled = animatedThumbnails,
+                        onOpenFile = openEntry,
+                        onOpenFilesTab = { destination = Destination.FILES }
+                    )
+                    Destination.THREE_D -> Native3DViewerScreen(documents = documents)
+                    Destination.TOOLS -> ToolsScreen(documents = documents)
+                    Destination.SETTINGS -> SettingsScreen(
+                        prefs = prefs,
+                        documents = documents,
+                        thumbnails = thumbnails,
+                        themeMode = themeMode,
+                        dynamicColor = dynamicColor,
+                        animatedThumbnails = animatedThumbnails,
+                        onThemeModeChange = onThemeModeChange,
+                        onDynamicColorChange = onDynamicColorChange,
+                        onAnimatedThumbnailsChange = onAnimatedThumbnailsChange
+                    )
+                }
             }
         }
     }

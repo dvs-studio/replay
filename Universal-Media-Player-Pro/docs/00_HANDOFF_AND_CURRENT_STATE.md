@@ -1,56 +1,53 @@
 # Handoff and current state
 
-**Research date:** 20 December 2026  
+**Updated:** 20 December 2026  
 **Product:** Universal Media Player Pro  
 **Developer:** Victory Ukpong  
 **Gradle root:** Universal-Media-Player-Pro/
 
 ## Product boundary
 
-A new native Android application, not an HTML clone and not a WebView player. The UI, browser, media controls, image decoding, file operations, transcoding workflow and 3D viewer are native. The 3D renderer uses direct NDK EGL/OpenGL ES calls. The only browser feature is an optional local Apache HTTP Server that serves a selected HTML project to the external browser.
+A native Android application (Kotlin + Jetpack Compose / Material 3 + C++20/NDK OpenGL ES 3.0), separate from Replay HTML and the existing Replay WebView package. No WebView, Three.js, or HTML UI is bundled inside the app. The only browser feature is the optional user-started Apache HTTP Server (still gated in M6).
 
-Existing Replay remains unchanged. This new directory is the source of truth for UMP Pro.
+## Implemented in this pass (status strictly separated)
 
-## Starter contents
+- **M0 Native shell & theme** (`Partial / experimental` — awaiting emulator/device test):
+  - `ui/theme/UmpTheme.kt`: Dark, Light, System and API 31+ dynamic Material 3 schemes, adaptive `rememberIsExpandedWidth()` helper.
+  - `MainActivity.kt`: Adaptive phone `NavigationBar` / tablet `NavigationRail` (≥600dp), `onTrimMemory` forwarding, unified viewer overlay routing.
+  - `app/UmpPreferences.kt`: Persisted theme, dynamic color, animated thumbnails toggle, view mode, sort field/order, favorites.
+- **M1 SAF + MediaStore browser** (`Partial / experimental` — pure-JVM helpers have unit tests):
+  - `storage/DocumentTreeRepository.kt`: Multi-grant SAF persistence, revoked-grant detection, cursor-based `DocumentsContract` child paging, provider capability flags, `createFolder`, `renameDocument`, `deleteDocument`, streaming 64 KB `copyDocumentStreaming`, and verified `moveDocument`.
+  - `storage/MediaStoreRepository.kt`: Contextual `IMAGES`/`VIDEO`/`AUDIO` queries obeying API 33+ granular permissions and API 34+ `READ_MEDIA_VISUAL_USER_SELECTED` partial grants.
+  - `storage/FileManagerHelpers.kt`: Pure-JVM filtering, sorting, filename validation, exact/basename sidecar matching with ambiguity detection, byte/duration formatting (`FileManagerHelpersTest.kt`).
+  - `ui/screens/FilesScreen.kt` & `ui/screens/MediaLibraryScreens.kt`: Full native browsing UI.
+- **M2 Images & animated previews** (`Partial / experimental`):
+  - `media/DecoderRegistry.kt`: Single registry covering Replay's full format inventory; `.mtl` excluded from gallery; PNG `acTL` APNG magic-byte sniffer (`DecoderRegistryTest.kt`).
+  - `media/ThumbnailScheduler.kt`: Shared bounded worker pool, adaptive heap-sized LRU memory cache, disk JPEG cache, thermal-pressure fallback, `onTrimMemory` eviction, and shared `MediaMetadataRetriever` low-res video keyframe sequence generator (no per-tile ExoPlayer).
+  - `media/AnimatedImagePreview.kt`: Lifecycle-aware `AnimatedImageDrawable` preview (GIF/WebP API 28+), centered pan/pinch-zoom/rotate `NativeImageViewerScreen`, and bounded `NativeTextViewerScreen`.
+- **M3 Video / Audio & streaming waveforms** (`Partial / experimental`):
+  - `media/WaveformExtractor.kt` & `AudioMetadataExtractor.kt`: Windowed `MediaExtractor` + `MediaCodec` streaming PCM peak/RMS extractor with disk cache and cancellation.
+  - `media/WaveformPreview.kt`: Seekable waveform scrubber + `AudioArtworkTile` (cover art with clipped bottom waveform, waveform-only fallback, generic icon fallback).
+  - `media/Media3PlayerScreen.kt`: Native Media3 ExoPlayer video and audio screens with speed controls, repeat toggle, lifecycle pause/release, and `ExternalOpenRouter` fallback on codec errors.
+- **M4 Native C++20 OpenGL ES 3.0 3D engine**:
+  - `app/src/main/cpp/MeshParsers.h/.cpp` + `LegacyMeshParsers.h/.cpp` + `TinyInflate.h/.cpp` (`Implemented + automated tested` on host via `g++ -std=c++20 -Wall -Wextra`, incl. `Trees.glb` regression): Zero-dependency content-sniffed parsers for **STL (bin/ASCII)**, **OBJ+MTL**, **PLY (ASCII)**, **GLB/glTF 2.0 (embedded BIN)**, **BVH**, **DAE (Collada XML)**, **FBX (Binary v7100+ w/ zlib inflate + ASCII)**, **DirectX `.x` (Text & Binary; honest MSZip `tzip`/`bzip` rejection)**, **3DS (chunk tree)**, **LWO (`LWO2` + legacy `LWOB`)**, and **Radiance `.hdr` RGBE**. All support two-stage **Fast Geometry → Full Load** parsing.
+  - `app/src/main/cpp/NativeGlRenderer.cpp` (`Partial / experimental` — 22/22 JNI name & arity parity verified; awaiting Android NDK/device test): Solid opaque pure black backdrop (`#000000`, alpha `1.0`), double-sided rendering, Cook-Torrance PBR with 4 procedural **Studio HDRI** presets + custom `.hdr`/panoramic image upload, ACES filmic tone mapping, toggleable offscreen Color+Depth **DOF** post-process pass (for all 3D models), animation playback clock, skeleton bone lines, Wireframe/Clay/Normals modes, and full GL resource cleanup.
+  - `graphics/Native3DPreview.kt` & `ReplayGlSurfaceView.kt`: `PixelFormat.OPAQUE` + opaque `RGB_888` EGL config, mesh-first **Fast Geometry** open + dedicated **Full Load / Reload** button, non-blocking missing external texture hints + independent Texture picker, **DOF** toggle, **Studio HDRI** preset cycle + **Load HDRI** picker, and animation play/pause chip.
+- **M5 Native codec probe & transcoder** (`Partial / experimental`):
+  - `media/CodecCapabilityProbe.kt`: Scans encoders & decoders with hardware-acceleration flags.
+  - `media/TranscodePipeline.kt`: Real `MediaExtractor` + `MediaCodec` + `MediaMuxer` lossless MP4 remux, audio-to-M4A extract, and streaming AAC transcode with cancel cleanup, progress callbacks marshaled to main thread, and post-write `MediaExtractor` track validation.
+  - `ui/screens/ToolsAndSettingsScreens.kt`: Live codec inspector, Transcoder UI using `ACTION_CREATE_DOCUMENT`, Settings/About screen.
+- **M6 Apache HTTP Server** (`Planned / not implemented`):
+  - Remains intentionally fail-closed in `ApacheHttpdController.kt` and `ApacheServerService.kt` until httpd + APR + APR-util are cross-compiled for Android NDK. `network_security_config.xml` now permits `127.0.0.1` alongside `localhost`.
 
-- Native Gradle Android project skeleton.
-- Compose / Material 3 dashboard for AI Studio visual preview.
-- SAF tree picker and persisted URI grant starter.
-- External ACTION_VIEW fallback router.
-- ImageDecoder animation starter for platform-supported GIF/WebP.
-- Compose waveform drawing component.
-- MediaCodec encoder/decoder capability probe.
-- GLSurfaceView → JNI → C++ OpenGL ES clear-screen bootstrap.
-- Apache controller/service placeholder that fails closed because Apache has not yet been ported.
-- Dedicated build/sign workflow to be added.
-- Comprehensive master prompt, architecture, permission, format, rendering, media, encoder and Apache plans.
+## Verification boundary (honest report)
 
-## Research-derived decisions
+- **Host-verified here**: C++20 `MeshParsers.cpp` + `LegacyMeshParsers.cpp` + `TinyInflate.cpp` unit tests (zero warnings under `-Wall -Wextra`, including `Trees.glb` regression, DAE/FBX bin+ASCII/X txt+bin/3DS/LWO2+LWOB/HDR, magic-byte sniffing, and truncated input safety), XML validation, manifest permission audit, 22/22 JNI symbol & arity alignment, zero WebView/Three.js code boundary check, Kotlin/C++ brace balance.
+- **Not run locally (no Android SDK / JDK / Gradle in container)**: `gradle testDebugUnitTest lintDebug assembleDebug assembleRelease` and NDK `CMake` compilation run in `.github/workflows/build-ump-pro-android.yml`.
+- **Not yet run**: Emulator visual preview check and physical-device runtime tests.
 
-- AI Studio Build supports Android-native Kotlin/Compose projects, GitHub import and a live Android preview.
-- OpenGL ES 2.0, 3.0, 3.1 and 3.2 availability varies by device; query actual GL_VERSION/renderer and negotiate a supported path.
-- GLSurfaceView owns an EGL context and renderer thread; C++ owns GPU objects and draw calls.
-- SAF provides user-granted document/tree URIs and persistable permissions. A content URI is not an ordinary filesystem path.
-- Media3 support depends on both container and sample codec/device decoder. File extension does not guarantee playback.
-- MediaCodec, MediaExtractor and MediaMuxer provide native decode/encode/mux primitives.
-- ImageDecoder supports animated GIF and WebP through AnimatedImageDrawable on supported Android versions; APNG requires dedicated verification/decoder.
-- Android 14+ foreground services require a declared type and matching permission. specialUse also requires a service-level subtype explanation and may be subject to Play review.
-- Apache httpd upstream build documentation describes Unix-like systems and depends on APR/APR-util; an Android NDK port is a separate engineering risk and is not included in this starter.
+## Still planned / not implemented
 
-## Build baseline in this kit
-
-- compileSdk 36, targetSdk 36, minSdk 26.
-- AGP 9.5.0, Gradle 9.6.0, JDK 17.
-- AGP 9 built-in Kotlin model; Compose compiler plugin version must align with the built-in Kotlin version.
-- NDK 30.0.16248370, CMake 3.22.1.
-- Media3 1.11.1; Compose BOM 2026.12.00.
-
-Re-check official release notes and CI compatibility before changing pinned versions. These are a baseline rather than a claim of device/API compatibility.
-
-## Not complete
-
-The starter does not yet include every decoder, full scene importers, PBR textures and animation, real APNG decode, production animated video thumbnails, full waveform extraction, a production transcode pipeline or Android Apache httpd binaries. These are explicit milestones. Never mark them complete merely because UI placeholders exist.
-
-## Immediate Google AI Studio task
-
-Import this nested Gradle project in Android Build mode and make UMP Pro the active app in the right-side visual panel. Start with the native Compose dashboard; do not preview Replay HTML.
+- Dedicated multi-frame APNG compositor, native SVG vector renderer, ICO parser, multipage TIFF decoder.
+- Optional pinned Assimp adapter (for proprietary compressed FBX 6.x deformers / MSZip `.x`), LWS, AMF, USD/USDZ, 3DM; glTF Draco/KTX2/meshopt NDK decoders; embedded glTF/FBX texture decode & full skin-weight bone deformation.
+- Video re-encode transcoding (remux/audio-extract/AAC-transcode are implemented; full H.264/HEVC video re-encode job remains future work).
+- Real Apache httpd + APR + APR-util Android NDK build and staging service.

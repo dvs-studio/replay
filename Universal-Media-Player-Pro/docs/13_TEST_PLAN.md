@@ -8,6 +8,14 @@
 - APK alignment/signature and native ABI inspection.
 - Apache native build checks remain separate.
 
+### Host static & parser checks executed (20 December 2026)
+- `g++ -std=c++20 -Wall -Wextra` compiled `MeshParsers.cpp`, `LegacyMeshParsers.cpp`, and `TinyInflate.cpp` with zero warnings and passed unit tests for: ASCII/binary STL, OBJ+MTL (`map_Kd`), ASCII PLY, BVH skeleton, synthetic GLB 2.0, **DAE XML** (Fast + Full + skeleton + anim + sniff), **FBX ASCII** (UV/material/texture/LimbNode), **FBX Binary v7400** (zlib-compressed array inflate + magic sniff), **DirectX `.x`** (Text + Binary + honest `tzip` MSZip rejection), **Autodesk `.3ds`** (chunk tree + material + UV + texture ref), **LightWave `.lwo`** (`LWO2` + legacy `LWOB` + magic sniff), **Radiance `.hdr` RGBE**, malformed/truncated input safety, and real **`Trees.glb`** regression (25,937 verts, 18,671 tris).
+- XML parsing verified `AndroidManifest.xml` and `network_security_config.xml`.
+- Manifest audit confirmed no `MANAGE_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, camera, microphone, or contacts permissions.
+- JNI audit confirmed **22/22** native method exports and parameter arities match 1:1 between `NativeRenderer.kt` and `NativeGlRenderer.cpp`.
+- Boundary audit confirmed zero WebView/Three.js code references inside `Universal-Media-Player-Pro/` Kotlin/C++ sources, and Kotlin/C++ brace balance passed.
+- Gradle CI (`testDebugUnitTest`, `lintDebug`, `assembleDebug`, `assembleRelease` + NDK CMake) runs via `.github/workflows/build-ump-pro-android.yml` (no local JDK/Gradle/Android SDK in this environment).
+
 ## AI Studio preview
 
 - Android platform selected.

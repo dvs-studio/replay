@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="shared_storage" path="." />
+    <root-path name="device_volumes" path="/storage/" />
+    <cache-path name="replay_cache" path="." />
+    <files-path name="replay_files" path="." />
+</paths>

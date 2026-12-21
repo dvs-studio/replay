@@ -120,6 +120,14 @@ Root web app (`Universal-Media-Player.html` and rebuilt `Universal-Media-Player-
 - Added missing `ZOOMOUT`, `VIDEO`, `MODEL3D`, and `REVROTATE` mappings in `tools/embed_icons.py` and re-embedded icons; regenerated `Universal-Media-Player-Standalone.html` via `tools/build_standalone.py` and passed the `.github/workflows/vendor-three.yml` HTML/JS syntax validator plus DOM runtime audit harness.
 - Two further special bone presentation styles remain a user TODO; do not invent designs.
 
-Pending future phases:
-1. KTX2/Basis and Meshopt decoders remain unconfigured in pinned r149 `GLTFLoader` and should be researched/integrated as a separate self-hosted phase before claiming support. Preserve alpha-mode semantics and avoid blanket transparency changes.
-2. Android (`Android/site/index.html`) was kept untouched per the approval gate; when Android work is explicitly authorized, check and fix the same missing `debounce` call observed at `Android/site/index.html:5823` alongside porting the root control/model updates.
+Pending root phases:
+1. Optional future root integration of `KTX2Loader`/`MeshoptDecoder`/`RoomEnvironment` into desktop `Universal-Media-Player.html` (already integrated and tested in `Android/site/index.html` for `2.0.0-android`).
+
+## Android 2.0.0 rebuild — 2026-12-16
+- Completed full native Kotlin + WebView Android rebuild (`Android/native/` + `Android/site/` + `Android/API_AND_BOOKMARKS.md` + `Android/ANDROID_CONVERSATION_LOG.md`):
+  - Native file manager (`MainActivity`) with All Files Access + SAF + MediaStore, Rename/Copy/Move enabled, and `StorageBackend.DELETE_UI_ENABLED = false`.
+  - Centered native viewers (`NativeImageActivity`, `NativeMediaActivity`) with opt-in 360° VR WebView handoff (`WebViewerActivity`).
+  - Serverless offline HTML scanner (`HtmlAssetScanner`) and `ReplayOriginHandler` (`/root/`, `/files/`, `/media/`).
+  - Full Three.js r149 model pipeline in `Android/site/index.html` (`DRACOLoader`, `KTX2Loader`, `MeshoptDecoder`, `RoomEnvironment`, octahedral bone overlay, `debounce()`, `syncCapabilityControls()`, `Dialogs.restoreSession()`).
+- CI script checks and DOM harness checks run locally; Gradle APK build and hardware verification run via `.github/workflows/build-android.yml` and physical Android devices.
+

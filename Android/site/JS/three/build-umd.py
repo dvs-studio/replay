@@ -62,9 +62,13 @@ def convert(source_name,output_name,helpers=()):
 
 def main():
     convert("OrbitControls.js","three.umd.OrbitControls.js")
-    for name in ("GLTFLoader","OBJLoader","MTLLoader","STLLoader","PLYLoader","TDSLoader"):
+    convert("environments/RoomEnvironment.js","three.umd.RoomEnvironment.js")
+    for name in ("GLTFLoader","OBJLoader","MTLLoader","STLLoader","PLYLoader","TDSLoader","DRACOLoader"):
         helper=("utils/BufferGeometryUtils.js",) if name=="GLTFLoader" else ()
         convert("loaders/"+name+".js","three.umd."+name+".js",helper)
     convert("loaders/LWOLoader.js","three.umd.LWOLoader.js",("loaders/lwo/IFFParser.js",))
+    # KTX2Loader (with WorkerPool, ktx-parse, zstddec) and MeshoptDecoder are bundled via esbuild into
+    # three.umd.KTX2Loader.js and three.umd.MeshoptDecoder.js with globalThis.THREE attachments.
 
 if __name__=="__main__":sys.exit(main())
+

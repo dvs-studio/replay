@@ -1,11 +1,19 @@
-<resources>
-    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#5AC8FA</item>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/replay_accent</item>
+        <item name="colorOnPrimary">@color/replay_bg</item>
+        <item name="colorSecondary">@color/replay_accent</item>
+        <item name="colorSurface">@color/replay_surface</item>
+        <item name="colorOnSurface">@color/replay_text_primary</item>
+        <item name="android:colorBackground">@color/replay_bg</item>
+        <item name="android:windowBackground">@color/replay_bg</item>
+        <item name="android:statusBarColor">@color/replay_bg</item>
+        <item name="android:navigationBarColor">@color/replay_bg</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#090C13</item>
-        <item name="android:navigationBarColor">#090C13</item>
-        <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:windowBackground">#07080C</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+    </style>
+
+    <style name="ReplayBottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="android:backgroundDimEnabled">true</item>
     </style>
 </resources>

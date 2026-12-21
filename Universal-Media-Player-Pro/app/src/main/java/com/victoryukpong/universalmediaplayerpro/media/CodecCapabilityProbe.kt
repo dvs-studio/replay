@@ -1,6 +1,5 @@
 package com.victoryukpong.universalmediaplayerpro.media
 
-import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
 
@@ -23,14 +22,23 @@ object CodecCapabilityProbe {
                         name = info.name,
                         mime = mime,
                         encoder = info.isEncoder,
-                        hardwareAccelerated = if (Build.VERSION.SDK_INT >= 29) info.isHardwareAccelerated else false,
+                        hardwareAccelerated = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            info.isHardwareAccelerated
+                        } else false,
                         supportedProfiles = caps.profileLevels.map { it.profile }.distinct()
                     )
-                } catch (_: Exception) { null }
+                } catch (_: Exception) {
+                    null
+                }
             }
         }
     }
 
     fun encodersFor(mime: String): List<CodecCapability> =
         scan().filter { it.encoder && it.mime.equals(mime, ignoreCase = true) }
+
+    fun decodersFor(mime: String): List<CodecCapability> =
+        scan().filter { !it.encoder && it.mime.equals(mime, ignoreCase = true) }
+
+    fun hasEncoder(mime: String): Boolean = encodersFor(mime).isNotEmpty()
 }

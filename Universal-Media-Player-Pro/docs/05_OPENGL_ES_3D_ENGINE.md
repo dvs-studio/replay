@@ -40,6 +40,8 @@ USD/USDZ and 3DM are separately tracked optional adapters. FBX materials/animati
 
 Stream parser input where possible. If parser requires seekable input, spool to app-private cache incrementally. Decode only referenced textures, downsize to GPU limits, use mipmaps/compressed textures only when supported, interleaved buffers/indexing, LOD or progressive GPU upload for huge models. No arbitrary small model-size cap. Dispose buffers/programs/textures and react to onTrimMemory, pause and context loss.
 
-## Starter state
+## Current implementation state
 
-The initial C++ file only checks current GL context, clears the color/depth buffers and reports driver information. This proves the JNI/GLES path only. It is not a finished model renderer; importer, PBR and camera milestone remains.
+- **Parsers (`MeshParsers.cpp` + `LegacyMeshParsers.cpp` + `TinyInflate.cpp`)**: Zero-dependency C++20 parsers with magic-byte content sniffing for STL (bin/ASCII), OBJ+MTL, PLY (ASCII), GLB/glTF 2.0 (embedded BIN), BVH, DAE (Collada 1.4/1.5 XML), FBX (Binary v7100+ w/ zlib inflate + ASCII), DirectX `.x` (Text & Binary), 3DS (binary chunk tree), LWO (`LWO2` + legacy `LWOB`), and Radiance `.hdr` RGBE. All support two-stage **Fast Geometry → Full Load** parsing.
+- **Renderer (`NativeGlRenderer.cpp`)**: Pure opaque black (`#000000`, alpha `1.0`) backdrop via `PixelFormat.OPAQUE` and `RGB_888` EGL surface; double-sided rendering; Cook-Torrance GGX PBR with 4 procedural Studio HDRI presets + custom `.hdr`/panoramic environment upload; ACES filmic tone mapping; offscreen Color+Depth FBO Depth-of-Field (Vogel-disk CoC blur) toggle for all 3D models; animation clock hook; Wireframe/Clay/Normals modes; full GPU resource disposal.
+- **Remaining**: Android NDK/emulator/physical-device verification, optional pinned Assimp adapter for proprietary compressed/skinned assets, full skin-weight bone deformation, and glTF Draco/KTX2/meshopt decoders.

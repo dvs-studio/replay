@@ -1,0 +1,1004 @@
+#include "MeshParsers.h"
+#include "LegacyMeshParsers.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <map>
+#include <sstream>
+#include <unordered_map>
+
+namespace ump {
+namespace {
+
+inline Vec3 sub3(const Vec3& a, const Vec3& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+inline Vec3 add3(const Vec3& a, const Vec3& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+inline Vec3 cross3(const Vec3& a, const Vec3& b) {
+    return {
+        a.y * b.z - a.z * b.y,
+        a.z * b.x - a.x * b.z,
+        a.x * b.y - a.y * b.x
+    };
+}
+inline float len3(const Vec3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+inline Vec3 norm3(const Vec3& v) {
+    const float l = len3(v);
+    if (l <= 1e-8f) return {0.0f, 1.0f, 0.0f};
+    return {v.x / l, v.y / l, v.z / l};
+}
+
+inline std::string trim(const std::string& s) {
+    size_t start = 0;
+    while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start]))) ++start;
+    size_t end = s.size();
+    while (end > start && std::isspace(static_cast<unsigned char>(s[end - 1]))) --end;
+    return s.substr(start, end - start);
+}
+
+inline std::string toLower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+inline uint32_t readU32LE(const uint8_t* p) {
+    return static_cast<uint32_t>(p[0]) |
+           (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) |
+           (static_cast<uint32_t>(p[3]) << 24);
+}
+
+inline uint16_t readU16LE(const uint8_t* p) {
+    return static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
+}
+
+inline float readF32LE(const uint8_t* p) {
+    float v = 0.0f;
+    std::memcpy(&v, p, sizeof(float));
+    return v;
+}
+
+// =========================================================================
+// Minimal self-contained JSON parser (for glTF 2.0 / GLB metadata parsing)
+// =========================================================================
+struct JsonVal {
+    enum class Type { Null, Bool, Number, String, Array, Object } type = Type::Null;
+    bool b = false;
+    double n = 0.0;
+    std::string s;
+    std::vector<JsonVal> a;
+    std::map<std::string, JsonVal> o;
+
+    bool isObj() const { return type == Type::Object; }
+    bool isArr() const { return type == Type::Array; }
+    const JsonVal* get(const std::string& key) const {
+        if (!isObj()) return nullptr;
+        auto it = o.find(key);
+        return it == o.end() ? nullptr : &it->second;
+    }
+    double numOr(const std::string& key, double fallback) const {
+        const auto* v = get(key);
+        return (v && v->type == Type::Number) ? v->n : fallback;
+    }
+    int intOr(const std::string& key, int fallback) const {
+        const auto* v = get(key);
+        return (v && v->type == Type::Number) ? static_cast<int>(v->n) : fallback;
+    }
+    std::string strOr(const std::string& key, const std::string& fallback = "") const {
+        const auto* v = get(key);
+        return (v && v->type == Type::String) ? v->s : fallback;
+    }
+};
+
+class JsonParser {
+public:
+    explicit JsonParser(const char* data, size_t size) : p_(data), end_(data + size) {}
+
+    bool parse(JsonVal& out, std::string& err) {
+        skipWs();
+        if (!parseValue(out, err, 0)) return false;
+        skipWs();
+        return true;
+    }
+
+private:
+    const char* p_;
+    const char* end_;
+
+    void skipWs() {
+        while (p_ < end_ && std::isspace(static_cast<unsigned char>(*p_))) ++p_;
+    }
+
+    bool parseValue(JsonVal& out, std::string& err, int depth) {
+        if (depth > 64) { err = "JSON nesting too deep."; return false; }
+        skipWs();
+        if (p_ >= end_) { err = "Unexpected end of JSON."; return false; }
+        const char c = *p_;
+        if (c == '{') return parseObject(out, err, depth + 1);
+        if (c == '[') return parseArray(out, err, depth + 1);
+        if (c == '"') {
+            out.type = JsonVal::Type::String;
+            return parseString(out.s, err);
+        }
+        if (c == 't' && end_ - p_ >= 4 && std::memcmp(p_, "true", 4) == 0) {
+            p_ += 4; out.type = JsonVal::Type::Bool; out.b = true; return true;
+        }
+        if (c == 'f' && end_ - p_ >= 5 && std::memcmp(p_, "false", 5) == 0) {
+            p_ += 5; out.type = JsonVal::Type::Bool; out.b = false; return true;
+        }
+        if (c == 'n' && end_ - p_ >= 4 && std::memcmp(p_, "null", 4) == 0) {
+            p_ += 4; out.type = JsonVal::Type::Null; return true;
+        }
+        if (c == '-' || std::isdigit(static_cast<unsigned char>(c))) {
+            return parseNumber(out, err);
+        }
+        err = "Unexpected character in JSON.";
+        return false;
+    }
+
+    bool parseString(std::string& out, std::string& err) {
+        if (p_ >= end_ || *p_ != '"') { err = "Expected string quote."; return false; }
+        ++p_;
+        out.clear();
+        while (p_ < end_) {
+            const char c = *p_++;
+            if (c == '"') return true;
+            if (c == '\\') {
+                if (p_ >= end_) { err = "Unterminated JSON escape."; return false; }
+                const char e = *p_++;
+                switch (e) {
+                    case '"': out.push_back('"'); break;
+                    case '\\': out.push_back('\\'); break;
+                    case '/': out.push_back('/'); break;
+                    case 'b': out.push_back('\b'); break;
+                    case 'f': out.push_back('\f'); break;
+                    case 'n': out.push_back('\n'); break;
+                    case 'r': out.push_back('\r'); break;
+                    case 't': out.push_back('\t'); break;
+                    case 'u':
+                        if (end_ - p_ < 4) { err = "Invalid unicode escape."; return false; }
+                        p_ += 4;
+                        out.push_back('?');
+                        break;
+                    default: out.push_back(e); break;
+                }
+            } else {
+                out.push_back(c);
+            }
+        }
+        err = "Unterminated JSON string.";
+        return false;
+    }
+
+    bool parseNumber(JsonVal& out, std::string& err) {
+        const char* start = p_;
+        if (*p_ == '-') ++p_;
+        while (p_ < end_ && std::isdigit(static_cast<unsigned char>(*p_))) ++p_;
+        if (p_ < end_ && *p_ == '.') {
+            ++p_;
+            while (p_ < end_ && std::isdigit(static_cast<unsigned char>(*p_))) ++p_;
+        }
+        if (p_ < end_ && (*p_ == 'e' || *p_ == 'E')) {
+            ++p_;
+            if (p_ < end_ && (*p_ == '+' || *p_ == '-')) ++p_;
+            while (p_ < end_ && std::isdigit(static_cast<unsigned char>(*p_))) ++p_;
+        }
+        std::string token(start, static_cast<size_t>(p_ - start));
+        try {
+            out.type = JsonVal::Type::Number;
+            out.n = std::stod(token);
+            return true;
+        } catch (...) {
+            err = "Invalid JSON number.";
+            return false;
+        }
+    }
+
+    bool parseArray(JsonVal& out, std::string& err, int depth) {
+        out.type = JsonVal::Type::Array;
+        ++p_;
+        skipWs();
+        if (p_ < end_ && *p_ == ']') { ++p_; return true; }
+        while (p_ < end_) {
+            JsonVal elem;
+            if (!parseValue(elem, err, depth)) return false;
+            out.a.push_back(std::move(elem));
+            skipWs();
+            if (p_ < end_ && *p_ == ',') { ++p_; continue; }
+            if (p_ < end_ && *p_ == ']') { ++p_; return true; }
+            err = "Expected ',' or ']' in JSON array.";
+            return false;
+        }
+        err = "Unterminated JSON array.";
+        return false;
+    }
+
+    bool parseObject(JsonVal& out, std::string& err, int depth) {
+        out.type = JsonVal::Type::Object;
+        ++p_;
+        skipWs();
+        if (p_ < end_ && *p_ == '}') { ++p_; return true; }
+        while (p_ < end_) {
+            skipWs();
+            std::string key;
+            if (!parseString(key, err)) return false;
+            skipWs();
+            if (p_ >= end_ || *p_ != ':') { err = "Expected ':' in JSON object."; return false; }
+            ++p_;
+            JsonVal val;
+            if (!parseValue(val, err, depth)) return false;
+            out.o[std::move(key)] = std::move(val);
+            skipWs();
+            if (p_ < end_ && *p_ == ',') { ++p_; continue; }
+            if (p_ < end_ && *p_ == '}') { ++p_; return true; }
+            err = "Expected ',' or '}' in JSON object.";
+            return false;
+        }
+        err = "Unterminated JSON object.";
+        return false;
+    }
+};
+
+} // namespace
+
+void computeSmoothNormals(Mesh& mesh) {
+    if (mesh.isLineList || mesh.vertices.empty()) return;
+    for (auto& v : mesh.vertices) v.normal = {0.0f, 0.0f, 0.0f};
+    const size_t triCount = mesh.indices.size() / 3;
+    for (size_t i = 0; i < triCount; ++i) {
+        const uint32_t i0 = mesh.indices[i * 3 + 0];
+        const uint32_t i1 = mesh.indices[i * 3 + 1];
+        const uint32_t i2 = mesh.indices[i * 3 + 2];
+        if (i0 >= mesh.vertices.size() || i1 >= mesh.vertices.size() || i2 >= mesh.vertices.size()) continue;
+        const Vec3 e1 = sub3(mesh.vertices[i1].position, mesh.vertices[i0].position);
+        const Vec3 e2 = sub3(mesh.vertices[i2].position, mesh.vertices[i0].position);
+        const Vec3 n = cross3(e1, e2);
+        mesh.vertices[i0].normal = add3(mesh.vertices[i0].normal, n);
+        mesh.vertices[i1].normal = add3(mesh.vertices[i1].normal, n);
+        mesh.vertices[i2].normal = add3(mesh.vertices[i2].normal, n);
+    }
+    for (auto& v : mesh.vertices) v.normal = norm3(v.normal);
+    mesh.hasNormals = true;
+}
+
+void finalizeScene(Scene& scene) {
+    if (scene.materials.empty()) {
+        scene.materials.push_back(Material{});
+    }
+    float minX = std::numeric_limits<float>::max();
+    float minY = minX, minZ = minX;
+    float maxX = std::numeric_limits<float>::lowest();
+    float maxY = maxX, maxZ = maxX;
+    bool hasAny = false;
+    scene.totalVertices = 0;
+    scene.totalTriangles = 0;
+
+    for (auto& mesh : scene.meshes) {
+        if (!mesh.hasNormals && !mesh.isLineList) {
+            computeSmoothNormals(mesh);
+        }
+        scene.totalVertices += mesh.vertices.size();
+        if (!mesh.isLineList) scene.totalTriangles += mesh.indices.size() / 3;
+        for (const auto& v : mesh.vertices) {
+            hasAny = true;
+            minX = std::min(minX, v.position.x);
+            minY = std::min(minY, v.position.y);
+            minZ = std::min(minZ, v.position.z);
+            maxX = std::max(maxX, v.position.x);
+            maxY = std::max(maxY, v.position.y);
+            maxZ = std::max(maxZ, v.position.z);
+        }
+    }
+
+    if (hasAny) {
+        scene.boundsMin = {minX, minY, minZ};
+        scene.boundsMax = {maxX, maxY, maxZ};
+        scene.center = {
+            (minX + maxX) * 0.5f,
+            (minY + maxY) * 0.5f,
+            (minZ + maxZ) * 0.5f
+        };
+        const float dx = maxX - minX;
+        const float dy = maxY - minY;
+        const float dz = maxZ - minZ;
+        scene.radius = std::max(0.001f, 0.5f * std::sqrt(dx * dx + dy * dy + dz * dz));
+    }
+}
+
+std::vector<Material> parseMtl(const std::string& mtlText, std::vector<std::string>& outTextureRefs) {
+    std::vector<Material> mats;
+    std::istringstream iss(mtlText);
+    std::string line;
+    int current = -1;
+
+    while (std::getline(iss, line)) {
+        line = trim(line);
+        if (line.empty() || line[0] == '#') continue;
+        std::istringstream ls(line);
+        std::string key;
+        ls >> key;
+        if (key == "newmtl") {
+            std::string name;
+            std::getline(ls, name);
+            Material m;
+            m.name = trim(name);
+            if (m.name.empty()) m.name = "Material_" + std::to_string(mats.size());
+            mats.push_back(std::move(m));
+            current = static_cast<int>(mats.size()) - 1;
+        } else if (current >= 0) {
+            auto& m = mats[current];
+            if (key == "Kd") {
+                ls >> m.baseColor.x >> m.baseColor.y >> m.baseColor.z;
+            } else if (key == "d") {
+                ls >> m.baseColor.w;
+            } else if (key == "Tr") {
+                float tr = 0.0f;
+                ls >> tr;
+                m.baseColor.w = std::clamp(1.0f - tr, 0.0f, 1.0f);
+            } else if (key == "Ns") {
+                float ns = 64.0f;
+                ls >> ns;
+                m.roughness = std::clamp(1.0f - std::sqrt(std::max(0.0f, ns) / 1000.0f), 0.08f, 1.0f);
+            } else if (key == "Ke") {
+                ls >> m.emissive.x >> m.emissive.y >> m.emissive.z;
+            } else if (key == "map_Kd") {
+                std::string ref;
+                std::getline(ls, ref);
+                ref = trim(ref);
+                if (!ref.empty()) {
+                    m.baseColorTextureRef = ref;
+                    outTextureRefs.push_back(ref);
+                }
+            }
+        }
+    }
+    return mats;
+}
+
+ParseResult parseStl(const uint8_t* data, size_t size) {
+    ParseResult result;
+    if (!data || size < 15) {
+        result.error = "STL file is too short.";
+        return result;
+    }
+
+    bool isBinary = false;
+    if (size >= 84) {
+        const uint32_t triCount = readU32LE(data + 80);
+        if (84ULL + static_cast<uint64_t>(triCount) * 50ULL == size) {
+            isBinary = true;
+        }
+    }
+
+    Mesh mesh;
+    mesh.name = "STL_Model";
+    mesh.hasNormals = true;
+
+    if (isBinary) {
+        result.scene.formatLabel = "STL (Binary)";
+        const uint32_t triCount = readU32LE(data + 80);
+        mesh.vertices.reserve(static_cast<size_t>(triCount) * 3);
+        mesh.indices.reserve(static_cast<size_t>(triCount) * 3);
+        for (uint32_t i = 0; i < triCount; ++i) {
+            const uint8_t* rec = data + 84 + static_cast<size_t>(i) * 50;
+            Vec3 n{readF32LE(rec), readF32LE(rec + 4), readF32LE(rec + 8)};
+            Vec3 p0{readF32LE(rec + 12), readF32LE(rec + 16), readF32LE(rec + 20)};
+            Vec3 p1{readF32LE(rec + 24), readF32LE(rec + 28), readF32LE(rec + 32)};
+            Vec3 p2{readF32LE(rec + 36), readF32LE(rec + 40), readF32LE(rec + 44)};
+            if (len3(n) < 1e-6f) n = norm3(cross3(sub3(p1, p0), sub3(p2, p0)));
+            const uint32_t base = static_cast<uint32_t>(mesh.vertices.size());
+            mesh.vertices.push_back({p0, n, {0, 0}, {1, 1, 1}});
+            mesh.vertices.push_back({p1, n, {0, 0}, {1, 1, 1}});
+            mesh.vertices.push_back({p2, n, {0, 0}, {1, 1, 1}});
+            mesh.indices.push_back(base);
+            mesh.indices.push_back(base + 1);
+            mesh.indices.push_back(base + 2);
+        }
+    } else {
+        result.scene.formatLabel = "STL (ASCII)";
+        std::string text(reinterpret_cast<const char*>(data), size);
+        std::istringstream iss(text);
+        std::string token;
+        Vec3 curNormal{0, 1, 0};
+        std::vector<Vec3> tri;
+        while (iss >> token) {
+            if (token == "normal") {
+                iss >> curNormal.x >> curNormal.y >> curNormal.z;
+            } else if (token == "vertex") {
+                Vec3 p;
+                if (iss >> p.x >> p.y >> p.z) {
+                    tri.push_back(p);
+                    if (tri.size() == 3) {
+                        Vec3 n = curNormal;
+                        if (len3(n) < 1e-6f) n = norm3(cross3(sub3(tri[1], tri[0]), sub3(tri[2], tri[0])));
+                        const uint32_t base = static_cast<uint32_t>(mesh.vertices.size());
+                        for (int k = 0; k < 3; ++k) {
+                            mesh.vertices.push_back({tri[k], n, {0, 0}, {1, 1, 1}});
+                            mesh.indices.push_back(base + k);
+                        }
+                        tri.clear();
+                    }
+                }
+            }
+        }
+    }
+
+    if (mesh.vertices.empty()) {
+        result.error = "No triangles found in STL file.";
+        return result;
+    }
+    result.scene.meshes.push_back(std::move(mesh));
+    finalizeScene(result.scene);
+    result.ok = true;
+    return result;
+}
+
+ParseResult parseObj(const std::string& objText, const std::string& mtlText) {
+    ParseResult result;
+    result.scene.formatLabel = mtlText.empty() ? "OBJ (Neutral material)" : "OBJ + MTL";
+
+    std::unordered_map<std::string, int> matMap;
+    if (!mtlText.empty()) {
+        auto parsed = parseMtl(mtlText, result.scene.externalTextureRefs);
+        for (size_t i = 0; i < parsed.size(); ++i) {
+            matMap[parsed[i].name] = static_cast<int>(i);
+        }
+        result.scene.materials = std::move(parsed);
+    }
+    if (result.scene.materials.empty()) {
+        Material fallback;
+        fallback.name = "NeutralFallback";
+        result.scene.materials.push_back(fallback);
+    }
+
+    std::vector<Vec3> positions;
+    std::vector<Vec3> colors;
+    std::vector<Vec2> uvs;
+    std::vector<Vec3> normals;
+
+    std::map<int, Mesh> meshByMat;
+    int activeMat = 0;
+
+    auto resolveIndex = [](int raw, size_t count) -> int {
+        if (raw > 0) return raw - 1;
+        if (raw < 0) return static_cast<int>(count) + raw;
+        return -1;
+    };
+
+    std::istringstream iss(objText);
+    std::string line;
+    while (std::getline(iss, line)) {
+        line = trim(line);
+        if (line.empty() || line[0] == '#') continue;
+        std::istringstream ls(line);
+        std::string key;
+        ls >> key;
+        if (key == "v") {
+            Vec3 p;
+            if (ls >> p.x >> p.y >> p.z) {
+                positions.push_back(p);
+                Vec3 c{1, 1, 1};
+                if (ls >> c.x >> c.y >> c.z) {
+                    colors.push_back(c);
+                } else {
+                    colors.push_back({1, 1, 1});
+                }
+            }
+        } else if (key == "vt") {
+            Vec2 t;
+            if (ls >> t.x >> t.y) uvs.push_back({t.x, 1.0f - t.y});
+        } else if (key == "vn") {
+            Vec3 n;
+            if (ls >> n.x >> n.y >> n.z) normals.push_back(norm3(n));
+        } else if (key == "usemtl") {
+            std::string name;
+            std::getline(ls, name);
+            name = trim(name);
+            auto it = matMap.find(name);
+            activeMat = (it != matMap.end()) ? it->second : 0;
+        } else if (key == "mtllib") {
+            std::string lib;
+            std::getline(ls, lib);
+            lib = trim(lib);
+            if (!lib.empty() && mtlText.empty()) {
+                result.scene.warnings.push_back("External MTL referenced: " + lib + " (pick MTL separately in Model Info)");
+            }
+        } else if (key == "f") {
+            std::vector<Vertex> faceVerts;
+            bool faceHasNorm = false;
+            bool faceHasUv = false;
+            std::string tok;
+            while (ls >> tok) {
+                int vIdx = 0, vtIdx = 0, vnIdx = 0;
+                const size_t s1 = tok.find('/');
+                if (s1 == std::string::npos) {
+                    vIdx = std::atoi(tok.c_str());
+                } else {
+                    vIdx = std::atoi(tok.substr(0, s1).c_str());
+                    const size_t s2 = tok.find('/', s1 + 1);
+                    if (s2 == std::string::npos) {
+                        vtIdx = std::atoi(tok.substr(s1 + 1).c_str());
+                    } else {
+                        if (s2 > s1 + 1) vtIdx = std::atoi(tok.substr(s1 + 1, s2 - s1 - 1).c_str());
+                        if (s2 + 1 < tok.size()) vnIdx = std::atoi(tok.substr(s2 + 1).c_str());
+                    }
+                }
+                const int rv = resolveIndex(vIdx, positions.size());
+                if (rv < 0 || static_cast<size_t>(rv) >= positions.size()) continue;
+                Vertex v;
+                v.position = positions[rv];
+                v.color = colors[rv];
+                const int rt = resolveIndex(vtIdx, uvs.size());
+                if (rt >= 0 && static_cast<size_t>(rt) < uvs.size()) {
+                    v.uv = uvs[rt];
+                    faceHasUv = true;
+                }
+                const int rn = resolveIndex(vnIdx, normals.size());
+                if (rn >= 0 && static_cast<size_t>(rn) < normals.size()) {
+                    v.normal = normals[rn];
+                    faceHasNorm = true;
+                }
+                faceVerts.push_back(v);
+            }
+            if (faceVerts.size() >= 3) {
+                auto& mesh = meshByMat[activeMat];
+                mesh.materialIndex = activeMat;
+                mesh.name = result.scene.materials[activeMat].name;
+                if (faceHasNorm) mesh.hasNormals = true;
+                if (faceHasUv) mesh.hasUVs = true;
+                const uint32_t base = static_cast<uint32_t>(mesh.vertices.size());
+                for (const auto& fv : faceVerts) mesh.vertices.push_back(fv);
+                for (size_t i = 1; i + 1 < faceVerts.size(); ++i) {
+                    mesh.indices.push_back(base);
+                    mesh.indices.push_back(base + static_cast<uint32_t>(i));
+                    mesh.indices.push_back(base + static_cast<uint32_t>(i + 1));
+                }
+            }
+        }
+    }
+
+    for (auto& [_, mesh] : meshByMat) {
+        if (!mesh.vertices.empty()) result.scene.meshes.push_back(std::move(mesh));
+    }
+    if (result.scene.meshes.empty()) {
+        result.error = "No polygon faces found in OBJ file.";
+        return result;
+    }
+    finalizeScene(result.scene);
+    result.ok = true;
+    return result;
+}
+
+ParseResult parsePlyAscii(const std::string& plyText) {
+    ParseResult result;
+    result.scene.formatLabel = "PLY (ASCII)";
+    std::istringstream iss(plyText);
+    std::string line;
+    size_t vertexCount = 0;
+    size_t faceCount = 0;
+    std::vector<std::string> vertProps;
+    bool inVertex = false;
+    bool headerDone = false;
+
+    while (std::getline(iss, line)) {
+        line = trim(line);
+        if (line.empty()) continue;
+        if (line.rfind("format binary", 0) == 0) {
+            result.error = "Binary PLY is not yet implemented in the native parser; ASCII PLY is supported.";
+            return result;
+        }
+        if (line.rfind("element vertex ", 0) == 0) {
+            vertexCount = static_cast<size_t>(std::stoull(line.substr(15)));
+            inVertex = true;
+        } else if (line.rfind("element face ", 0) == 0) {
+            faceCount = static_cast<size_t>(std::stoull(line.substr(13)));
+            inVertex = false;
+        } else if (line.rfind("element ", 0) == 0) {
+            inVertex = false;
+        } else if (inVertex && line.rfind("property ", 0) == 0) {
+            std::istringstream ps(line);
+            std::string kw, type, name;
+            ps >> kw >> type >> name;
+            vertProps.push_back(name);
+        } else if (line == "end_header") {
+            headerDone = true;
+            break;
+        }
+    }
+    if (!headerDone || vertexCount == 0) {
+        result.error = "Invalid PLY header or empty vertex list.";
+        return result;
+    }
+
+    auto findProp = [&](const std::string& name) -> int {
+        for (size_t i = 0; i < vertProps.size(); ++i) if (vertProps[i] == name) return static_cast<int>(i);
+        return -1;
+    };
+    const int ix = findProp("x"), iy = findProp("y"), iz = findProp("z");
+    const int inx = findProp("nx"), iny = findProp("ny"), inz = findProp("nz");
+    const int ir = findProp("red"), ig = findProp("green"), ib = findProp("blue");
+
+    Mesh mesh;
+    mesh.name = "PLY_Model";
+    mesh.hasNormals = (inx >= 0 && iny >= 0 && inz >= 0);
+    mesh.hasVertexColors = (ir >= 0 && ig >= 0 && ib >= 0);
+    mesh.vertices.reserve(vertexCount);
+
+    for (size_t i = 0; i < vertexCount && std::getline(iss, line); ++i) {
+        std::istringstream vs(line);
+        std::vector<float> vals;
+        float f = 0.0f;
+        while (vs >> f) vals.push_back(f);
+        Vertex v;
+        if (ix >= 0 && static_cast<size_t>(ix) < vals.size()) v.position.x = vals[ix];
+        if (iy >= 0 && static_cast<size_t>(iy) < vals.size()) v.position.y = vals[iy];
+        if (iz >= 0 && static_cast<size_t>(iz) < vals.size()) v.position.z = vals[iz];
+        if (mesh.hasNormals && static_cast<size_t>(inz) < vals.size()) {
+            v.normal = norm3({vals[inx], vals[iny], vals[inz]});
+        }
+        if (mesh.hasVertexColors && static_cast<size_t>(ib) < vals.size()) {
+            const float scale = (vals[ir] > 1.0f || vals[ig] > 1.0f || vals[ib] > 1.0f) ? (1.0f / 255.0f) : 1.0f;
+            v.color = {vals[ir] * scale, vals[ig] * scale, vals[ib] * scale};
+        }
+        mesh.vertices.push_back(v);
+    }
+
+    for (size_t i = 0; i < faceCount && std::getline(iss, line); ++i) {
+        std::istringstream fs(line);
+        size_t n = 0;
+        if (!(fs >> n) || n < 3) continue;
+        std::vector<uint32_t> idxs(n);
+        for (size_t k = 0; k < n; ++k) fs >> idxs[k];
+        for (size_t k = 1; k + 1 < n; ++k) {
+            mesh.indices.push_back(idxs[0]);
+            mesh.indices.push_back(idxs[k]);
+            mesh.indices.push_back(idxs[k + 1]);
+        }
+    }
+
+    if (mesh.indices.empty()) {
+        result.error = "No triangle faces found in PLY file.";
+        return result;
+    }
+    result.scene.meshes.push_back(std::move(mesh));
+    finalizeScene(result.scene);
+    result.ok = true;
+    return result;
+}
+
+ParseResult parseGltfOrGlb(const uint8_t* data, size_t size, bool isGlb) {
+    ParseResult result;
+    result.scene.formatLabel = isGlb ? "glTF 2.0 (GLB)" : "glTF 2.0 (JSON)";
+    if (!data || size < 12) {
+        result.error = "glTF/GLB data is too short.";
+        return result;
+    }
+
+    const char* jsonPtr = reinterpret_cast<const char*>(data);
+    size_t jsonLen = size;
+    const uint8_t* binPtr = nullptr;
+    size_t binLen = 0;
+
+    if (isGlb) {
+        const uint32_t magic = readU32LE(data);
+        const uint32_t version = readU32LE(data + 4);
+        if (magic != 0x46546C67U || version != 2U) {
+            result.error = "Invalid GLB magic header or unsupported glTF version.";
+            return result;
+        }
+        size_t offset = 12;
+        bool foundJson = false;
+        while (offset + 8 <= size) {
+            const uint32_t chunkLen = readU32LE(data + offset);
+            const uint32_t chunkType = readU32LE(data + offset + 4);
+            offset += 8;
+            if (offset + chunkLen > size) break;
+            if (chunkType == 0x4E4F534AU) { // JSON
+                jsonPtr = reinterpret_cast<const char*>(data + offset);
+                jsonLen = chunkLen;
+                foundJson = true;
+            } else if (chunkType == 0x004E4942U) { // BIN
+                binPtr = data + offset;
+                binLen = chunkLen;
+            }
+            offset += chunkLen;
+        }
+        if (!foundJson) {
+            result.error = "GLB is missing the JSON chunk.";
+            return result;
+        }
+    }
+
+    JsonVal root;
+    std::string jerr;
+    if (!JsonParser(jsonPtr, jsonLen).parse(root, jerr)) {
+        result.error = "glTF JSON parse failed: " + jerr;
+        return result;
+    }
+
+    // Check required extensions honestly (Draco/KTX2/meshopt decoders not yet bundled in NDK).
+    if (const auto* extReq = root.get("extensionsRequired"); extReq && extReq->isArr()) {
+        for (const auto& e : extReq->a) {
+            if (e.s == "KHR_draco_mesh_compression" || e.s == "EXT_meshopt_compression") {
+                result.scene.warnings.push_back("Requires compressed mesh extension (" + e.s + ") — native decoder scheduled in M4.");
+            } else if (e.s == "KHR_texture_basisu") {
+                result.scene.warnings.push_back("Uses KTX2/BasisU textures — native transcoder scheduled in M4.");
+            }
+        }
+    }
+
+    // Materials
+    if (const auto* mats = root.get("materials"); mats && mats->isArr()) {
+        for (const auto& jm : mats->a) {
+            Material m;
+            m.name = jm.strOr("name", "glTF_Material");
+            if (const auto* pbr = jm.get("pbrMetallicRoughness"); pbr && pbr->isObj()) {
+                m.metallic = static_cast<float>(pbr->numOr("metallicFactor", 1.0));
+                m.roughness = static_cast<float>(pbr->numOr("roughnessFactor", 1.0));
+                if (const auto* bc = pbr->get("baseColorFactor"); bc && bc->isArr() && bc->a.size() >= 4) {
+                    m.baseColor = {
+                        static_cast<float>(bc->a[0].n),
+                        static_cast<float>(bc->a[1].n),
+                        static_cast<float>(bc->a[2].n),
+                        static_cast<float>(bc->a[3].n)
+                    };
+                }
+            }
+            if (const auto* ds = jm.get("doubleSided"); ds && ds->type == JsonVal::Type::Bool) {
+                m.doubleSided = ds->b;
+            }
+            result.scene.materials.push_back(std::move(m));
+        }
+    }
+    if (result.scene.materials.empty()) result.scene.materials.push_back(Material{});
+
+    const auto* accessors = root.get("accessors");
+    const auto* bufferViews = root.get("bufferViews");
+    const auto* meshes = root.get("meshes");
+    if (!accessors || !accessors->isArr() || !bufferViews || !bufferViews->isArr() || !meshes || !meshes->isArr()) {
+        result.error = "glTF JSON missing required meshes/accessors/bufferViews arrays.";
+        return result;
+    }
+
+    if (!binPtr) {
+        result.error = "External .bin buffers require sidecar loading (GLB embedded binary buffers are supported directly).";
+        return result;
+    }
+
+    auto readAccessorInfo = [&](int accIdx, const uint8_t*& outPtr, size_t& outCount, size_t& outStride, int& outCompType) -> bool {
+        if (accIdx < 0 || static_cast<size_t>(accIdx) >= accessors->a.size()) return false;
+        const auto& acc = accessors->a[accIdx];
+        const int bvIdx = acc.intOr("bufferView", -1);
+        if (bvIdx < 0 || static_cast<size_t>(bvIdx) >= bufferViews->a.size()) return false;
+        const auto& bv = bufferViews->a[bvIdx];
+        const size_t bvOffset = static_cast<size_t>(bv.numOr("byteOffset", 0.0));
+        const size_t accOffset = static_cast<size_t>(acc.numOr("byteOffset", 0.0));
+        if (bvOffset + accOffset >= binLen) return false;
+        outPtr = binPtr + bvOffset + accOffset;
+        outCount = static_cast<size_t>(acc.numOr("count", 0.0));
+        outCompType = acc.intOr("componentType", 0);
+        const int explicitStride = bv.intOr("byteStride", 0);
+        const std::string accType = acc.strOr("type", "SCALAR");
+        size_t compBytes = (outCompType == 5126 || outCompType == 5125) ? 4 : (outCompType == 5123 ? 2 : 1);
+        size_t numComps = accType == "VEC4" ? 4 : (accType == "VEC3" ? 3 : (accType == "VEC2" ? 2 : 1));
+        outStride = explicitStride > 0 ? static_cast<size_t>(explicitStride) : compBytes * numComps;
+        return outCount > 0 && (bvOffset + accOffset + (outCount - 1) * outStride + compBytes * numComps <= binLen);
+    };
+
+    for (const auto& jmesh : meshes->a) {
+        const auto* prims = jmesh.get("primitives");
+        if (!prims || !prims->isArr()) continue;
+        for (const auto& prim : prims->a) {
+            const auto* attrs = prim.get("attributes");
+            if (!attrs || !attrs->isObj()) continue;
+            const int posAcc = attrs->intOr("POSITION", -1);
+            const uint8_t* posPtr = nullptr;
+            size_t posCount = 0, posStride = 0;
+            int posComp = 0;
+            if (!readAccessorInfo(posAcc, posPtr, posCount, posStride, posComp) || posComp != 5126) continue;
+
+            Mesh mesh;
+            mesh.name = jmesh.strOr("name", "glTF_Mesh");
+            mesh.materialIndex = std::clamp(prim.intOr("material", 0), 0, static_cast<int>(result.scene.materials.size()) - 1);
+            mesh.vertices.resize(posCount);
+            for (size_t i = 0; i < posCount; ++i) {
+                const uint8_t* vp = posPtr + i * posStride;
+                mesh.vertices[i].position = {readF32LE(vp), readF32LE(vp + 4), readF32LE(vp + 8)};
+            }
+
+            if (const int normAcc = attrs->intOr("NORMAL", -1); normAcc >= 0) {
+                const uint8_t* nPtr = nullptr;
+                size_t nCount = 0, nStride = 0;
+                int nComp = 0;
+                if (readAccessorInfo(normAcc, nPtr, nCount, nStride, nComp) && nComp == 5126) {
+                    const size_t n = std::min(posCount, nCount);
+                    for (size_t i = 0; i < n; ++i) {
+                        const uint8_t* np = nPtr + i * nStride;
+                        mesh.vertices[i].normal = norm3({readF32LE(np), readF32LE(np + 4), readF32LE(np + 8)});
+                    }
+                    mesh.hasNormals = true;
+                }
+            }
+
+            if (const int uvAcc = attrs->intOr("TEXCOORD_0", -1); uvAcc >= 0) {
+                const uint8_t* uPtr = nullptr;
+                size_t uCount = 0, uStride = 0;
+                int uComp = 0;
+                if (readAccessorInfo(uvAcc, uPtr, uCount, uStride, uComp) && uComp == 5126) {
+                    const size_t n = std::min(posCount, uCount);
+                    for (size_t i = 0; i < n; ++i) {
+                        const uint8_t* up = uPtr + i * uStride;
+                        mesh.vertices[i].uv = {readF32LE(up), readF32LE(up + 4)};
+                    }
+                    mesh.hasUVs = true;
+                }
+            }
+
+            if (const int idxAcc = prim.intOr("indices", -1); idxAcc >= 0) {
+                const uint8_t* iPtr = nullptr;
+                size_t iCount = 0, iStride = 0;
+                int iComp = 0;
+                if (readAccessorInfo(idxAcc, iPtr, iCount, iStride, iComp)) {
+                    mesh.indices.reserve(iCount);
+                    for (size_t i = 0; i < iCount; ++i) {
+                        const uint8_t* ip = iPtr + i * iStride;
+                        uint32_t idx = 0;
+                        if (iComp == 5125) idx = readU32LE(ip);
+                        else if (iComp == 5123) idx = readU16LE(ip);
+                        else if (iComp == 5121) idx = ip[0];
+                        if (idx < posCount) mesh.indices.push_back(idx);
+                    }
+                }
+            } else {
+                mesh.indices.reserve(posCount);
+                for (uint32_t i = 0; i < static_cast<uint32_t>(posCount); ++i) mesh.indices.push_back(i);
+            }
+
+            if (!mesh.indices.empty()) result.scene.meshes.push_back(std::move(mesh));
+        }
+    }
+
+    if (result.scene.meshes.empty()) {
+        result.error = result.scene.warnings.empty()
+            ? "No renderable primitives found in glTF/GLB."
+            : result.scene.warnings.front();
+        return result;
+    }
+    finalizeScene(result.scene);
+    result.ok = true;
+    return result;
+}
+
+ParseResult parseBvh(const std::string& bvhText) {
+    ParseResult result;
+    result.scene.formatLabel = "BVH (Skeleton)";
+    Mesh lines;
+    lines.name = "BVH_Skeleton";
+    lines.isLineList = true;
+    lines.hasVertexColors = true;
+
+    std::istringstream iss(bvhText);
+    std::string token;
+    std::vector<Vec3> stack;
+    Vec3 current{0, 0, 0};
+    bool hasRoot = false;
+
+    while (iss >> token) {
+        if (token == "MOTION") break;
+        if (token == "ROOT" || token == "JOINT" || token == "End") {
+            std::string name;
+            iss >> name;
+        } else if (token == "{") {
+            stack.push_back(current);
+        } else if (token == "}") {
+            if (!stack.empty()) {
+                current = stack.back();
+                stack.pop_back();
+            }
+        } else if (token == "OFFSET") {
+            float ox = 0, oy = 0, oz = 0;
+            if (iss >> ox >> oy >> oz) {
+                Vec3 parent = stack.empty() ? Vec3{0, 0, 0} : stack.back();
+                Vec3 child{parent.x + ox, parent.y + oy, parent.z + oz};
+                if (hasRoot && !stack.empty()) {
+                    const uint32_t base = static_cast<uint32_t>(lines.vertices.size());
+                    lines.vertices.push_back({parent, {0, 1, 0}, {0, 0}, {0.35f, 0.90f, 0.85f}});
+                    lines.vertices.push_back({child, {0, 1, 0}, {0, 0}, {0.95f, 0.72f, 0.42f}});
+                    lines.indices.push_back(base);
+                    lines.indices.push_back(base + 1);
+                }
+                current = child;
+                hasRoot = true;
+            }
+        }
+    }
+
+    if (lines.vertices.empty()) {
+        result.error = "No skeleton offsets found in BVH file.";
+        return result;
+    }
+    result.scene.meshes.push_back(std::move(lines));
+    finalizeScene(result.scene);
+    result.ok = true;
+    return result;
+}
+
+ParseResult parseModelByExtension(
+    const std::string& extensionLower,
+    const uint8_t* data,
+    size_t size,
+    const std::string& optionalMtlText,
+    LoadMode loadMode
+) {
+    const std::string ext = toLower(extensionLower);
+    ParseResult result;
+
+    // Smart content sniffing: detect binary/text format signatures even if extension is ambiguous.
+    if (data && size >= 12) {
+        if (size >= 27 && std::memcmp(data, "Kaydara FBX Binary  \0", 21) == 0) {
+            result = parseFbx(data, size, loadMode);
+        } else if (size >= 16 && std::memcmp(data, "xof ", 4) == 0) {
+            result = parseDirectXX(data, size, loadMode);
+        } else if (std::memcmp(data, "FORM", 4) == 0 &&
+                   (std::memcmp(data + 8, "LWO2", 4) == 0 || std::memcmp(data + 8, "LWOB", 4) == 0)) {
+            result = parseLwo(data, size, loadMode);
+        } else if (readU32LE(data) == 0x46546C67U && readU32LE(data + 4) == 2U) {
+            result = parseGltfOrGlb(data, size, true);
+        } else if (readU16LE(data) == 0x4D4D && ext == "3ds") {
+            result = parse3ds(data, size, loadMode);
+        } else {
+            // Check first 512 bytes for XML Collada signature when extension matches or is unknown
+            const size_t probeLen = std::min<size_t>(size, 512);
+            std::string head(reinterpret_cast<const char*>(data), probeLen);
+            if (ext == "dae" || head.find("<COLLADA") != std::string::npos) {
+                result = parseDae(data, size, loadMode);
+            } else if (ext == "fbx" || head.find("FBXHeaderExtension") != std::string::npos) {
+                result = parseFbx(data, size, loadMode);
+            } else if (ext == "x") {
+                result = parseDirectXX(data, size, loadMode);
+            } else if (ext == "3ds") {
+                result = parse3ds(data, size, loadMode);
+            } else if (ext == "lwo") {
+                result = parseLwo(data, size, loadMode);
+            } else if (ext == "stl") {
+                result = parseStl(data, size);
+            } else if (ext == "obj") {
+                result = parseObj(std::string(reinterpret_cast<const char*>(data), size), optionalMtlText);
+            } else if (ext == "ply") {
+                result = parsePlyAscii(std::string(reinterpret_cast<const char*>(data), size));
+            } else if (ext == "glb") {
+                result = parseGltfOrGlb(data, size, true);
+            } else if (ext == "gltf") {
+                result = parseGltfOrGlb(data, size, false);
+            } else if (ext == "bvh") {
+                result = parseBvh(std::string(reinterpret_cast<const char*>(data), size));
+            } else {
+                result.error = "Native importer for ." + ext + " is scheduled in M4 (OpenUSD/OpenNURBS/AMF milestone).";
+                return result;
+            }
+        }
+    } else if (ext == "stl") {
+        result = parseStl(data, size);
+    } else if (ext == "obj") {
+        result = parseObj(std::string(reinterpret_cast<const char*>(data), size), optionalMtlText);
+    } else if (ext == "ply") {
+        result = parsePlyAscii(std::string(reinterpret_cast<const char*>(data), size));
+    } else if (ext == "bvh") {
+        result = parseBvh(std::string(reinterpret_cast<const char*>(data), size));
+    } else {
+        result.error = "Model file is too short or unsupported format (." + ext + ").";
+        return result;
+    }
+
+    if (result.ok) {
+        result.scene.loadMode = loadMode;
+        if (loadMode == LoadMode::FastGeometry && result.scene.formatLabel.find("Fast") == std::string::npos) {
+            result.scene.formatLabel += " · Fast Geometry";
+        }
+    }
+    return result;
+}
+
+} // namespace ump

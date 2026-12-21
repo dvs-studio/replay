@@ -91,3 +91,12 @@ The root static button audit found 15 HTML button IDs, all with a matching click
   - Added `syncCapabilityControls()` and `:disabled` button styling so controls requiring unsupported capabilities (Fullscreen API, folder picking, WebGL, DeviceOrientation, multi-item queue step, non-empty recents/library, active media playlist save, and model bones) disable cleanly with an explanatory `title`.
   - Added missing `ZOOMOUT`, `VIDEO`, `MODEL3D`, and `REVROTATE` mappings in `tools/embed_icons.py` and re-embedded the icon set.
 - Standalone output was regenerated cleanly via `tools/build_standalone.py`.
+
+## Android 2.0.0 native & 3D parity rebuild — 2026-12-16
+
+- Rebuilt `Android/native/` into a native Material 3 Kotlin file manager (`MainActivity`) backed by `StorageRepository` (`AllFilesStorageBackend`, `SafStorageBackend`, `MediaStoreBackend`), with Rename/Copy/Move enabled and standalone Delete permanently disabled (`StorageBackend.DELETE_UI_ENABLED = false`).
+- Added centered default native viewers (`NativeImageActivity` with `ZoomableImageView`, `NativeMediaActivity` with Media3 ExoPlayer `1.4.1`) offering opt-in 360° VR handoff into `WebViewerActivity`.
+- Added serverless offline HTML reinterpretation (`HtmlAssetScanner` + `ReplayOriginHandler`) serving `/root/<volumeId>/...`, `/files/...`, and `/media/...` on `https://replay-files.invalid` without opening any TCP/HTTP server port.
+- Upgraded `Android/site/index.html` and `Android/site/JS/three/` with `KTX2Loader` + Basis Universal WASM/JS transcoder, `MeshoptDecoder`, `RoomEnvironment` PMREM studio lighting, `DRACOLoader`, `debounce()`, `syncCapabilityControls()`, `Dialogs.restoreSession()`, and `ReplayDirectory` launch/scanner integration.
+- Added dedicated Android docs: `Android/API_AND_BOOKMARKS.md` and `Android/ANDROID_CONVERSATION_LOG.md`.
+

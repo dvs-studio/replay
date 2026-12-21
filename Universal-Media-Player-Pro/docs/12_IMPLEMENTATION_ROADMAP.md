@@ -2,65 +2,48 @@
 
 Work in this order. Each milestone updates handoff, format matrix, test plan and this roadmap.
 
-## M0 — Native shell / AI Studio preview
-- Import/sync nested Gradle project using Android mode.
-- Set UMP Pro as active right-hand preview.
-- Fix base Gradle, Kotlin, NDK, CMake and CI issues.
-- Finish adaptive dashboard, settings and app information.
+## M0 — Native shell / AI Studio preview — `Partial / experimental`
+- Adaptive Material 3 dark/light/system/dynamic theme (`UmpTheme.kt`).
+- Phone `NavigationBar` and tablet `NavigationRail` (`MainActivity.kt`).
+- Settings, preferences, honest milestone status badges, and `onTrimMemory` wiring.
+- Remaining: run in Android emulator / AI Studio Android Build preview and physical device.
 
-Exit: debug APK builds/runs, native Compose dashboard previews, SAF folder picker works. No HTML/WebView app shell.
+## M1 — Native browser — `Partial / experimental`
+- Multi-grant SAF persistence, revoked-grant detection, cursor-based `DocumentsContract` paging (`DocumentTreeRepository.kt`).
+- Contextual MediaStore queries with API 33+ granular permissions and API 34+ partial visual access (`MediaStoreRepository.kt`).
+- Breadcrumbs, search, filter chips, sort, grid/list toggle, multi-select, mkdir, rename, delete (provider-checked), streaming copy and verified move (`FilesScreen.kt`).
+- Pure-JVM unit tests (`FileManagerHelpersTest.kt`, `DecoderRegistryTest.kt`).
+- Remaining: Room index for very large libraries and emulator/device large-directory stress tests.
 
-## M1 — Native browser
-- SAF tree grants, cursor-based enumeration, paging, breadcrumbs, search and favorites.
-- MediaStore image/video/audio collections with contextual permission prompts.
-- Multi-select, copy/move/rename/delete capability checks, share, open-with and metadata.
-- Room index, URI identity, provider errors.
+## M2 — Images and animated images — `Partial / experimental`
+- Sampled decode, EXIF orientation, pan/pinch-zoom/double-tap reset/90° rotation (`AnimatedImagePreview.kt`).
+- Lifecycle-aware GIF/WebP `AnimatedImageDrawable` previews (API 28+).
+- Bounded `ThumbnailScheduler` with adaptive LRU cache, disk cache, thermal/trim-memory response, and shared video keyframe preview extraction.
+- PNG `acTL` APNG chunk detection (`DecoderRegistry.sniffIsApng`).
+- Remaining: dedicated APNG multi-frame compositor, native SVG renderer, ICO parser, multipage TIFF adapter, and scroll/memory stress testing.
 
-Exit: large directory/provider tests; no broad all-files permission.
+## M3 — Video/audio — `Partial / experimental`
+- Media3 ExoPlayer video and audio screens with speed controls, repeat toggle, lifecycle safety and `ExternalOpenRouter` fallback (`Media3PlayerScreen.kt`).
+- Shared low-resolution muted video keyframe previews (no per-tile player).
+- Streaming `MediaExtractor` + `MediaCodec` PCM waveform peak/RMS extractor with disk cache and seek scrubbing (`WaveformExtractor.kt`).
+- Mandatory `AudioArtworkTile` (cover art + clipped bottom waveform, waveform-only, fallback icon).
+- Remaining: media session notification controls and cross-API/physical-device codec matrix verification.
 
-## M2 — Images and animated images
-- Still decode, sampling, EXIF, pan/zoom/rotation.
-- GIF and WebP animations.
-- APNG dedicated decoder; SVG, TIFF, ICO adapters.
-- Animated tile scheduler, visibility lifecycle, cancellation.
+## M4 — Native OpenGL ES scene viewer — `Partial / experimental` (`MeshParsers.cpp` + `LegacyMeshParsers.cpp` host-tested)
+- Direct C++20 OpenGL ES 3.0 renderer (`NativeGlRenderer.cpp`): solid opaque black backdrop (`#000000`), double-sided Cook-Torrance PBR with 4 procedural **Studio HDRI** presets + custom Radiance `.hdr`/panoramic upload, ACES filmic tone mapping, toggleable offscreen Color+Depth **DOF** post-process pass (for all 3D models), Clay/Normals/Wireframe modes, grid/axes, orbit/pan/pinch-zoom/turntable, animation play/pause hook, and full GL resource cleanup.
+- Zero-dependency C++20 parsers (`MeshParsers.cpp`, `LegacyMeshParsers.cpp`, `TinyInflate.cpp`) with content sniffing & two-stage **Fast Geometry → Full Load** support: STL (bin/ASCII), OBJ+MTL, PLY (ASCII), GLB/glTF 2.0 (embedded BIN), BVH, **DAE**, **FBX (bin w/ zlib inflate + ASCII)**, **DirectX `.x` (txt/bin)**, **3DS**, and **LWO (`LWO2`/`LWOB`)** — verified with `g++ -std=c++20 -Wall -Wextra` including `Trees.glb`.
+- `Native3DPreview.kt`: mesh-first Fast Geometry open + dedicated **Full Load / Reload** action, independent MTL and Texture pickers, missing texture hint, DOF toggle, Studio HDRI cycle + Load HDRI picker.
+- Remaining: Android NDK/device runtime tests, optional pinned Assimp adapter for complex skinned/compressed variants, LWS/AMF/USD/USDZ/3DM importers, glTF Draco/KTX2/meshopt decoders, and full skin-weight deformation.
 
-Exit: fixtures + memory stress + scroll/lifecycle tests.
+## M5 — Transcode engine — `Partial / experimental`
+- Live `CodecCapabilityProbe` scanning encoders & decoders with hardware flags.
+- Real `MediaExtractor` + `MediaCodec` + `MediaMuxer` pipeline (`TranscodePipeline.kt`) supporting lossless MP4 remux, audio extraction to M4A, and streaming AAC transcode with cancel cleanup and `MediaExtractor` output validation.
+- Tools UI (`ToolsAndSettingsScreens.kt`) using `ACTION_CREATE_DOCUMENT`.
+- Remaining: video re-encode transcoding, Room persistent job queue, and physical-device sample output verification.
 
-## M3 — Video/audio
-- Media3 playback and media session.
-- Shared low-resolution video thumbnail scheduler.
-- Audio tag and cover-art extraction.
-- Streaming waveform extraction, progressive peaks, cache, seek and album-art/waveform tiles.
+## M6 — Apache HTTP Server Android port — `Planned / not implemented`
+- Fail-closed placeholder retained (`ApacheHttpdController.kt`, `ApacheServerService.kt`); `127.0.0.1` loopback added to `network_security_config.xml`.
+- Remaining: cross-compile pinned Apache httpd + APR + APR-util for Android NDK, prove app-UID foreground execution, implement streaming SAF web-root staging and token routing.
 
-Exit: container/codec matrix across Android API 26, 33 and 36 and physical device. Unsupported codecs have external fallback.
-
-## M4 — Native OpenGL ES scene viewer
-- EGL/GLES runtime probe and fallbacks.
-- Normalized scene graph and parser adapters.
-- GLB/glTF, OBJ/MTL, STL, PLY, FBX, BVH, 3DS, LWO/LWS, DAE and AMF.
-- PBR materials, external texture picker, animation/skeleton, camera, wireframe and normal modes.
-- USD/USDZ and 3DM separate optional milestones.
-
-Exit: asset fixture pack, material/animation tests, repeated open/close GPU leak test and physical device tests.
-
-## M5 — Transcode engine
-- Codec capabilities, native MediaCodec pipeline, MediaExtractor input, MediaMuxer output.
-- Progress/cancel, error detail, output permissions and validation.
-
-Exit: real input/output sample tests, not UI-only.
-
-## M6 — Apache HTTP Server Android port
-- Build verified httpd + APR + APR-util + needed dependencies for ABI.
-- Prove it launches as app UID in foreground and binds only loopback.
-- Implement secure web-root staging, token routing, browser launch and Stop lifecycle.
-- Validate nested CSS/JS/image/font/WASM assets from external browser.
-
-Exit: CI packages actual Apache native runtime; physical device test proves Apache, not a substitute, serves the site.
-
-## M7 — Optimization and release
-- Instrument CPU, GPU, heap/native heap and battery.
-- Profile very large files/folders, animations and model geometry.
-- Adaptive cache, progressive loading, cancellation, thermal/memory events.
-- Accessibility, TalkBack, large screen, landscape and dark/light themes.
-
-Exit: no blocking UI operations, no unbounded per-file decoder, native leaks or false support labels.
+## M7 — Optimization and release — `Planned / not implemented`
+- Profile CPU/GPU/heap/native heap/battery, TalkBack accessibility pass, large-screen & thermal testing on physical devices.

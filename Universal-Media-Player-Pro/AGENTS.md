@@ -8,6 +8,7 @@
 - Keep this native application separate from Replay HTML desktop/standalone and the existing Android WebView package.
 - This is not a website, HTML clone, PWA, WebView wrapper or Three.js viewer.
 - Kotlin + Jetpack Compose for UI; C++/NDK for direct OpenGL ES rendering and measured high-performance native work.
+- **3D format ownership boundary (confirmed)**: `.dae`, `.fbx`, `.x`, `.3ds`, and `.lwo` (both binary and ASCII variants via content sniffing), plus two-stage Fast Geometry → Full Load reloading, pure opaque black backdrop, toggleable DOF post-process, and Studio HDRI lighting live exclusively inside **Universal Media Player Pro's native C++20 / OpenGL ES 3.0 engine** — not Replay HTML/Standalone or the Replay Android WebView package.
 
 ## Required procedure
 
