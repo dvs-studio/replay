@@ -51,3 +51,12 @@ A native Android application (Kotlin + Jetpack Compose / Material 3 + C++20/NDK 
 - Optional pinned Assimp adapter (for proprietary compressed FBX 6.x deformers / MSZip `.x`), LWS, AMF, USD/USDZ, 3DM; glTF Draco/KTX2/meshopt NDK decoders; embedded glTF/FBX texture decode & full skin-weight bone deformation.
 - Video re-encode transcoding (remux/audio-extract/AAC-transcode are implemented; full H.264/HEVC video re-encode job remains future work).
 - Real Apache httpd + APR + APR-util Android NDK build and staging service.
+
+
+## CI repair verification — 22 December 2026
+
+- **AndroidX / API compatibility:** CI is pinned to the stable API 36 SDK. The UMP Pro Compose BOM is pinned to `2026.04.01`, Core KTX to `1.17.0`, and Lifecycle runtime / ViewModel Compose to `2.10.0` to avoid pulling platform requirements newer than the installed API 36 SDK.
+- **Animated image threading:** `AnimatedImagePreview.kt` now decodes `ImageDecoder` drawables on `Dispatchers.IO` within a source-keyed `LaunchedEffect`. `ImageView` mutation occurs in the `AndroidView` update callback, animation drawables are stopped when released, and the static URI fallback is attempted once per source rather than on each recomposition.
+- **CI result:** GitHub Actions run [#15](https://github.com/dvs-studio/replay/actions/runs/50956029949), run ID `50956029949`, completed successfully on `fa20466adb54546a24a722749cf9945f43a2f742`. Native validation, tests and lint passed; the Release APK was zip-aligned, signed, verified with apksigner and uploaded as `Universal-Media-Player-Pro-random-signed`.
+- The signing material was temporary to that workflow run and was removed by the cleanup step. The APK artifact expires **5 January 2027**. Each run receives a fresh random signing identity, so a later build will not be update-compatible with this build; uninstall the previous random-signed build before installing a different run if Android reports a signature conflict.
+- Emulator and physical-device UI / decoder / OpenGL runtime acceptance remains outstanding. A successful CI build is not a substitute for device testing.
