@@ -4,7 +4,7 @@ plugins {
 }
 android {
     namespace = "com.victoryukpong.universalmediaplayerpro"
-    compileSdk = 36
+    compileSdk = 36 // Keep aligned with the stable API 36 CI SDK.
     defaultConfig {
         applicationId = "com.victoryukpong.universalmediaplayerpro"
         minSdk = 26
@@ -33,13 +33,13 @@ android {
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.04.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.core:core-ktx:1.19.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
