@@ -33,4 +33,7 @@ No arbitrary small file-size or model-vertex cap. Use streaming I/O, SAF descrip
 
 ## Current status
 
+**CI verification (22 December 2026):** UMP Pro Android workflow run [#15](https://github.com/dvs-studio/replay/actions/runs/50956029949) passed validation, tests, lint, Release signing and signature verification; its random-signed APK artifact is available from the run page until 5 January 2027. This verifies the current Android source builds, but does not make the product feature-complete or replace emulator/device acceptance.
+
+
 This is a native starter and specification kit, not a feature-complete universal player. It includes a Compose preview shell, SAF folder grant starter, external-open router, native animated-image preview starter, waveform drawing component, codec capability probe, GLSurfaceView/JNI/OpenGL ES bootstrap, and a fail-closed Apache integration placeholder. Full media importers, PBR rendering, APNG, complete waveform extraction, full transcode, and Apache's Android port remain roadmap work. Do not mark planned features complete without implementation and test evidence.
