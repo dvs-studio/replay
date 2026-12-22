@@ -122,19 +122,26 @@ fun AnimatedImagePreview(
         },
         update = { image ->
             image.scaleType = scaleType
-            if (image.tag != source) {
+            val sourceKey = source.toString()
+            val tagState = image.tag as? String
+            if (tagState == null || !tagState.startsWith(sourceKey)) {
                 (image.drawable as? Animatable)?.stop()
                 image.setImageDrawable(null)
-                image.tag = source
+                image.tag = "$sourceKey|loading"
             }
 
             val drawable = decodedDrawable
             if (drawable != null) {
                 if (image.drawable !== drawable) image.setImageDrawable(drawable)
+                image.tag = "$sourceKey|decoded"
                 val animatable = drawable as? Animatable
                 if (isActive) animatable?.start() else animatable?.stop()
-            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || decodeFailed) {
-                // Static platform fallback for old devices or unsupported decoders.
+            } else if (
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || decodeFailed) &&
+                image.tag != "$sourceKey|fallback"
+            ) {
+                // Attempt the static URI fallback once per selected source.
+                image.tag = "$sourceKey|fallback"
                 image.setImageURI(source)
             }
         },
