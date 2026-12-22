@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.Animatable
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.widget.ImageView
@@ -76,40 +77,70 @@ fun AnimatedImagePreview(
     isActive: Boolean = true,
     scaleType: ImageView.ScaleType = ImageView.ScaleType.CENTER_CROP
 ) {
+    val context = LocalContext.current
+    var decodedDrawable by remember(source) { mutableStateOf<Drawable?>(null) }
+    var decodeFailed by remember(source) { mutableStateOf(false) }
+
+    // ImageDecoder is a worker-thread API. Keep the decode off the UI thread and
+    // only hand the completed Drawable to AndroidView's main-thread update block.
+    LaunchedEffect(source) {
+        decodedDrawable = null
+        decodeFailed = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val decoded = runCatching {
+                withContext(Dispatchers.IO) {
+                    val imageSource = ImageDecoder.createSource(context.contentResolver, source)
+                    ImageDecoder.decodeDrawable(imageSource) { decoder, info, _ ->
+                        val maxDim = max(info.size.width, info.size.height)
+                        if (maxDim > 720) {
+                            val ratio = 720f / maxDim
+                            decoder.setTargetSize(
+                                (info.size.width * ratio).toInt().coerceAtLeast(1),
+                                (info.size.height * ratio).toInt().coerceAtLeast(1)
+                            )
+                        }
+                    }
+                }
+            }.getOrNull()
+            decodedDrawable = decoded
+            decodeFailed = decoded == null
+        }
+    }
+
+    DisposableEffect(decodedDrawable) {
+        onDispose {
+            (decodedDrawable as? Animatable)?.stop()
+        }
+    }
+
     AndroidView(
         modifier = modifier,
-        factory = { context ->
-            ImageView(context).apply {
+        factory = { viewContext ->
+            ImageView(viewContext).apply {
                 this.scaleType = scaleType
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    try {
-                        val sourceImage = ImageDecoder.createSource(context.contentResolver, source)
-                        val drawable = ImageDecoder.decodeDrawable(sourceImage) { decoder, info, _ ->
-                            val maxDim = max(info.size.width, info.size.height)
-                            if (maxDim > 720) {
-                                val s = 720f / maxDim
-                                decoder.setTargetSize(
-                                    (info.size.width * s).toInt().coerceAtLeast(1),
-                                    (info.size.height * s).toInt().coerceAtLeast(1)
-                                )
-                            }
-                        }
-                        setImageDrawable(drawable)
-                        if (isActive) (drawable as? Animatable)?.start()
-                    } catch (_: Exception) {
-                        setImageURI(source)
-                    }
-                } else {
-                    setImageURI(source)
-                }
             }
         },
         update = { image ->
-            val anim = image.drawable as? Animatable
-            if (isActive) anim?.start() else anim?.stop()
+            image.scaleType = scaleType
+            if (image.tag != source) {
+                (image.drawable as? Animatable)?.stop()
+                image.setImageDrawable(null)
+                image.tag = source
+            }
+
+            val drawable = decodedDrawable
+            if (drawable != null) {
+                if (image.drawable !== drawable) image.setImageDrawable(drawable)
+                val animatable = drawable as? Animatable
+                if (isActive) animatable?.start() else animatable?.stop()
+            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || decodeFailed) {
+                // Static platform fallback for old devices or unsupported decoders.
+                image.setImageURI(source)
+            }
         },
         onRelease = { image ->
             (image.drawable as? Animatable)?.stop()
+            image.setImageDrawable(null)
         }
     )
 }
