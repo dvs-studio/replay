@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>MotionBridge Studio — GLB / FBX / BVH Animation Hub</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          ink:   { 900:'#0b0d10', 800:'#111418', 700:'#161a20', 600:'#1d2229' },
+          accent:{ DEFAULT:'#7c9cff', hot:'#ff7ab6', mint:'#5eead4' }
+        },
+        fontFamily: { sans:['Inter','ui-sans-serif','system-ui'] }
+      }
+    }
+  }
+</script>
+<style>
+  html,body{height:100%;background:#0b0d10;color:#e5e7eb;font-family:Inter,system-ui,sans-serif;overflow:hidden}
+  .panel{background:linear-gradient(180deg,#111418 0%,#0e1115 100%);border:1px solid #1f242c;border-radius:10px}
+  .chip{background:#161a20;border:1px solid #232932;border-radius:8px}
+  .chip:hover{border-color:#3b4454}
+  .chip.active{background:linear-gradient(180deg,#1f2a44,#172036);border-color:#4f6bff;color:#c7d2fe;box-shadow:0 0 0 1px #4f6bff40 inset}
+  .btn{background:#1a2030;border:1px solid #2a3244;border-radius:8px;transition:all .15s}
+  .btn:hover{background:#232b40;border-color:#4f6bff}
+  .btn-primary{background:linear-gradient(180deg,#3b5bff,#2a46d6);border-color:#5b76ff;color:#fff}
+  .btn-primary:hover{filter:brightness(1.1)}
+  .ghost{background:transparent;border:1px dashed #2a3244}
+  .ghost:hover{border-color:#4f6bff}
+  .scroll-thin::-webkit-scrollbar{width:6px;height:6px}
+  .scroll-thin::-webkit-scrollbar-thumb{background:#2a3244;border-radius:3px}
+  .scroll-thin::-webkit-scrollbar-track{background:transparent}
+  input[type=range]{accent-color:#7c9cff}
+  input[type=range]::-webkit-slider-thumb{background:#7c9cff}
+  .drop-active{background:rgba(124,156,255,.08);border-color:#7c9cff !important}
+  .tag{font-size:10px;padding:1px 6px;border-radius:999px;background:#1b2230;border:1px solid #2a3244;color:#9ca3af}
+  .tag.on{color:#c7d2fe;background:#1f2a44;border-color:#4f6bff}
+  .divider{height:1px;background:linear-gradient(90deg,transparent,#2a3244,transparent)}
+  .kbd{font-family:ui-monospace,monospace;font-size:10px;background:#0b0d10;border:1px solid #2a3244;border-bottom-width:2px;border-radius:4px;padding:0 4px;color:#9ca3af}
+  .title-grad{background:linear-gradient(90deg,#c7d2fe,#5eead4);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .pulse{animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+  .list-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+  .list-item:hover{background:#161a20;border-color:#232932}
+  .list-item.active{background:#1b2438;border-color:#4f6bff}
+  select,input[type=text]{background:#0e1115;border:1px solid #232932;border-radius:6px;padding:4px 8px;color:#e5e7eb;font-size:12px}
+  select:focus,input:focus{outline:none;border-color:#4f6bff}
+  .bone-row{display:grid;grid-template-columns:1fr 1fr;gap:4px;align-items:center;font-size:11px}
+  .bone-row input{font-size:11px;padding:2px 6px}
+  .status-dot{width:6px;height:6px;border-radius:50%;background:#5eead4;box-shadow:0 0 6px #5eead4}
+  .status-dot.warn{background:#fbbf24;box-shadow:0 0 6px #fbbf24}
+  .status-dot.err{background:#f87171;box-shadow:0 0 6px #f87171}
+</style>
+</head>
+<body class="select-none">
+
+<!-- ============ TOP BAR ============ -->
+<div class="flex items-center justify-between px-4 py-2 border-b border-ink-700 bg-ink-900/80 backdrop-blur">
+  <div class="flex items-center gap-3">
+    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-accent to-accent-mint flex items-center justify-center text-ink-900 font-black">M</div>
+    <div>
+      <div class="text-sm font-semibold title-grad">MotionBridge Studio</div>
+      <div class="text-[10px] text-gray-500">GLB · FBX · BVH Preview, Retarget & Combine</div>
+    </div>
+    <div class="ml-4 flex items-center gap-1 text-[10px] text-gray-500">
+      <span class="tag on">CDNLoad Base</span><span class="tag">Clip</span>
+    </div>
+  </div>
+  <div class="flex items-center gap-2">
+    <button id="btnLoadDemo" class="btn px-3 py-1.5 text-xs">Load Demo Rig</button>
+    <div class="divider h-6 w-px bg-ink-700 mx-1"></div>
+    <button id="btnExportGLB" class="btn-primary px-3 py-1.5 text-xs font-semibold">Export .GLB</button>
+    <button id="btnExportBVH" class="btn px-3 py-1.5 text-xs">Export .BVH</button>
+    <button id="btnExportJSON" class="btn px-3 py-1.5 text-xs">.JSON</button>
+  </div>
+</div>
+
+<!-- ============ MAIN LAYOUT ============ -->
+<div class="flex" style="height:calc(100vh - 49px - 72px)">
+
+  <!-- LEFT SIDEBAR -->
+  <aside class="w-72 p-3 border-r border-ink-700 overflow-y-auto scroll-thin flex flex-col gap-3">
+
+    <!-- Drop zone -->
+    <div id="dropZone" class="panel p-3 text-center cursor-pointer ghost">
+      <div class="text-xs text-gray-400">Drop <span class="text-accent font-semibold">GLB, FBX, or BVH</span> files</div>
+      <div class="text-[10px] text-gray-600 mt-1">or click to browse</div>
+      <input id="fileInput" type="file" accept=".glb,.gltf,.fbx,.bvh" multiple class="hidden"/>
+    </div>
+
+    <!-- Clip list -->
+    <div class="panel p-3">
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-xs font-semibold text-gray-300">Combined Clips <span id="clipCount" class="text-gray-500">(0)</span></div>
+        <button id="btnAppend" class="text-[10px] text-accent hover:underline">+ Append</button>
+      </div>
+      <div id="clipList" class="flex flex-col gap-1 max-h-48 overflow-y-auto scroll-thin"></div>
+    </div>
+
+    <!-- Auto-Orientation -->
+    <div class="panel p-3">
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-xs font-semibold text-gray-300">Auto-Orientation</div>
+        <select id="upAxis" class="text-[10px]">
+          <option value="Y" selected>Y-Up</option>
+          <option value="Z">Z-Up</option>
+        </select>
+      </div>
+      <label class="flex items-center gap-2 text-[11px] text-gray-400 mb-2 cursor-pointer">
+        <input id="chkFloor" type="checkbox" checked class="accent-accent"/> Auto-Align Bones & Floor
+      </label>
+      <div class="flex items-center gap-1 mb-2">
+        <button data-xrot="-90" class="btn flex-1 text-[10px] py-1">-90° X</button>
+        <button data-xrot="90"  class="btn flex-1 text-[10px] py-1">+90° X</button>
+        <button data-xrot="0"   class="btn flex-1 text-[10px] py-1">Reset</button>
+      </div>
+      <div class="text-[10px] text-gray-500 flex items-center justify-between">
+        <span>Scale Factor</span><span id="scaleVal">1.00x</span>
+      </div>
+      <input id="scaleSlider" type="range" min="0.1" max="3" step="0.01" value="1" class="w-full"/>
+    </div>
+
+    <!-- Bone Display & Viewport -->
+    <div class="panel p-3">
+      <div class="text-xs font-semibold text-gray-300 mb-2">Bone Display & Viewport</div>
+      <div class="grid grid-cols-3 gap-1 mb-2">
+        <button data-bone="line" class="chip text-[11px] py-1.5 active">Line</button>
+        <button data-bone="octa" class="chip text-[11px] py-1.5">Octa</button>
+        <button data-bone="skin" class="chip text-[11px] py-1.5">Skin</button>
+      </div>
+      <div class="flex items-center gap-2 text-[11px] text-gray-400">
+        <label class="flex items-center gap-1 cursor-pointer"><input id="chkSkel" type="checkbox" checked class="accent-accent"/>Skeleton</label>
+        <label class="flex items-center gap-1 cursor-pointer"><input id="chkGrid" type="checkbox" checked class="accent-accent"/>Grid</label>
+        <label class="flex items-center gap-1 cursor-pointer" title="Loads default.glb from same dir if present">
+          <input id="chkSkinBase" type="checkbox" disabled class="accent-accent opacity-50"/>
+          <span class="opacity-60">Skin Base Mesh</span>
+        </label>
+      </div>
+      <div class="text-[10px] text-gray-600 mt-2">Drop GLB, FBX, or BVH files</div>
+      <div class="text-[10px] text-gray-600">First file loads as base rig; additional clips append automatically</div>
+    </div>
+
+  </aside>
+
+  <!-- CENTER VIEWPORT -->
+  <main class="flex-1 flex flex-col">
+    <div id="viewport" class="flex-1 relative bg-ink-900">
+      <div id="overlay" class="absolute inset-0 flex items-center justify-center pointer-events-none">
+        <div class="text-center">
+          <div class="text-gray-500 text-sm" id="statusText">Ready</div>
+          <div class="text-[10px] text-gray-600 mt-1">Load the demo rig or drop a file to begin</div>
+        </div>
+      </div>
+      <div class="absolute top-2 left-2 flex gap-1 text-[10px]">
+        <div class="chip px-2 py-1 flex items-center gap-1"><span class="status-dot"></span><span id="statLoad">0.00s</span></div>
+        <div class="chip px-2 py-1 flex items-center gap-1"><span class="status-dot"></span><span id="statRetarget">0.00s</span></div>
+      </div>
+    </div>
+
+    <!-- TIMELINE -->
+    <div class="h-[72px] border-t border-ink-700 bg-ink-900/80 px-4 py-2 flex items-center gap-3">
+      <button id="btnPlay" class="btn-primary w-9 h-9 rounded-full flex items-center justify-center text-lg">▶</button>
+      <button id="btnStop" class="btn w-9 h-9 rounded-full flex items-center justify-center text-xs">■</button>
+      <div class="flex-1 flex flex-col gap-1">
+        <input id="scrub" type="range" min="0" max="1" step="0.001" value="0" class="w-full"/>
+        <div class="flex justify-between text-[10px] text-gray-500">
+          <span id="timeNow">0.00s</span>
+          <span id="timeDur">0.00s</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1 text-[11px]">
+        <span class="text-gray-500">Speed</span>
+        <select id="speedSel">
+          <option>0.25x</option><option>0.5x</option><option selected>1.0x</option><option>1.5x</option><option>2.0x</option>
+        </select>
+      </div>
+      <div class="text-[10px] text-gray-600"><span class="kbd">Space</span> play</div>
+    </div>
+  </main>
+
+  <!-- RIGHT SIDEBAR -->
+  <aside class="w-80 p-3 border-l border-ink-700 overflow-y-auto scroll-thin flex flex-col gap-3">
+
+    <div class="panel p-3">
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-xs font-semibold text-gray-300">Bone Identity & Retarget</div>
+        <div class="text-[10px] text-gray-500"><span id="boneCount">0</span> bones</div>
+      </div>
+      <div class="grid grid-cols-4 gap-1 mb-3">
+        <button data-preset="cmu"     class="chip text-[10px] py-1">CMU</button>
+        <button data-preset="mixamo"  class="chip text-[10px] py-1 active">Mixamo</button>
+        <button data-preset="rigify"  class="chip text-[10px] py-1">Rigify</button>
+        <button data-preset="faceit"  class="chip text-[10px] py-1">Faceit</button>
+      </div>
+      <button id="btnApplyRetarget" class="btn-primary w-full py-1.5 text-xs font-semibold mb-2">Apply Rename & Retarget Tracks</button>
+      <div class="text-[10px] text-gray-500 mb-2">Load a rig to inspect, auto-switch, or manually remap bones.</div>
+      <div class="divider my-2"></div>
+      <div class="text-[10px] text-gray-500 mb-1">Source → Target mapping</div>
+      <div id="boneMapList" class="flex flex-col gap-1 max-h-[320px] overflow-y-auto scroll-thin"></div>
+    </div>
+
+  </aside>
+</div>
+
+<!-- ============ THREE.JS r128 BUNDLE ============ -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/BVHLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fflate@0.7.4/umd/index.js"></script>
+
+<script>
+/* =========================================================
+   MotionBridge Studio — application logic
+   ========================================================= */
+const MB = (() => {
+
+  /* ---------- state ---------- */
+  const state = {
+    scene:null, camera:null, renderer:null, controls:null, clock:new THREE.Clock(),
+    mixer:null, actions:{}, currentClip:null, currentAction:null,
+    rig:null, skeleton:null, skeletonHelper:null,
+    boneDisplay:'line', gridHelper:null,
+    clips:[], // {name, clip, source}
+    playing:false, speed:1,
+    rigRoot:null,
+    boneMap:{}, // sourceName -> targetName
+    preset:'mixamo',
+    transforms:{ upAxis:'Y', xRot:0, scale:1, floor:true },
+    stats:{ load:0, retarget:0 }
+  };
+
+  /* ---------- naming presets ---------- */
+  const PRESETS = {
+    mixamo: {
+      Hips:'Hips', Spine:'Spine', Spine1:'Spine1', Spine2:'Spine2',
+      Neck:'Neck', Head:'Head',
+      LeftShoulder:'LeftShoulder', LeftArm:'LeftArm', LeftForeArm:'LeftForeArm', LeftHand:'LeftHand',
+      LeftFingerBase:'LeftHandIndex1', LeftFinger0:'LeftHandThumb1', LeftFinger1:'LeftHandIndex1',
+      LeftFinger2:'LeftHandMiddle1', LeftFinger3:'LeftHandRing1', LeftFinger4:'LeftHandPinky1',
+      LeftUpLeg:'LeftUpLeg', LeftLeg:'LeftLeg', LeftFoot:'LeftFoot', LeftToeBase:'LeftToeBase',
+      RightShoulder:'RightShoulder', RightArm:'RightArm', RightForeArm:'RightForeArm', RightHand:'RightHand',
+      RightFingerBase:'RightHandIndex1', RightFinger0:'RightHandThumb1', RightFinger1:'RightHandIndex1',
+      RightFinger2:'RightHandMiddle1', RightFinger3:'RightHandRing1', RightFinger4:'RightHandPinky1',
+      RightUpLeg:'RightUpLeg', RightLeg:'RightLeg', RightFoot:'RightFoot', RightToeBase:'RightToeBase'
+    },
+    cmu: {
+      Hips:'Hips', Spine:'LowerBack', Spine1:'Torso', Spine2:'Chest',
+      Neck:'Neck', Head:'Head',
+      LeftShoulder:'LeftCollar', LeftArm:'LeftShoulder', LeftForeArm:'LeftElbow', LeftHand:'LeftWrist',
+      LeftFingerBase:'LeftHand', LeftFinger0:'LeftFinger0', LeftFinger1:'LeftFinger1',
+      LeftFinger2:'LeftFinger2', LeftFinger3:'LeftFinger3', LeftFinger4:'LeftFinger4',
+      LeftUpLeg:'LeftHip', LeftLeg:'LeftKnee', LeftFoot:'LeftAnkle', LeftToeBase:'LeftToe',
+      RightShoulder:'RightCollar', RightArm:'RightShoulder', RightForeArm:'RightElbow', RightHand:'RightWrist',
+      RightFingerBase:'RightHand', RightFinger0:'RightFinger0', RightFinger1:'RightFinger1',
+      RightFinger2:'RightFinger2', RightFinger3:'RightFinger3', RightFinger4:'RightFinger4',
+      RightUpLeg:'RightHip', RightLeg:'RightKnee', RightFoot:'RightAnkle', RightToeBase:'RightToe'
+    },
+    rigify: {
+      Hips:'DEF-spine', Spine:'DEF-spine.001', Spine1:'DEF-spine.002', Spine2:'DEF-spine.003',
+      Neck:'DEF-spine.004', Head:'DEF-spine.005',
+      LeftShoulder:'DEF-shoulder.L', LeftArm:'DEF-upper_arm.L', LeftForeArm:'DEF-forearm.L', LeftHand:'DEF-hand.L',
+      LeftFingerBase:'DEF-palm.01.L', LeftFinger0:'DEF-thumb.01.L', LeftFinger1:'DEF-f_index.01.L',
+      LeftFinger2:'DEF-f_middle.01.L', LeftFinger3:'DEF-f_ring.01.L', LeftFinger4:'DEF-f_pinky.01.L',
+      LeftUpLeg:'DEF-thigh.L', LeftLeg:'DEF-shin.L', LeftFoot:'DEF-foot.L', LeftToeBase:'DEF-toe.L',
+      RightShoulder:'DEF-shoulder.R', RightArm:'DEF-upper_arm.R', RightForeArm:'DEF-forearm.R', RightHand:'DEF-hand.R',
+      RightFingerBase:'DEF-palm.01.R', RightFinger0:'DEF-thumb.01.R', RightFinger1:'DEF-f_index.01.R',
+      RightFinger2:'DEF-f_middle.01.R', RightFinger3:'DEF-f_ring.01.R', RightFinger4:'DEF-f_pinky.01.R',
+      RightUpLeg:'DEF-thigh.R', RightLeg:'DEF-shin.R', RightFoot:'DEF-foot.R', RightToeBase:'DEF-toe.R'
+    },
+    faceit: {
+      Hips:'hips', Spine:'spine.001', Spine1:'spine.002', Spine2:'spine.003',
+      Neck:'spine.004', Head:'head',
+      LeftShoulder:'shoulder.L', LeftArm:'upper_arm.L', LeftForeArm:'forearm.L', LeftHand:'hand.L',
+      LeftFingerBase:'palm.01.L', LeftFinger0:'thumb.01.L', LeftFinger1:'f_index.01.L',
+      LeftFinger2:'f_middle.01.L', LeftFinger3:'f_ring.01.L', LeftFinger4:'f_pinky.01.L',
+      LeftUpLeg:'thigh.L', LeftLeg:'shin.L', LeftFoot:'foot.L', LeftToeBase:'toe.L',
+      RightShoulder:'shoulder.R', RightArm:'upper_arm.R', RightForeArm:'forearm.R', RightHand:'hand.R',
+      RightFingerBase:'palm.01.R', RightFinger0:'thumb.01.R', RightFinger1:'f_index.01.R',
+      RightFinger2:'f_middle.01.R', RightFinger3:'f_ring.01.R', RightFinger4:'f_pinky.01.R',
+      RightUpLeg:'thigh.R', RightLeg:'shin.R', RightFoot:'foot.R', RightToeBase:'toe.R'
+    }
+  };
+
+  /* ---------- canonical rig bone list (used for procedural + mapping) ---------- */
+  const CANONICAL = [
+    'Hips','Spine','Spine1','Spine2','Neck','Head',
+    'LeftShoulder','LeftArm','LeftForeArm','LeftHand',
+    'LeftFingerBase','LeftFinger0','LeftFinger1','LeftFinger2','LeftFinger3','LeftFinger4',
+    'LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase',
+    'RightShoulder','RightArm','RightForeArm','RightHand',
+    'RightFingerBase','RightFinger0','RightFinger1','RightFinger2','RightFinger3','RightFinger4',
+    'RightUpLeg','RightLeg','RightFoot','RightToeBase'
+  ];
+
+  /* =========================================================
+     PROCEDURAL HUMANOID RIG
+     ========================================================= */
+  function buildProceduralRig(){
+    const mat = new THREE.MeshStandardMaterial({color:0x8899bb,roughness:.6,metalness:.1});
+    const jointMat = new THREE.MeshStandardMaterial({color:0x5eead4,roughness:.4,metalness:.2,emissive:0x113322});
+
+    const root = new THREE.Group(); root.name='RigRoot';
+
+    function bone(name,parent,offset){
+      const b=new THREE.Bone(); b.name=name; b.position.set(offset[0],offset[1],offset[2]);
+      if(parent) parent.add(b);
+      // small sphere visual
+      const jm=new THREE.Mesh(new THREE.SphereGeometry(.015,8,6),jointMat);
+      jm.name=name+'_vis'; b.add(jm);
+      return b;
+    }
+    function limb(name,parent,len,dir){
+      const b=new THREE.Bone(); b.name=name;
+      b.position.set(dir[0]*len,dir[1]*len,dir[2]*len);
+      parent.add(b);
+      const g=new THREE.CylinderGeometry(.008,.008,len,6);
+      g.translate(dir[0]*len/2,dir[1]*len/2,dir[2]*len/2);
+      const m=new THREE.Mesh(g,mat); m.name=name+'_vis'; b.add(m);
+      return b;
+    }
+
+    const hips     = bone('Hips',null,[0,1,0]);
+    const spine    = bone('Spine',hips,[0,.12,0]);
+    const spine1   = bone('Spine1',spine,[0,.12,0]);
+    const spine2   = bone('Spine2',spine1,[0,.12,0]);
+    const neck     = bone('Neck',spine2,[0,.1,0]);
+    const head     = bone('Head',neck,[0,.08,0]);
+    // head mesh
+    const headMesh=new THREE.Mesh(new THREE.SphereGeometry(.09,16,12),mat);
+    headMesh.position.set(0,.09,0); head.add(headMesh);
+
+    // torso mesh
+    const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.35,6,10),mat);
+    torso.position.set(0,.18,0); spine.add(torso);
+
+    // LEFT ARM
+    const lSh=bone('LeftShoulder',spine2,[.08,.08,0]);
+    const lArm=limb('LeftArm',lSh,.18,[1,0,0]);
+    const lFA=limb('LeftForeArm',lArm,.18,[1,0,0]);
+    const lH=bone('LeftHand',lFA,[.12,0,0]);
+    const lFB=bone('LeftFingerBase',lH,[.04,0,0]);
+    const lF0=limb('LeftFinger0',lH,.04,[0,-.5,-.5]); // thumb
+    const lF1=limb('LeftFinger1',lFB,.04,[1,0,0]);
+    const lF2=limb('LeftFinger2',lFB,.04,[1,.1,0]);
+    const lF3=limb('LeftFinger3',lFB,.04,[1,0,.1]);
+    const lF4=limb('LeftFinger4',lFB,.04,[1,0,-.1]);
+
+    // RIGHT ARM
+    const rSh=bone('RightShoulder',spine2,[-.08,.08,0]);
+    const rArm=limb('RightArm',rSh,.18,[-1,0,0]);
+    const rFA=limb('RightForeArm',rArm,.18,[-1,0,0]);
+    const rH=bone('RightHand',rFA,[-.12,0,0]);
+    const rFB=bone('RightFingerBase',rH,[-.04,0,0]);
+    const rF0=limb('RightFinger0',rH,.04,[0,-.5,.5]);
+    const rF1=limb('RightFinger1',rFB,.04,[-1,0,0]);
+    const rF2=limb('RightFinger2',rFB,.04,[-1,.1,0]);
+    const rF3=limb('RightFinger3',rFB,.04,[-1,0,.1]);
+    const rF4=limb('RightFinger4',rFB,.04,[-1,0,-.1]);
+
+    // LEFT LEG
+    const lUL=limb('LeftUpLeg',hips,.22,[.08,-1,0]);
+    const lL=limb('LeftLeg',lUL,.22,[0,-1,0]);
+    const lFt=bone('LeftFoot',lL,[0,-.08,.04]);
+    const lToe=limb('LeftToeBase',lFt,.06,[0,0,1]);
+    // foot mesh
+    const footL=new THREE.Mesh(new THREE.BoxGeometry(.06,.04,.12),mat);
+    footL.position.set(0,-.02,.03); lFt.add(footL);
+
+    // RIGHT LEG
+    const rUL=limb('RightUpLeg',hips,.22,[-.08,-1,0]);
+    const rL=limb('RightLeg',rUL,.22,[0,-1,0]);
+    const rFt=bone('RightFoot',rL,[0,-.08,.04]);
+    const rToe=limb('RightToeBase',rFt,.06,[0,0,1]);
+    const footR=new THREE.Mesh(new THREE.BoxGeometry(.06,.04,.12),mat);
+    footR.position.set(0,-.02,.03); rFt.add(footR);
+
+    const skeleton = new THREE.Skeleton([
+      hips,spine,spine1,spine2,neck,head,
+      lSh,lArm,lFA,lH,lFB,lF0,lF1,lF2,lF3,lF4,
+      rSh,rArm,rFA,rH,rFB,rF0,rF1,rF2,rF3,rF4,
+      lUL,lL,lFt,lToe, rUL,rL,rFt,rToe
+    ]);
+
+    root.add(hips);
+    return { root, skeleton, hips };
+  }
+
+  /* =========================================================
+     PROCEDURAL ANIMATIONS
+     ========================================================= */
+  function q(x,y,z){ // euler->quat
+    const e=new THREE.Euler(x,y,z); const q=new THREE.Quaternion().setFromEuler(e);
+    return [q.x,q.y,q.z,q.w];
+  }
+  function makeClip(name, duration, tracksBuilder){
+    const tracks = tracksBuilder();
+    return new THREE.AnimationClip(name, duration, tracks);
+  }
+  function quatTrack(boneName, times, quats){
+    return new THREE.QuaternionKeyframeTrack(boneName+'.quaternion', times, quats.flat());
+  }
+  function vecTrack(boneName, times, vals){
+    return new THREE.VectorKeyframeTrack(boneName+'.position', times, vals.flat());
+  }
+
+  function buildWalkClip(){
+    const dur=1.2;
+    const t=[0,.3,.6,.9,1.2];
+    return makeClip('Walk_Cycle',dur,()=>[
+      quatTrack('Hips',t,[q(0,0,0),q(0,.05,0),q(0,0,0),q(0,-.05,0),q(0,0,0)]),
+      quatTrack('LeftUpLeg',t,[q(.4,0,0),q(0,0,0),q(-.4,0,0),q(0,0,0),q(.4,0,0)]),
+      quatTrack('RightUpLeg',t,[q(-.4,0,0),q(0,0,0),q(.4,0,0),q(0,0,0),q(-.4,0,0)]),
+      quatTrack('LeftLeg',t,[q(-.3,0,0),q(-.8,0,0),q(-.1,0,0),q(-.4,0,0),q(-.3,0,0)]),
+      quatTrack('RightLeg',t,[q(-.1,0,0),q(-.4,0,0),q(-.3,0,0),q(-.8,0,0),q(-.1,0,0)]),
+      quatTrack('LeftArm',t,[q(-.3,0,0),q(0,0,0),q(.3,0,0),q(0,0,0),q(-.3,0,0)]),
+      quatTrack('RightArm',t,[q(.3,0,0),q(0,0,0),q(-.3,0,0),q(0,0,0),q(.3,0,0)]),
+      quatTrack('Spine',t,[q(0,0,0),q(0,.03,0),q(0,0,0),q(0,-.03,0),q(0,0,0)])
+    ]);
+  }
+  function buildRunClip(){
+    const dur=.8;
+    const t=[0,.2,.4,.6,.8];
+    return makeClip('Run_Cycle',dur,()=>[
+      quatTrack('Hips',t,[q(.1,0,0),q(.05,.06,0),q(.1,0,0),q(.05,-.06,0),q(.1,0,0)]),
+      vecTrack('Hips',t,[[0,1,0],[0,1.08,0],[0,1,0],[0,1.08,0],[0,1,0]]),
+      quatTrack('LeftUpLeg',t,[q(.7,0,0),q(-.1,0,0),q(-.6,0,0),q(-.1,0,0),q(.7,0,0)]),
+      quatTrack('RightUpLeg',t,[q(-.6,0,0),q(-.1,0,0),q(.7,0,0),q(-.1,0,0),q(-.6,0,0)]),
+      quatTrack('LeftLeg',t,[q(-.9,0,0),q(-.2,0,0),q(-1.1,0,0),q(-.2,0,0),q(-.9,0,0)]),
+      quatTrack('RightLeg',t,[q(-1.1,0,0),q(-.2,0,0),q(-.9,0,0),q(-.2,0,0),q(-1.1,0,0)]),
+      quatTrack('LeftArm',t,[q(-.7,0,0),q(0,0,0),q(.6,0,0),q(0,0,0),q(-.7,0,0)]),
+      quatTrack('RightArm',t,[q(.6,0,0),q(0,0,0),q(-.7,0,0),q(0,0,0),q(.6,0,0)]),
+      quatTrack('Spine',t,[q(.15,0,0),q(.1,.04,0),q(.15,0,0),q(.1,-.04,0),q(.15,0,0)])
+    ]);
+  }
+  function buildWaveClip(){
+    const dur=2.0;
+    const t=[0,.5,1,1.5,2];
+    return makeClip('Wave_Idle',dur,()=>[
+      quatTrack('RightArm',t,[q(0,0,-1.3),q(.1,0,-1.5),q(0,0,-1.3),q(-.1,0,-1.5),q(0,0,-1.3)]),
+      quatTrack('RightForeArm',t,[q(0,.4,0),q(0,-.4,0),q(0,.4,0),q(0,-.4,0),q(0,.4,0)]),
+      quatTrack('RightHand',t,[q(0,.3,0),q(0,-.3,0),q(0,.3,0),q(0,-.3,0),q(0,.3,0)]),
+      quatTrack('Hips',t,[q(0,0,0),q(0,.02,0),q(0,0,0),q(0,-.02,0),q(0,0,0)]),
+      quatTrack('Spine',t,[q(0,0,.03),q(0,0,0),q(0,0,.03),q(0,0,0),q(0,0,.03)])
+    ]);
+  }
+
+  /* =========================================================
+     BONE DISPLAY MODES
+     ========================================================= */
+  function clearBoneVis(){
+    if(state.skeletonHelper){ state.scene.remove(state.skeletonHelper); state.skeletonHelper=null; }
+    if(state.boneDisplayGroup){ state.scene.remove(state.boneDisplayGroup); state.boneDisplayGroup=null; }
+  }
+  function buildLineDisplay(){
+    const h=new THREE.SkeletonHelper(state.rigRoot);
+    h.material = new THREE.LineBasicMaterial({color:0x7c9cff,linewidth:2});
+    state.scene.add(h);
+    state.skeletonHelper=h;
+  }
+  function buildOctaDisplay(){
+    const group=new THREE.Group(); group.name='OctaBones';
+    const mat=new THREE.MeshStandardMaterial({color:0xff7ab6,roughness:.4,metalness:.3,emissive:0x330011});
+    state.rigRoot.traverse(o=>{
+      if(o.isBone && o.parent && o.parent.isBone){
+        const len=o.position.length();
+        if(len<.001) return;
+        const g=new THREE.OctahedronGeometry(.015,0);
+        g.scale(1,len/.03,1);
+        const m=new THREE.Mesh(g,mat);
+        // orient toward child
+        const dir=o.position.clone().normalize();
+        m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
+        m.position.copy(o.position).multiplyScalar(.5);
+        o.parent.add(m);
+        m.userData._octa=true;
+      }
+    });
+    state.boneDisplayGroup=group;
+  }
+  function buildSkinDisplay(){
+    // Soft procedural proxy: capsule-like mesh skinned to bones
+    const group=new THREE.Group(); group.name='SkinProxy';
+    const mat=new THREE.MeshStandardMaterial({color:0x5eead4,roughness:.7,metalness:0,transparent:true,opacity:.35,emissive:0x0a2020});
+    // Build a proxy mesh for torso + limbs
+    const bones=[]; const boneMap={};
+    state.rigRoot.traverse(o=>{ if(o.isBone){ boneMap[o.name]=o; bones.push(o); } });
+    if(bones.length===0) return;
+
+    // Simple proxy: capsule for each major limb
+    const parts=[
+      ['Spine',.12,.35],['LeftArm',.03,.18],['LeftForeArm',.03,.18],
+      ['RightArm',.03,.18],['RightForeArm',.03,.18],
+      ['LeftUpLeg',.05,.22],['LeftLeg',.04,.22],
+      ['RightUpLeg',.05,.22],['RightLeg',.04,.22]
+    ];
+    parts.forEach(([bn,r,h])=>{
+      const b=boneMap[bn]; if(!b) return;
+      const g=new THREE.CapsuleGeometry(r,h,4,8);
+      g.translate(0,h/2,0);
+      const m=new THREE.Mesh(g,mat);
+      b.add(m); m.userData._skin=true;
+    });
+    state.boneDisplayGroup=group;
+  }
+
+  function refreshBoneDisplay(){
+    clearBoneVis();
+    if(!state.rigRoot) return;
+    if(state.boneDisplay==='line') buildLineDisplay();
+    else if(state.boneDisplay==='octa') buildOctaDisplay();
+    else if(state.boneDisplay==='skin') buildSkinDisplay();
+  }
+
+  /* =========================================================
+     SCENE SETUP
+     ========================================================= */
+  function initScene(){
+    const vp=document.getElementById('viewport');
+    const scene=new THREE.Scene();
+    scene.background=new THREE.Color(0x0b0d10);
+    scene.fog=new THREE.Fog(0x0b0d10,8,20);
+
+    const camera=new THREE.PerspectiveCamera(45,vp.clientWidth/vp.clientHeight,.01,100);
+    camera.position.set(1.5,1.6,2.5);
+
+    const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+    renderer.setSize(vp.clientWidth,vp.clientHeight);
+    renderer.outputEncoding=THREE.sRGBEncoding;
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled=true;
+    vp.appendChild(renderer.domElement);
+
+    const controls=new THREE.OrbitControls(camera,renderer.domElement);
+    controls.target.set(0,1,0); controls.enableDamping=true; controls.dampingFactor=.08;
+    controls.update();
+
+    // Lights
+    scene.add(new THREE.HemisphereLight(0xbcc7ff,0x20242c,.6));
+    const key=new THREE.DirectionalLight(0xffffff,.9);
+    key.position.set(3,5,2); key.castShadow=true; scene.add(key);
+    const rim=new THREE.DirectionalLight(0x7c9cff,.4);
+    rim.position.set(-3,3,-2); scene.add(rim);
+
+    // Floor
+    const floor=new THREE.Mesh(
+      new THREE.CircleGeometry(6,48),
+      new THREE.MeshStandardMaterial({color:0x111418,roughness:1,metalness:0})
+    );
+    floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+
+    // Grid
+    const grid=new THREE.GridHelper(10,20,0x2a3244,0x1a2030);
+    grid.position.y=.001; scene.add(grid);
+
+    state.scene=scene; state.camera=camera; state.renderer=renderer; state.controls=controls; state.gridHelper=grid;
+
+    window.addEventListener('resize',()=>{
+      camera.aspect=vp.clientWidth/vp.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(vp.clientWidth,vp.clientHeight);
+    });
+
+    (function loop(){
+      requestAnimationFrame(loop);
+      const dt=state.clock.getDelta();
+      if(state.mixer && state.playing){ state.mixer.update(dt*state.speed); }
+      state.controls.update();
+      renderer.render(scene,camera);
+    })();
+  }
+
+  /* =========================================================
+     RIG LOADING
+     ========================================================= */
+  function attachRig(root, sourceName='Demo'){
+    // clear previous
+    if(state.rigRoot){ state.scene.remove(state.rigRoot); }
+    state.clips=[]; state.actions={};
+    if(state.mixer){ state.mixer.stopAllAction(); state.mixer=null; }
+
+    state.rigRoot=root;
+    state.scene.add(root);
+    applyTransforms();
+
+    // find skeleton
+    let skel=null;
+    root.traverse(o=>{ if(o.isSkinnedMesh && !skel) skel=o.skeleton; });
+    if(!skel){
+      // procedural case: build skeleton from bones
+      const bones=[]; root.traverse(o=>{ if(o.isBone) bones.push(o); });
+      if(bones.length) skel=new THREE.Skeleton(bones);
+    }
+    state.skeleton=skel;
+
+    // Add default clips
+    addClip(buildWalkClip(), sourceName+' / Walk_Cycle');
+    addClip(buildRunClip(), sourceName+' / Run_Cycle');
+    addClip(buildWaveClip(), sourceName+' / Wave_Idle');
+
+    refreshBoneDisplay();
+    refreshClipList();
+    refreshBoneMapUI();
+    document.getElementById('boneCount').textContent=countBones();
+    document.getElementById('overlay').style.display='none';
+  }
+
+  function countBones(){
+    let n=0; if(state.rigRoot) state.rigRoot.traverse(o=>{ if(o.isBone) n++; });
+    return n;
+  }
+
+  function applyTransforms(){
+    if(!state.rigRoot) return;
+    const t=state.transforms;
+    // reset
+    state.rigRoot.rotation.set(0,0,0);
+    state.rigRoot.scale.set(1,1,1);
+    state.rigRoot.position.set(0,0,0);
+
+    // up axis
+    if(t.upAxis==='Z') state.rigRoot.rotation.x=-Math.PI/2;
+    // manual x rot
+    state.rigRoot.rotation.x += (t.xRot*Math.PI/180);
+    // scale
+    state.rigRoot.scale.setScalar(t.scale);
+
+    // floor align
+    if(t.floor){
+      const box=new THREE.Box3().setFromObject(state.rigRoot);
+      state.rigRoot.position.y -= box.min.y;
+    }
+  }
+
+  /* =========================================================
+     CLIP MANAGEMENT
+     ========================================================= */
+  function addClip(clip, label){
+    // ensure tracks target existing bones
+    state.clips.push({ name:label, clip, source:'internal' });
+    if(!state.mixer){
+      // create mixer on rigRoot using a dummy skinned mesh if needed
+      state.mixer=new THREE.AnimationMixer(state.rigRoot);
+    }
+    const action=state.mixer.clipAction(clip);
+    action.clampWhenFinished=true;
+    action.loop=THREE.LoopRepeat;
+    state.actions[label]=action;
+    if(state.clips.length===1) playClip(label);
+  }
+  function removeClip(label){
+    const i=state.clips.findIndex(c=>c.name===label);
+    if(i<0) return;
+    state.clips.splice(i,1);
+    const a=state.actions[label];
+    if(a){ a.stop(); delete state.actions[label]; }
+    if(state.currentClip && state.currentClip.name===label){
+      state.currentClip=null; state.currentAction=null;
+      if(state.clips.length) playClip(state.clips[0].name);
+    }
+    refreshClipList();
+  }
+  function playClip(label){
+    if(state.currentAction) state.currentAction.fadeOut(.2);
+    const a=state.actions[label]; if(!a) return;
+    a.reset().fadeIn(.2).play();
+    state.currentClip=state.clips.find(c=>c.name===label).clip;
+    state.currentAction=a;
+    refreshClipList();
+    updateTimeline();
+  }
+  function refreshClipList(){
+    const el=document.getElementById('clipList');
+    el.innerHTML='';
+    document.getElementById('clipCount').textContent=`(${state.clips.length})`;
+    state.clips.forEach(c=>{
+      const row=document.createElement('div');
+      row.className='list-item'+(state.currentClip===c.clip?' active':'');
+      row.innerHTML=`
+        <div class="flex-1 text-[11px] truncate">${c.name}</div>
+        <span class="tag">${c.source==='internal'?'built-in':'imported'}</span>
+        <button class="text-gray-500 hover:text-red-400 text-xs" title="Delete">✕</button>`;
+      row.addEventListener('click',(e)=>{
+        if(e.target.tagName==='BUTTON'){ removeClip(c.name); return; }
+        playClip(c.name);
+      });
+      el.appendChild(row);
+    });
+  }
+
+  /* =========================================================
+     TIMELINE
+     ========================================================= */
+  function updateTimeline(){
+    if(!state.currentClip){ return; }
+    const dur=state.currentClip.duration;
+    document.getElementById('timeDur').textContent=dur.toFixed(2)+'s';
+  }
+  function tickTimeline(){
+    if(state.currentAction && state.currentClip){
+      const t=state.currentAction.time % state.currentClip.duration;
+      document.getElementById('scrub').value=t/state.currentClip.duration;
+      document.getElementById('timeNow').textContent=t.toFixed(2)+'s';
+    }
+    requestAnimationFrame(tickTimeline);
+  }
+
+  /* =========================================================
+     FILE LOADING
+     ========================================================= */
+  function loadFile(file){
+    const t0=performance.now();
+    const ext=file.name.split('.').pop().toLowerCase();
+    const url=URL.createObjectURL(file);
+    const setStatus=(t)=>{ document.getElementById('statusText').textContent=t; };
+    setStatus('Loading '+file.name+'…');
+
+    const onDone=(root,clips)=>{
+      state.stats.load=(performance.now()-t0)/1000;
+      document.getElementById('statLoad').textContent=state.stats.load.toFixed(2)+'s';
+      if(!state.rigRoot){
+        attachRig(root,file.name);
+      } else {
+        // append as clip(s)
+        clips.forEach((cl,i)=>addClip(cl, file.name+' / '+(cl.name||('Clip'+(i+1)))));
+        refreshClipList();
+      }
+      setStatus('Ready');
+      URL.revokeObjectURL(url);
+    };
+    const onErr=(e)=>{ console.error(e); setStatus('Error: '+e.message); URL.revokeObjectURL(url); };
+
+    if(ext==='glb'||ext==='gltf'){
+      const loader=new THREE.GLTFLoader();
+      loader.load(url,(gltf)=>{
+        const root=gltf.scene;
+        const clips=gltf.animations||[];
+        // retarget clip track names to canonical if needed
+        retargetClipsToCanonical(clips);
+        onDone(root, clips.length?clips:[]);
+      },undefined,onErr);
+    } else if(ext==='fbx'){
+      const loader=new THREE.FBXLoader();
+      loader.load(url,(obj)=>{
+        const clips=obj.animations||[];
+        retargetClipsToCanonical(clips);
+        onDone(obj, clips);
+      },undefined,onErr);
+    } else if(ext==='bvh'){
+      const loader=new THREE.BVHLoader();
+      loader.load(url,(result)=>{
+        const root=result.skeleton.bones[0];
+        // wrap in group
+        const g=new THREE.Group(); g.add(root);
+        // BVHLoader returns clip
+        const clip=result.clip;
+        // rename tracks to canonical if possible
+        retargetClipsToCanonical([clip]);
+        onDone(g,[clip]);
+      },undefined,onErr);
+    } else {
+      onErr(new Error('Unsupported: '+ext));
+    }
+  }
+
+  /* =========================================================
+     RETARGETING / RENAME
+     ========================================================= */
+  function detectPresetFromBoneNames(names){
+    // score each preset by how many of its values appear in names
+    let best={name:'mixamo',score:0};
+    for(const [pn,map] of Object.entries(PRESETS)){
+      let s=0;
+      for(const v of Object.values(map)){ if(names.includes(v)) s++; }
+      if(s>best.score) best={name:pn,score:s};
+    }
+    return best.name;
+  }
+  function buildAutoMapFromPreset(presetName, availableBones){
+    const map={};
+    const preset=PRESETS[presetName];
+    // canonical -> presetName
+    for(const canon of CANONICAL){
+      const pname=preset[canon];
+      if(availableBones.includes(pname)) map[canon]=pname;
+    }
+    return map;
+  }
+  function retargetClipsToCanonical(clips){
+    // If clip tracks use preset names, rename to canonical for internal mixing
+    // (We keep originals and create canonical aliases by renaming track names)
+    if(!state.rigRoot) return;
+    const bones=[]; state.rigRoot.traverse(o=>{ if(o.isBone) bones.push(o.name); });
+    const detected=detectPresetFromBoneNames(bones);
+    state.preset=detected;
+    highlightPreset(detected);
+    // Build map canonical -> actual
+    state.boneMap=buildAutoMapFromPreset(detected,bones);
+    // Rename clip tracks from preset -> canonical so they play on the rig
+    clips.forEach(clip=>{
+      clip.tracks.forEach(tr=>{
+        // tr.name like "Hips.quaternion"
+        const [bn,prop]=tr.name.split('.');
+        // find canonical whose preset-name equals bn
+        for(const [canon,pname] of Object.entries(state.boneMap)){
+          if(pname===bn){ tr.name=canon+'.'+prop; break; }
+        }
+      });
+    });
+  }
+
+  function applyManualRetarget(){
+    const t0=performance.now();
+    // For each manual mapping row, rename tracks in all clips
+    const rows=document.querySelectorAll('#boneMapList .bone-row');
+    const newMap={};
+    rows.forEach(r=>{
+      const canon=r.dataset.canon;
+      const target=r.querySelector('input').value.trim();
+      if(target) newMap[canon]=target;
+    });
+    // Reverse: target (source file name) -> canonical
+    const rev={};
+    for(const [canon,src] of Object.entries(newMap)) rev[src]=canon;
+
+    // rename tracks in all clips
+    state.clips.forEach(c=>{
+      c.clip.tracks.forEach(tr=>{
+        const [bn,prop]=tr.name.split('.');
+        if(rev[bn]) tr.name=rev[bn]+'.'+prop;
+      });
+    });
+    state.boneMap=newMap;
+    state.stats.retarget=(performance.now()-t0)/1000;
+    document.getElementById('statRetarget').textContent=state.stats.retarget.toFixed(2)+'s';
+  }
+
+  function refreshBoneMapUI(){
+    const el=document.getElementById('boneMapList');
+    el.innerHTML='';
+    const bones=[]; if(state.rigRoot) state.rigRoot.traverse(o=>{ if(o.isBone) bones.push(o.name); });
+    const preset=PRESETS[state.preset]||PRESETS.mixamo;
+    CANONICAL.forEach(canon=>{
+      const row=document.createElement('div');
+      row.className='bone-row';
+      row.dataset.canon=canon;
+      const current=state.boneMap[canon]||preset[canon]||'';
+      row.innerHTML=`
+        <span class="text-gray-400 truncate" title="${canon}">${canon}</span>
+        <input type="text" value="${current}" placeholder="source bone"/>`;
+      el.appendChild(row);
+    });
+  }
+  function highlightPreset(name){
+    document.querySelectorAll('[data-preset]').forEach(b=>{
+      b.classList.toggle('active', b.dataset.preset===name);
+    });
+  }
+
+  /* =========================================================
+     EXPORT
+     ========================================================= */
+  function exportGLB(){
+    if(!state.rigRoot){ alert('Load a rig first.'); return; }
+    const exporter=new THREE.GLTFExporter();
+    // combine all clips into animations array
+    const animations = state.clips.map(c=>c.clip);
+    exporter.parse(state.rigRoot,(result)=>{
+      const blob=new Blob([result],{type:'model/gltf-binary'});
+      downloadBlob(blob,'motionbridge_bundle.glb');
+    },{binary:true, animations});
+  }
+  function exportBVH(){
+    if(!state.currentClip){ alert('No active clip.'); return; }
+    const bvh=clipToBVH(state.currentClip);
+    downloadBlob(new Blob([bvh],{type:'text/plain'}),'motionbridge_clip.bvh');
+  }
+  function exportJSON(){
+    const data={
+      generated:new Date().toISOString(),
+      clips:state.clips.map(c=>({name:c.name,duration:c.clip.duration,tracks:c.clip.tracks.length})),
+      boneMap:state.boneMap,
+      preset:state.preset,
+      transforms:state.transforms
+    };
+    downloadBlob(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),'motionbridge_meta.json');
+  }
+  function clipToBVH(clip){
+    const bones=[]; state.rigRoot.traverse(o=>{ if(o.isBone) bones.push(o); });
+    if(!bones.length) return '';
+    const root=bones[0];
+    let out='HIERARCHY\n';
+    function writeBone(b,indent){
+      const pad='  '.repeat(indent);
+      out+=pad+(indent?'JOINT ':'ROOT ')+b.name+'\n';
+      out+=pad+'{\n';
+      out+=pad+'  OFFSET '+b.position.x.toFixed(4)+' '+b.position.y.toFixed(4)+' '+b.position.z.toFixed(4)+'\n';
+      out+=pad+'  CHANNELS 3 Xrotation Yrotation Zrotation\n';
+      const kids=b.children.filter(c=>c.isBone);
+      if(kids.length){ kids.forEach(k=>writeBone(k,indent+1)); }
+      else {
+        out+=pad+'  End Site\n'+pad+'  {\n'+pad+'    OFFSET 0 0.5 0\n'+pad+'  }\n';
+      }
+      out+=pad+'}\n';
+    }
+    writeBone(root,0);
+
+    // Motion
+    const dur=clip.duration; const fps=30; const frames=Math.max(1,Math.round(dur*fps));
+    out+='MOTION\n';
+    out+='Frames: '+frames+'\n';
+    out+='Frame Time: '+(1/fps).toFixed(6)+'\n';
+
+    // sample each frame
+    const mixer=new THREE.AnimationMixer(state.rigRoot);
+    const action=mixer.clipAction(clip); action.play();
+    const tmp=new THREE.Euler();
+    for(let f=0;f<frames;f++){
+      mixer.setTime(f/fps);
+      const row=[];
+      bones.forEach(b=>{
+        tmp.setFromQuaternion(b.quaternion);
+        row.push((tmp.x*180/Math.PI).toFixed(4),(tmp.y*180/Math.PI).toFixed(4),(tmp.z*180/Math.PI).toFixed(4));
+      });
+      out+=row.join(' ')+'\n';
+    }
+    mixer.stopAllAction();
+    return out;
+  }
+  function downloadBlob(blob,name){
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download=name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }
+
+  /* =========================================================
+     UI WIRING
+     ========================================================= */
+  function wireUI(){
+    // Drop zone
+    const dz=document.getElementById('dropZone');
+    const fi=document.getElementById('fileInput');
+    dz.addEventListener('click',()=>fi.click());
+    fi.addEventListener('change',e=>{ [...e.target.files].forEach(loadFile); fi.value=''; });
+    ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('drop-active');}));
+    ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drop-active');}));
+    dz.addEventListener('drop',e=>{ [...e.dataTransfer.files].forEach(loadFile); });
+    // also allow drop on viewport
+    const vp=document.getElementById('viewport');
+    vp.addEventListener('dragover',e=>e.preventDefault());
+    vp.addEventListener('drop',e=>{ e.preventDefault(); [...e.dataTransfer.files].forEach(loadFile); });
+
+    document.getElementById('btnLoadDemo').addEventListener('click',()=>{
+      const {root}=buildProceduralRig();
+      attachRig(root,'DemoRig');
+    });
+    document.getElementById('btnAppend').addEventListener('click',()=>fi.click());
+
+    // Export
+    document.getElementById('btnExportGLB').addEventListener('click',exportGLB);
+    document.getElementById('btnExportBVH').addEventListener('click',exportBVH);
+    document.getElementById('btnExportJSON').addEventListener('click',exportJSON);
+
+    // Bone display
+    document.querySelectorAll('[data-bone]').forEach(b=>{
+      b.addEventListener('click',()=>{
+        document.querySelectorAll('[data-bone]').forEach(x=>x.classList.remove('active'));
+        b.classList.add('active');
+        state.boneDisplay=b.dataset.bone;
+        refreshBoneDisplay();
+      });
+    });
+
+    // Presets
+    document.querySelectorAll('[data-preset]').forEach(b=>{
+      b.addEventListener('click',()=>{
+        state.preset=b.dataset.preset;
+        highlightPreset(state.preset);
+        const bones=[]; if(state.rigRoot) state.rigRoot.traverse(o=>{ if(o.isBone) bones.push(o.name); });
+        state.boneMap=buildAutoMapFromPreset(state.preset,bones);
+        refreshBoneMapUI();
+      });
+    });
+    document.getElementById('btnApplyRetarget').addEventListener('click',applyManualRetarget);
+
+    // Toggles
+    document.getElementById('chkSkel').addEventListener('change',e=>{
+      if(state.skeletonHelper) state.skeletonHelper.visible=e.target.checked;
+    });
+    document.getElementById('chkGrid').addEventListener('change',e=>{ state.gridHelper.visible=e.target.checked; });
+
+    // Transforms
+    document.getElementById('upAxis').addEventListener('change',e=>{ state.transforms.upAxis=e.target.value; applyTransforms(); });
+    document.getElementById('chkFloor').addEventListener('change',e=>{ state.transforms.floor=e.target.checked; applyTransforms(); });
+    document.querySelectorAll('[data-xrot]').forEach(b=>{
+      b.addEventListener('click',()=>{ state.transforms.xRot=parseFloat(b.dataset.xrot); applyTransforms(); });
+    });
+    document.getElementById('scaleSlider').addEventListener('input',e=>{
+      state.transforms.scale=parseFloat(e.target.value);
+      document.getElementById('scaleVal').textContent=state.transforms.scale.toFixed(2)+'x';
+      applyTransforms();
+    });
+
+    // Playback
+    const playBtn=document.getElementById('btnPlay');
+    const togglePlay=()=>{
+      state.playing=!state.playing;
+      playBtn.textContent=state.playing?'❚❚':'▶';
+    };
+    playBtn.addEventListener('click',togglePlay);
+    document.getElementById('btnStop').addEventListener('click',()=>{
+      state.playing=false; playBtn.textContent='▶';
+      if(state.currentAction){ state.currentAction.time=0; }
+    });
+    document.getElementById('scrub').addEventListener('input',e=>{
+      if(state.currentAction && state.currentClip){
+        state.currentAction.time=parseFloat(e.target.value)*state.currentClip.duration;
+      }
+    });
+    document.getElementById('speedSel').addEventListener('change',e=>{
+      state.speed=parseFloat(e.target.value);
+    });
+    window.addEventListener('keydown',e=>{
+      if(e.code==='Space' && e.target.tagName!=='INPUT'){ e.preventDefault(); togglePlay(); }
+    });
+
+    tickTimeline();
+  }
+
+  /* =========================================================
+     BOOT
+     ========================================================= */
+  function boot(){
+    initScene();
+    wireUI();
+    // auto-load demo rig
+    const {root}=buildProceduralRig();
+    attachRig(root,'DemoRig');
+  }
+
+  return { boot };
+})();
+
+window.addEventListener('DOMContentLoaded', MB.boot);
+</script>
+</body>
+</html>
