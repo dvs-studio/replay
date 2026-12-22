@@ -124,7 +124,7 @@ fun AnimatedImagePreview(
             image.scaleType = scaleType
             val sourceKey = source.toString()
             val tagState = image.tag as? String
-            if (tagState == null || !tagState.startsWith(sourceKey)) {
+            if (tagState == null || tagState.substringBefore("|") != sourceKey) {
                 (image.drawable as? Animatable)?.stop()
                 image.setImageDrawable(null)
                 image.tag = "$sourceKey|loading"
