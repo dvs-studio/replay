@@ -61,3 +61,10 @@ Verify Apache httpd version, APR versions, source checksums and enabled modules.
 ## Performance
 
 Test low/mid/high memory devices, very large media, high-res image, dense mesh, huge folders, backgrounding, thermal throttling and onTrimMemory. Record heap/native heap, GPU resources, time-to-first-preview and cancel latency. No arbitrary small cap may reject a supported file; handle OS/device resource failures gracefully.
+
+
+## CI result — 22 December 2026
+
+- UMP Pro Android workflow run #15 (run ID `50956029949`) completed successfully: toolchain setup, native validation, unit tests, lint, Release alignment, random signing, signature verification and artifact upload all passed.
+- The initial retry had exposed an Android lint thread-contract issue in `AnimatedImagePreview.kt`; this was corrected by moving decoding to `Dispatchers.IO` and keeping view updates on the Android UI thread. The successful run includes that repair.
+- Device/emulator visual checks, animated playback lifecycle checks and physical GLES preview checks must still be performed separately.
