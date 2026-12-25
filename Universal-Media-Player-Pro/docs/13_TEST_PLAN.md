@@ -44,6 +44,13 @@ MP4/H.264/AAC, MP4/H.265, WebM/VP9/Opus, MKV, AVI, MOV, OGG/OGV, 3GP and represe
 
 Test simultaneous animated video tiles with shared scheduler; no player per tile. Audio covers art present/absent, waveform-with-art, waveform-only tile, full seekable waveform, long track streaming extraction and cancellation.
 
+## 360° panorama
+
+- Open an equirectangular 2:1 JPEG/PNG/WebP through the ordinary image viewer's explicit 360° action.
+- Verify full wrap at the horizontal seam, correct top/bottom orientation, aspect ratio, drag rotation, pinch and toolbar zoom, reset, portrait/landscape resize, pause/resume, context recreation and repeated open/close memory cleanup.
+- Confirm the quaternion camera remains stable when looking across both poles and through repeated full rotations; no Euler polar-axis gimbal lock is permitted.
+- Test very large panorama decode and graceful texture-size fallback on low-memory devices.
+
 ## 3D
 
 Fixtures: GLB, glTF with relative PNG/JPEG, OBJ+MTL, OBJ with missing MTL, MTL maps, alternate texture folders, STL, PLY colors/normals, FBX binary/ASCII, BVH, 3DS, LWO/LWS, DAE, AMF, USD, USDZ, 3DM.
