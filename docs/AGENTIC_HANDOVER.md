@@ -131,3 +131,25 @@ Pending root phases:
   - Full Three.js r149 model pipeline in `Android/site/index.html` (`DRACOLoader`, `KTX2Loader`, `MeshoptDecoder`, `RoomEnvironment`, octahedral bone overlay, `debounce()`, `syncCapabilityControls()`, `Dialogs.restoreSession()`).
 - CI script checks and DOM harness checks run locally; Gradle APK build and hardware verification run via `.github/workflows/build-android.yml` and physical Android devices.
 
+
+
+## Repository boundary — Others/ is a separate system (mandatory user approval)
+
+**Hard exclusion rule for all agents and contributors:** The top-level `Others/` directory is a separate, independent system and is outside the Universal Media Player / Replay project work by default. It currently contains two standalone web applications. Do not treat those applications as UMP Pro modules, dependencies, examples to be merged, or source material for this task.
+
+- Do not open, inspect, read, search within, execute, build, test, edit, rename, move, delete, copy, reorganize, or otherwise touch any file or subdirectory under `Others/` unless the user has first given explicit confirmation for that specific work.
+- Do not modify the `Others/` directory itself, its contents, or its internal documentation as part of routine repository audits, PLY work, HTML viewer work, cleanup, refactoring, dependency updates, or agent handoff.
+- If a task appears to require information or code from `Others/`, stop before accessing it and ask the user for permission. Do not infer permission from a general request to work on Replay or from permission to update files elsewhere in the repository.
+- Work may continue in the rest of the repository, including the root UMP Pro applications, `Android/`, `JS/`, `tools/`, `docs/` and workflows, provided the specific task authorizes those areas.
+- The two standalone applications under `Others/` remain independent products. Their status, architecture and implementation must not be changed or conflated with UMP Pro unless the user explicitly authorizes a separate task.
+- Every future agent handoff and implementation prompt must repeat this boundary prominently and require a pause plus explicit user confirmation before any access to `Others/`.
+
+This exclusion is persistent and overrides broad instructions such as “audit the whole repository”, “check all projects”, or “update everything”. When in doubt, exclude `Others/` and ask first.
+
+## Current UMP Pro workstream — HTML preview and PLY parity (2026-12-25)
+
+Scope is the UMP Pro project outside `Others/` only. The Android HTML opening path already has a random-port, loopback-only HTTP server serving a selected SAF tree, GET/HEAD, MIME types and single byte ranges; it currently hands the URL to an external browser and does not provide the requested integrated in-app browser toolbar/responsive preview UI. Do not describe the localhost server as wholly unimplemented. The next task is to audit and complete the lightweight integrated WebView experience, including MHTML handling, HTML/HTM-related server-origin interpretation, standard back/forward/reload controls, URL display/navigation, responsive mode, custom device templates, multi-view, and touch pan/zoom/handle controls. Keep this WebView lightweight and isolated from native image/audio/video/360/3D viewers.
+
+PLY work is a separate but concurrent UMP Pro requirement: inspect the PLY-to-GLB converter's previewer algorithm outside `Others/`, identify the reusable PLY parsing/preview behavior, and port/adapt it into the three authorized UMP Pro project targets outside `Others/` (desktop/root app, standalone build, and Android app as applicable). Preserve each target's architecture and generated-build rules; do not copy converter UI wholesale or alter converter behavior unless separately authorized. Validate PLY geometry, vertex colours, normals, binary and ASCII variants, large-file handling, and resource cleanup. Keep the main and generated standalone builds synchronized through their builders.
+
+For this workstream, first audit current source and docs, identify incomplete or contradictory operations, report verified status, then implement only in the authorized paths. Update the relevant handoff/implementation/bookmark/changelog documents after code work and report CI versus physical-device verification honestly.
