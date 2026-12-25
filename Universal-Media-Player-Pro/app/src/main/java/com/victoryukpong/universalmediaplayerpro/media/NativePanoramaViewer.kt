@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ import kotlin.math.max
  * Uses a GLES2 full-screen ray shader and a unit quaternion camera; it is deliberately
  * independent of the native 3D model/HDRI renderer.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NativePanoramaViewerScreen(entry: FileEntry, onBack: () -> Unit) {
     val context = LocalContext.current
