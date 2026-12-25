@@ -36,16 +36,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.victoryukpong.universalmediaplayerpro.model.FileEntry
-import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
-import kotlin.math.PI
 import kotlin.math.max
-import kotlin.math.min
 
 /**
  * Native equirectangular 360° image viewer.
@@ -123,6 +120,7 @@ fun NativePanoramaViewerScreen(entry: FileEntry, onBack: () -> Unit) {
 }
 
 private class PanoramaGlSurfaceView(context: Context) : GLSurfaceView(context) {
+    private val appContext = context.applicationContext
     private val worker = Executors.newSingleThreadExecutor()
     private val generation = AtomicInteger(0)
     private var currentUri: Uri? = null
@@ -161,7 +159,7 @@ private class PanoramaGlSurfaceView(context: Context) : GLSurfaceView(context) {
         worker.execute {
             val bitmap = runCatching {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                appContext.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("Image dimensions are unavailable.")
                 var sample = 1
                 while (max(bounds.outWidth, bounds.outHeight) / sample > MAX_TEXTURE_EDGE) sample *= 2
@@ -257,8 +255,12 @@ private class PanoramaRenderer(private val onContextReady: () -> Unit) : GLSurfa
     private var qw = 0.70710677f
 
     private val vertices = floatArrayOf(
-        -1f, -1f, 1f, -1f, -1f, 1f,
-        -1f, 1f, 1f, -1f, 1f, 1f
+        -1f, -1f, 0f, 1f,
+         1f, -1f, 1f, 1f,
+        -1f,  1f, 0f, 0f,
+        -1f,  1f, 0f, 0f,
+         1f, -1f, 1f, 1f,
+         1f,  1f, 1f, 0f
     )
     private val vertexBuffer = ByteBuffer.allocateDirect(vertices.size * 4)
         .order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(vertices); position(0) }
@@ -274,7 +276,6 @@ private class PanoramaRenderer(private val onContextReady: () -> Unit) : GLSurfa
         tanFovLocation = GLES20.glGetUniformLocation(program, "uTanHalfFov")
         orientationLocation = GLES20.glGetUniformLocation(program, "uOrientation")
         textureLocation = GLES20.glGetUniformLocation(program, "uPanorama")
-        GLES20.glGenTextures(1, intArrayOf(0), 0)
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         texture = ids[0]
@@ -298,10 +299,10 @@ private class PanoramaRenderer(private val onContextReady: () -> Unit) : GLSurfa
         GLES20.glUseProgram(program)
         vertexBuffer.position(0)
         GLES20.glEnableVertexAttribArray(positionLocation)
-        GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 0, vertexBuffer)
+        GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
         vertexBuffer.position(2)
         GLES20.glEnableVertexAttribArray(uvLocation)
-        GLES20.glVertexAttribPointer(uvLocation, 2, GLES20.GL_FLOAT, false, 0, vertexBuffer)
+        GLES20.glVertexAttribPointer(uvLocation, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
         GLES20.glUniform1f(aspectLocation, width.toFloat() / height.toFloat())
         GLES20.glUniform1f(tanFovLocation, kotlin.math.tan(Math.toRadians(fov.toDouble() / 2.0)).toFloat())
         GLES20.glUniform4f(orientationLocation, qx, qy, qz, qw)
