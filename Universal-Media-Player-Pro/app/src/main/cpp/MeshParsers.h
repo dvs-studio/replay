@@ -19,6 +19,7 @@ ParseResult parseModelByExtension(
 ParseResult parseStl(const uint8_t* data, size_t size);
 ParseResult parseObj(const std::string& objText, const std::string& mtlText = "");
 ParseResult parsePlyAscii(const std::string& plyText);
+ParseResult parsePly(const uint8_t* data, size_t size);
 ParseResult parseGltfOrGlb(const uint8_t* data, size_t size, bool isGlb);
 ParseResult parseBvh(const std::string& bvhText);
 

@@ -571,101 +571,446 @@ ParseResult parseObj(const std::string& objText, const std::string& mtlText) {
     return result;
 }
 
-ParseResult parsePlyAscii(const std::string& plyText) {
-    ParseResult result;
-    result.scene.formatLabel = "PLY (ASCII)";
-    std::istringstream iss(plyText);
-    std::string line;
-    size_t vertexCount = 0;
-    size_t faceCount = 0;
-    std::vector<std::string> vertProps;
-    bool inVertex = false;
-    bool headerDone = false;
+namespace {
+struct PlyProperty {
+    std::string name;
+    std::string scalarType;
+    std::string countType;
+    std::string valueType;
+    bool isList = false;
+};
+struct PlyElement {
+    std::string name;
+    size_t count = 0;
+    std::vector<PlyProperty> properties;
+};
 
-    while (std::getline(iss, line)) {
-        line = trim(line);
-        if (line.empty()) continue;
-        if (line.rfind("format binary", 0) == 0) {
-            result.error = "Binary PLY is not yet implemented in the native parser; ASCII PLY is supported.";
-            return result;
+size_t plyScalarSize(const std::string& type) {
+    if (type == "char" || type == "int8" || type == "int8_t" ||
+        type == "uchar" || type == "uint8" || type == "uint8_t") return 1;
+    if (type == "short" || type == "int16" || type == "int16_t" ||
+        type == "ushort" || type == "uint16" || type == "uint16_t") return 2;
+    if (type == "int" || type == "int32" || type == "int32_t" ||
+        type == "uint" || type == "uint32" || type == "uint32_t" ||
+        type == "float" || type == "float32") return 4;
+    if (type == "double" || type == "float64") return 8;
+    return 0;
+}
+
+bool plyTypeIsSigned(const std::string& type) {
+    return type == "char" || type == "int8" || type == "int8_t" ||
+           type == "short" || type == "int16" || type == "int16_t" ||
+           type == "int" || type == "int32" || type == "int32_t";
+}
+
+bool plyTypeIsFloat(const std::string& type) {
+    return type == "float" || type == "float32" || type == "double" || type == "float64";
+}
+
+bool plyReadBinaryScalar(
+    const uint8_t*& cursor,
+    const uint8_t* end,
+    const std::string& type,
+    bool bigEndian,
+    double& out
+) {
+    const size_t bytes = plyScalarSize(type);
+    if (bytes == 0 || static_cast<size_t>(end - cursor) < bytes) return false;
+    uint64_t raw = 0;
+    if (bigEndian) {
+        for (size_t i = 0; i < bytes; ++i) raw = (raw << 8U) | cursor[i];
+    } else {
+        for (size_t i = 0; i < bytes; ++i) raw |= static_cast<uint64_t>(cursor[i]) << (8U * i);
+    }
+    cursor += bytes;
+
+    if (plyTypeIsFloat(type)) {
+        if (bytes == 4) {
+            const uint32_t bits = static_cast<uint32_t>(raw);
+            float value = 0.0f;
+            std::memcpy(&value, &bits, sizeof(value));
+            out = value;
+        } else {
+            const uint64_t bits = raw;
+            double value = 0.0;
+            std::memcpy(&value, &bits, sizeof(value));
+            out = value;
         }
-        if (line.rfind("element vertex ", 0) == 0) {
-            vertexCount = static_cast<size_t>(std::stoull(line.substr(15)));
-            inVertex = true;
-        } else if (line.rfind("element face ", 0) == 0) {
-            faceCount = static_cast<size_t>(std::stoull(line.substr(13)));
-            inVertex = false;
-        } else if (line.rfind("element ", 0) == 0) {
-            inVertex = false;
-        } else if (inVertex && line.rfind("property ", 0) == 0) {
-            std::istringstream ps(line);
-            std::string kw, type, name;
-            ps >> kw >> type >> name;
-            vertProps.push_back(name);
-        } else if (line == "end_header") {
-            headerDone = true;
+    } else if (plyTypeIsSigned(type)) {
+        if (bytes == 1) out = static_cast<int8_t>(raw);
+        else if (bytes == 2) out = static_cast<int16_t>(raw);
+        else out = static_cast<int32_t>(raw);
+    } else {
+        out = static_cast<double>(raw);
+    }
+    return std::isfinite(out);
+}
+
+bool plyReadAsciiScalar(std::istringstream& stream, double& out) {
+    std::string token;
+    if (!(stream >> token)) return false;
+    try {
+        size_t used = 0;
+        out = std::stod(token, &used);
+        return used == token.size() && std::isfinite(out);
+    } catch (...) {
+        return false;
+    }
+}
+
+double plyCross2(const std::pair<double, double>& a,
+                 const std::pair<double, double>& b,
+                 const std::pair<double, double>& c) {
+    return (b.first - a.first) * (c.second - a.second) -
+           (b.second - a.second) * (c.first - a.first);
+}
+
+bool plyPointInTriangle(
+    const std::pair<double, double>& p,
+    const std::pair<double, double>& a,
+    const std::pair<double, double>& b,
+    const std::pair<double, double>& c,
+    double orientation
+) {
+    constexpr double eps = 1e-10;
+    const double ab = plyCross2(a, b, p) * orientation;
+    const double bc = plyCross2(b, c, p) * orientation;
+    const double ca = plyCross2(c, a, p) * orientation;
+    return ab >= -eps && bc >= -eps && ca >= -eps;
+}
+
+void plyTriangulateFace(const std::vector<uint32_t>& source, const std::vector<Vertex>& vertices,
+                        std::vector<uint32_t>& output, std::vector<std::string>& warnings) {
+    std::vector<uint32_t> face;
+    face.reserve(source.size());
+    for (uint32_t index : source) {
+        if (index >= vertices.size()) {
+            warnings.push_back("Skipped a PLY face containing an out-of-range vertex index.");
+            return;
+        }
+        if (face.empty() || face.back() != index) face.push_back(index);
+    }
+    if (face.size() > 2 && face.front() == face.back()) face.pop_back();
+    if (face.size() < 3) return;
+    if (face.size() == 3) {
+        output.insert(output.end(), face.begin(), face.end());
+        return;
+    }
+
+    // Newell normal chooses a stable 2D projection for ear-clipping concave polygons.
+    double nx = 0.0, ny = 0.0, nz = 0.0;
+    for (size_t i = 0; i < face.size(); ++i) {
+        const auto& a = vertices[face[i]].position;
+        const auto& b = vertices[face[(i + 1) % face.size()]].position;
+        nx += (static_cast<double>(a.y) - b.y) * (static_cast<double>(a.z) + b.z);
+        ny += (static_cast<double>(a.z) - b.z) * (static_cast<double>(a.x) + b.x);
+        nz += (static_cast<double>(a.x) - b.x) * (static_cast<double>(a.y) + b.y);
+    }
+    const double ax = std::abs(nx), ay = std::abs(ny), az = std::abs(nz);
+    const int dropAxis = ax >= ay && ax >= az ? 0 : (ay >= az ? 1 : 2);
+    std::vector<std::pair<double, double>> points;
+    points.reserve(face.size());
+    for (uint32_t index : face) {
+        const auto& p = vertices[index].position;
+        if (dropAxis == 0) points.emplace_back(p.y, p.z);
+        else if (dropAxis == 1) points.emplace_back(p.x, p.z);
+        else points.emplace_back(p.x, p.y);
+    }
+    double signedArea = 0.0;
+    for (size_t i = 0; i < points.size(); ++i) {
+        const auto& a = points[i];
+        const auto& b = points[(i + 1) % points.size()];
+        signedArea += a.first * b.second - b.first * a.second;
+    }
+    const double orientation = signedArea >= 0.0 ? 1.0 : -1.0;
+    constexpr double eps = 1e-10;
+    const size_t outputStart = output.size();
+    std::vector<size_t> ring(face.size());
+    for (size_t i = 0; i < ring.size(); ++i) ring[i] = i;
+
+    size_t guard = face.size() * face.size();
+    while (ring.size() > 3 && guard-- > 0) {
+        bool clipped = false;
+        for (size_t i = 0; i < ring.size(); ++i) {
+            const size_t prev = ring[(i + ring.size() - 1) % ring.size()];
+            const size_t curr = ring[i];
+            const size_t next = ring[(i + 1) % ring.size()];
+            if (plyCross2(points[prev], points[curr], points[next]) * orientation <= eps) continue;
+            bool contains = false;
+            for (size_t candidate : ring) {
+                if (candidate == prev || candidate == curr || candidate == next) continue;
+                if (plyPointInTriangle(points[candidate], points[prev], points[curr], points[next], orientation)) {
+                    contains = true;
+                    break;
+                }
+            }
+            if (contains) continue;
+            output.push_back(face[prev]);
+            output.push_back(face[curr]);
+            output.push_back(face[next]);
+            ring.erase(ring.begin() + static_cast<std::ptrdiff_t>(i));
+            clipped = true;
             break;
         }
+        if (!clipped) break;
     }
-    if (!headerDone || vertexCount == 0) {
-        result.error = "Invalid PLY header or empty vertex list.";
-        return result;
+    if (ring.size() == 3) {
+        output.push_back(face[ring[0]]);
+        output.push_back(face[ring[1]]);
+        output.push_back(face[ring[2]]);
+        return;
     }
 
-    auto findProp = [&](const std::string& name) -> int {
-        for (size_t i = 0; i < vertProps.size(); ++i) if (vertProps[i] == name) return static_cast<int>(i);
-        return -1;
+    // Degenerate/self-intersecting polygons have no reliable ear. Preserve visibility
+    // with a fan fallback and leave an explicit diagnostic rather than silently dropping it.
+    output.resize(outputStart);
+    warnings.push_back("A non-simple or degenerate PLY polygon used fan triangulation fallback.");
+    for (size_t i = 1; i + 1 < face.size(); ++i) {
+        output.push_back(face[0]);
+        output.push_back(face[i]);
+        output.push_back(face[i + 1]);
+    }
+}
+} // namespace
+
+ParseResult parsePly(const uint8_t* data, size_t size) {
+    ParseResult result;
+    if (!data || size < 12) {
+        result.error = "PLY file is too short.";
+        return result;
+    }
+    const std::string bytes(reinterpret_cast<const char*>(data), size);
+    if (bytes.rfind("ply", 0) != 0) {
+        result.error = "Invalid PLY signature.";
+        return result;
+    }
+    const size_t marker = bytes.find("end_header");
+    if (marker == std::string::npos) {
+        result.error = "PLY header is missing end_header.";
+        return result;
+    }
+    const size_t newline = bytes.find('\n', marker);
+    if (newline == std::string::npos) {
+        result.error = "PLY header is not terminated by a newline.";
+        return result;
+    }
+    const size_t bodyOffset = newline + 1;
+    std::istringstream header(bytes.substr(0, bodyOffset));
+    std::string line;
+    std::string format;
+    std::vector<PlyElement> elements;
+    PlyElement* current = nullptr;
+    while (std::getline(header, line)) {
+        line = trim(line);
+        if (line.empty() || line == "ply" || line.rfind("comment ", 0) == 0 || line.rfind("obj_info ", 0) == 0) continue;
+        std::istringstream row(line);
+        std::string key;
+        row >> key;
+        if (key == "format") {
+            std::string version;
+            row >> format >> version;
+            if (version != "1.0") {
+                result.error = "Only PLY format version 1.0 is supported.";
+                return result;
+            }
+        } else if (key == "element") {
+            std::string name;
+            std::string countText;
+            row >> name >> countText;
+            if (name.empty() || countText.empty()) {
+                result.error = "Malformed PLY element declaration.";
+                return result;
+            }
+            size_t count = 0;
+            try { count = static_cast<size_t>(std::stoull(countText)); }
+            catch (...) { result.error = "Invalid PLY element count."; return result; }
+            if (count > size) {
+                result.error = "PLY element count exceeds the input data size.";
+                return result;
+            }
+            elements.push_back({name, count, {}});
+            current = &elements.back();
+        } else if (key == "property") {
+            if (!current) {
+                result.error = "PLY property appears before an element declaration.";
+                return result;
+            }
+            std::string type;
+            row >> type;
+            PlyProperty property;
+            if (type == "list") {
+                property.isList = true;
+                row >> property.countType >> property.valueType >> property.name;
+                if (plyScalarSize(property.countType) == 0 || plyScalarSize(property.valueType) == 0) {
+                    result.error = "Unsupported PLY list property type.";
+                    return result;
+                }
+            } else {
+                property.scalarType = type;
+                row >> property.name;
+                if (plyScalarSize(property.scalarType) == 0) {
+                    result.error = "Unsupported PLY scalar property type: " + property.scalarType;
+                    return result;
+                }
+            }
+            if (property.name.empty()) {
+                result.error = "Malformed PLY property declaration.";
+                return result;
+            }
+            current->properties.push_back(std::move(property));
+        }
+    }
+
+    const bool ascii = format == "ascii";
+    const bool little = format == "binary_little_endian";
+    const bool big = format == "binary_big_endian";
+    if (!ascii && !little && !big) {
+        result.error = "Unsupported or missing PLY format declaration.";
+        return result;
+    }
+    result.scene.formatLabel = ascii ? "PLY (ASCII)" : (little ? "PLY (Binary Little Endian)" : "PLY (Binary Big Endian)");
+    const uint8_t* cursor = data + bodyOffset;
+    const uint8_t* dataEnd = data + size;
+    std::istringstream asciiData(bytes.substr(bodyOffset));
+    std::vector<Vertex> vertices;
+    std::vector<std::vector<uint32_t>> faces;
+    size_t declaredVertices = 0;
+    for (const auto& element : elements) {
+        if (element.name == "vertex") declaredVertices = element.count;
+    }
+    if (declaredVertices == 0) {
+        result.error = "PLY header has no vertices.";
+        return result;
+    }
+    vertices.reserve(declaredVertices);
+    faces.reserve(std::min<size_t>(size / 4, declaredVertices * 2));
+
+    auto readScalar = [&](const std::string& type, double& value) -> bool {
+        return ascii ? plyReadAsciiScalar(asciiData, value)
+                     : plyReadBinaryScalar(cursor, dataEnd, type, big, value);
     };
-    const int ix = findProp("x"), iy = findProp("y"), iz = findProp("z");
-    const int inx = findProp("nx"), iny = findProp("ny"), inz = findProp("nz");
-    const int ir = findProp("red"), ig = findProp("green"), ib = findProp("blue");
+    for (const auto& element : elements) {
+        for (size_t record = 0; record < element.count; ++record) {
+            Vertex vertex;
+            bool hasX = false, hasY = false, hasZ = false;
+            double px = 0.0, py = 0.0, pz = 0.0;
+            double nx = 0.0, ny = 0.0, nz = 0.0;
+            double red = 1.0, green = 1.0, blue = 1.0;
+            bool hasNx = false, hasNy = false, hasNz = false;
+            bool hasRed = false, hasGreen = false, hasBlue = false;
+            bool byteColor = false;
+            std::vector<uint32_t> faceIndices;
+            for (const auto& property : element.properties) {
+                if (property.isList) {
+                    double countValue = 0.0;
+                    if (!readScalar(property.countType, countValue) || countValue < 0.0 ||
+                        countValue > static_cast<double>(size)) {
+                        result.error = "Invalid or truncated PLY list property.";
+                        return result;
+                    }
+                    const size_t count = static_cast<size_t>(countValue);
+                    const bool captureIndices = element.name == "face" &&
+                        (property.name == "vertex_indices" || property.name == "vertex_index");
+                    for (size_t i = 0; i < count; ++i) {
+                        double item = 0.0;
+                        if (!readScalar(property.valueType, item)) {
+                            result.error = "Truncated PLY list data.";
+                            return result;
+                        }
+                        if (captureIndices) {
+                            if (item < 0.0 || item > static_cast<double>(std::numeric_limits<uint32_t>::max()) ||
+                                std::floor(item) != item) {
+                                result.error = "Invalid PLY face vertex index.";
+                                return result;
+                            }
+                            faceIndices.push_back(static_cast<uint32_t>(item));
+                        }
+                    }
+                } else {
+                    double value = 0.0;
+                    if (!readScalar(property.scalarType, value)) {
+                        result.error = "Truncated PLY scalar data.";
+                        return result;
+                    }
+                    if (element.name == "vertex") {
+                        if (property.name == "x") { px = value; hasX = true; }
+                        else if (property.name == "y") { py = value; hasY = true; }
+                        else if (property.name == "z") { pz = value; hasZ = true; }
+                        else if (property.name == "nx") { nx = value; hasNx = true; }
+                        else if (property.name == "ny") { ny = value; hasNy = true; }
+                        else if (property.name == "nz") { nz = value; hasNz = true; }
+                        else if (property.name == "red") { red = value; hasRed = true; }
+                        else if (property.name == "green") { green = value; hasGreen = true; }
+                        else if (property.name == "blue") { blue = value; hasBlue = true; }
+                        if (property.name == "red" || property.name == "green" || property.name == "blue") {
+                            byteColor = byteColor || property.scalarType == "uchar" || property.scalarType == "uint8" ||
+                                property.scalarType == "uint8_t" || property.scalarType == "ushort" ||
+                                property.scalarType == "uint16" || property.scalarType == "uint16_t";
+                        }
+                    }
+                }
+            }
+            if (element.name == "vertex") {
+                if (!hasX || !hasY || !hasZ ||
+                    std::abs(px) > std::numeric_limits<float>::max() ||
+                    std::abs(py) > std::numeric_limits<float>::max() ||
+                    std::abs(pz) > std::numeric_limits<float>::max()) {
+                    result.error = "PLY vertex is missing finite x/y/z coordinates.";
+                    return result;
+                }
+                vertex.position = {static_cast<float>(px), static_cast<float>(py), static_cast<float>(pz)};
+                if (hasNx && hasNy && hasNz) {
+                    vertex.normal = norm3({static_cast<float>(nx), static_cast<float>(ny), static_cast<float>(nz)});
+                }
+                if (hasRed && hasGreen && hasBlue) {
+                    const double scale = byteColor ? ((std::max({red, green, blue}) > 255.0) ? 65535.0 : 255.0) : 1.0;
+                    vertex.color = {
+                        static_cast<float>(std::clamp(red / scale, 0.0, 1.0)),
+                        static_cast<float>(std::clamp(green / scale, 0.0, 1.0)),
+                        static_cast<float>(std::clamp(blue / scale, 0.0, 1.0))
+                    };
+                }
+                vertices.push_back(vertex);
+            } else if (element.name == "face" && !faceIndices.empty()) {
+                faces.push_back(std::move(faceIndices));
+            }
+        }
+    }
+    if (vertices.size() != declaredVertices) {
+        result.error = "PLY vertex data ended before the declared vertex count.";
+        return result;
+    }
 
     Mesh mesh;
     mesh.name = "PLY_Model";
-    mesh.hasNormals = (inx >= 0 && iny >= 0 && inz >= 0);
-    mesh.hasVertexColors = (ir >= 0 && ig >= 0 && ib >= 0);
-    mesh.vertices.reserve(vertexCount);
-
-    for (size_t i = 0; i < vertexCount && std::getline(iss, line); ++i) {
-        std::istringstream vs(line);
-        std::vector<float> vals;
-        float f = 0.0f;
-        while (vs >> f) vals.push_back(f);
-        Vertex v;
-        if (ix >= 0 && static_cast<size_t>(ix) < vals.size()) v.position.x = vals[ix];
-        if (iy >= 0 && static_cast<size_t>(iy) < vals.size()) v.position.y = vals[iy];
-        if (iz >= 0 && static_cast<size_t>(iz) < vals.size()) v.position.z = vals[iz];
-        if (mesh.hasNormals && static_cast<size_t>(inz) < vals.size()) {
-            v.normal = norm3({vals[inx], vals[iny], vals[inz]});
+    mesh.vertices = std::move(vertices);
+    mesh.hasNormals = false;
+    mesh.hasVertexColors = false;
+    for (const auto& property : elements) {
+        if (property.name != "vertex") continue;
+        bool x = false, y = false, z = false, nx = false, ny = false, nz = false, r = false, g = false, b = false;
+        for (const auto& p : property.properties) {
+            x |= p.name == "x"; y |= p.name == "y"; z |= p.name == "z";
+            nx |= p.name == "nx"; ny |= p.name == "ny"; nz |= p.name == "nz";
+            r |= p.name == "red"; g |= p.name == "green"; b |= p.name == "blue";
         }
-        if (mesh.hasVertexColors && static_cast<size_t>(ib) < vals.size()) {
-            const float scale = (vals[ir] > 1.0f || vals[ig] > 1.0f || vals[ib] > 1.0f) ? (1.0f / 255.0f) : 1.0f;
-            v.color = {vals[ir] * scale, vals[ig] * scale, vals[ib] * scale};
-        }
-        mesh.vertices.push_back(v);
+        mesh.hasNormals = nx && ny && nz;
+        mesh.hasVertexColors = r && g && b;
+        break;
     }
-
-    for (size_t i = 0; i < faceCount && std::getline(iss, line); ++i) {
-        std::istringstream fs(line);
-        size_t n = 0;
-        if (!(fs >> n) || n < 3) continue;
-        std::vector<uint32_t> idxs(n);
-        for (size_t k = 0; k < n; ++k) fs >> idxs[k];
-        for (size_t k = 1; k + 1 < n; ++k) {
-            mesh.indices.push_back(idxs[0]);
-            mesh.indices.push_back(idxs[k]);
-            mesh.indices.push_back(idxs[k + 1]);
-        }
-    }
-
+    for (const auto& face : faces) plyTriangulateFace(face, mesh.vertices, mesh.indices, result.scene.warnings);
     if (mesh.indices.empty()) {
-        result.error = "No triangle faces found in PLY file.";
-        return result;
+        mesh.isPointCloud = true;
+        result.scene.warnings.push_back("PLY contains vertices without renderable faces; displaying as a point cloud.");
     }
     result.scene.meshes.push_back(std::move(mesh));
     finalizeScene(result.scene);
     result.ok = true;
     return result;
+}
+
+ParseResult parsePlyAscii(const std::string& plyText) {
+    return parsePly(reinterpret_cast<const uint8_t*>(plyText.data()), plyText.size());
 }
 
 ParseResult parseGltfOrGlb(const uint8_t* data, size_t size, bool isGlb) {
@@ -967,7 +1312,7 @@ ParseResult parseModelByExtension(
             } else if (ext == "obj") {
                 result = parseObj(std::string(reinterpret_cast<const char*>(data), size), optionalMtlText);
             } else if (ext == "ply") {
-                result = parsePlyAscii(std::string(reinterpret_cast<const char*>(data), size));
+                result = parsePly(data, size);
             } else if (ext == "glb") {
                 result = parseGltfOrGlb(data, size, true);
             } else if (ext == "gltf") {

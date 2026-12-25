@@ -460,8 +460,10 @@ struct GpuMesh {
     GLuint wireIbo = 0;
     GLsizei indexCount = 0;
     GLsizei wireIndexCount = 0;
+    GLsizei vertexCount = 0;
     int materialIndex = 0;
     bool isLineList = false;
+    bool isPointCloud = false;
     bool isSkeleton = false;
 };
 
@@ -700,16 +702,18 @@ void uploadSceneToGpu(const ump::Scene& scene) {
     g_state.animTime = 0.0f;
 
     for (const auto& mesh : scene.meshes) {
-        if (mesh.vertices.empty() || mesh.indices.empty()) continue;
+        if (mesh.vertices.empty() || (mesh.indices.empty() && !mesh.isPointCloud)) continue;
         GpuMesh gm;
         gm.materialIndex = std::clamp(mesh.materialIndex, 0, static_cast<int>(g_state.materials.size()) - 1);
         gm.isLineList = mesh.isLineList;
+        gm.isPointCloud = mesh.isPointCloud;
         gm.isSkeleton = mesh.isSkeleton;
         gm.indexCount = static_cast<GLsizei>(mesh.indices.size());
+        gm.vertexCount = static_cast<GLsizei>(mesh.vertices.size());
 
         glGenVertexArrays(1, &gm.vao);
         glGenBuffers(1, &gm.vbo);
-        glGenBuffers(1, &gm.ibo);
+        if (!mesh.isPointCloud) glGenBuffers(1, &gm.ibo);
         glBindVertexArray(gm.vao);
 
         glBindBuffer(GL_ARRAY_BUFFER, gm.vbo);
@@ -719,13 +723,15 @@ void uploadSceneToGpu(const ump::Scene& scene) {
             mesh.vertices.data(),
             GL_STATIC_DRAW
         );
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gm.ibo);
-        glBufferData(
-            GL_ELEMENT_ARRAY_BUFFER,
-            static_cast<GLsizeiptr>(mesh.indices.size() * sizeof(uint32_t)),
-            mesh.indices.data(),
-            GL_STATIC_DRAW
-        );
+        if (!mesh.isPointCloud) {
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gm.ibo);
+            glBufferData(
+                GL_ELEMENT_ARRAY_BUFFER,
+                static_cast<GLsizeiptr>(mesh.indices.size() * sizeof(uint32_t)),
+                mesh.indices.data(),
+                GL_STATIC_DRAW
+            );
+        }
 
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(ump::Vertex), reinterpret_cast<void*>(offsetof(ump::Vertex, position)));
@@ -737,7 +743,7 @@ void uploadSceneToGpu(const ump::Scene& scene) {
         glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(ump::Vertex), reinterpret_cast<void*>(offsetof(ump::Vertex, color)));
         glBindVertexArray(0);
 
-        if (!mesh.isLineList) {
+        if (!mesh.isLineList && !mesh.isPointCloud) {
             std::vector<uint32_t> wireIndices;
             wireIndices.reserve(mesh.indices.size() * 2);
             const size_t triCount = mesh.indices.size() / 3;
@@ -938,6 +944,13 @@ void drawSceneGeometry() {
 
     for (const auto& gm : g_state.gpuMeshes) {
         const auto& mat = g_state.materials[std::clamp(gm.materialIndex, 0, static_cast<int>(g_state.materials.size()) - 1)];
+        if (gm.isPointCloud) {
+            glPointSize(3.0f);
+            glBindVertexArray(gm.vao);
+            glDrawArrays(GL_POINTS, 0, gm.vertexCount);
+            glBindVertexArray(0);
+            continue;
+        }
         if (gm.isLineList && g_state.lineProgram) {
             glUseProgram(g_state.lineProgram);
             glUniformMatrix4fv(glGetUniformLocation(g_state.lineProgram, "uMvp"), 1, GL_FALSE, mvp.data());

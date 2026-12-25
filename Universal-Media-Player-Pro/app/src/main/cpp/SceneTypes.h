@@ -64,6 +64,7 @@ struct Mesh {
     std::vector<uint32_t> indices;
     int materialIndex = 0;
     bool isLineList = false;
+    bool isPointCloud = false;
     bool hasVertexColors = false;
     bool hasNormals = false;
     bool hasUVs = false;
