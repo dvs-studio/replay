@@ -5191,7 +5191,7 @@ Viewers.model = {
       if(gaussian){
         g.setAttribute('splatSize',new THREE.Float32BufferAttribute(sizes,1));g.setAttribute('splatAlpha',new THREE.Float32BufferAttribute(alphas,1));
         const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,vertexColors:true,uniforms:{pixelRatio:{value:Math.min(devicePixelRatio||1,2)}},
-          vertexShader:'attribute float splatSize;attribute float splatAlpha;varying vec3 vColor;varying float vAlpha;uniform float pixelRatio;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(splatSize*pixelRatio*projectionMatrix[1][1]*300.0/max(0.001,-mv.z),1.0,96.0);vColor=color;vAlpha=splatAlpha;}',
+          vertexShader:'attribute vec3 color;attribute float splatSize;attribute float splatAlpha;varying vec3 vColor;varying float vAlpha;uniform float pixelRatio;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(splatSize*pixelRatio*projectionMatrix[1][1]*300.0/max(0.001,-mv.z),1.0,96.0);vColor=color;vAlpha=splatAlpha;}',
           fragmentShader:'varying vec3 vColor;varying float vAlpha;void main(){vec2 p=gl_PointCoord*2.0-1.0;float r=dot(p,p);if(r>1.0)discard;float a=vAlpha*exp(-4.0*r);if(a<0.004)discard;gl_FragColor=vec4(vColor*a,a);}'});
         const points=new THREE.Points(g,material);points.frustumCulled=false;points.userData.__plyGaussianSplat=true;return points;
       }
