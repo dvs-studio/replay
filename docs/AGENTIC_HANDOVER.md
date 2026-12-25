@@ -167,3 +167,18 @@ For this workstream, first audit current source and docs, identify incomplete or
 ### PLY converter source-of-truth requirement
 
 Before changing any PLY loader, the agent must locate and inspect the PLY-to-GLB converter's previewer implementation only in authorized paths outside Others/. Identify the exact source file and the reusable parsing, geometry, colour, normal, material and preview behavior. If the converter cannot be located without inspecting Others/, stop and ask the user; do not cross the repository boundary. Port the relevant previewer algorithm—not unrelated converter UI or export-only behavior—to the three UMP Pro targets: root desktop source, generated standalone output via the established builder, and Android/site. The standalone must be regenerated from its source and never hand-edited independently.
+
+
+## Read-only filename discovery note — PLY converter location (2026-12-25)
+
+The user explicitly authorized a limited read-only filename/path lookup in the otherwise excluded top-level Others/ directory. That lookup identified the converter filename as `Others/PLY_to_GLB_Converter.html` (GitHub path: `https://github.com/dvs-studio/replay/blob/main/Others/PLY_to_GLB_Converter.html`). The same top-level listing includes the separate MotionBridge standalone application files, including `Others/MotionBridge_Studio.html` and `Others/MotionBridge Studio - original.html`.
+
+**Scope of authorization actually exercised:** listing the top-level Others/ directory and reading filenames/metadata only. No file contents from Others/ were opened or inspected, and nothing in Others/ was modified. The PLY converter's internal previewer algorithm is therefore not yet audited. Do not fetch, open, search within, copy from, or integrate `Others/PLY_to_GLB_Converter.html` until the user separately confirms that source inspection/integration is permitted. If access is not approved, do not attempt to infer or recreate its algorithm from the filename; ask the user how to proceed.
+
+The two standalone applications under Others/ remain independent systems. The filename discovery does not make them UMP Pro modules or authorize further work on them.
+
+## Handoff correction — audit the full UMP Pro feature set before implementation
+
+The next ChatGPT development conversation is responsible for resuming the broader UMP Pro 3D-preview/system completion work, not merely implementing an HTML viewer. First recover and audit the previous conversation's actual work and current repository state. Do not assume the 3D model previewer, 360-degree panorama/photo player, native file browser, PLY handling, or HTML/MHTML preview are complete. For each feature, classify it as verified complete, partial, missing, broken, or unverified, cite source files and tests, and preserve working implementations. The user has not yet confirmed that the 3D viewer, 360 player, or file browser were fully developed in the prior conversation.
+
+The requested PLY migration source has been located by filename at `Others/PLY_to_GLB_Converter.html`, but its contents remain uninspected pending separate explicit permission. Do not start that source-derived migration until permission is granted. In the meantime, the agent may audit existing PLY loaders in the three UMP Pro targets outside Others/ and report what can be improved independently, without claiming parity with the converter.
