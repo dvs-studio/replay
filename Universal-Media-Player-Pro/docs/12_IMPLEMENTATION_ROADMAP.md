@@ -9,6 +9,7 @@ Work in this order. Each milestone updates handoff, format matrix, test plan and
 - Remaining: run in Android emulator / AI Studio Android Build preview and physical device.
 
 ## M1 — Native browser — `Partial / experimental`
+- Directory UI now reads SAF children in 200-entry pages and exposes an explicit Load more action; it no longer eagerly materializes the complete selected folder in one query. Search/sort currently apply to loaded pages; a persistent Room index and whole-tree search remain open.
 - Multi-grant SAF persistence, revoked-grant detection, cursor-based `DocumentsContract` paging (`DocumentTreeRepository.kt`).
 - Contextual MediaStore queries with API 33+ granular permissions and API 34+ partial visual access (`MediaStoreRepository.kt`).
 - Breadcrumbs, search, filter chips, sort, grid/list toggle, multi-select, mkdir, rename, delete (provider-checked), streaming copy and verified move (`FilesScreen.kt`).

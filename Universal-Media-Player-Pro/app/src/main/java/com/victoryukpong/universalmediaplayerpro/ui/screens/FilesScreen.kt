@@ -86,6 +86,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val DIRECTORY_PAGE_SIZE = 200
+
 @Composable
 fun FilesScreen(
     documents: DocumentTreeRepository,
@@ -101,6 +103,8 @@ fun FilesScreen(
     var activeTreeUri by remember { mutableStateOf(documents.savedTreeUri()) }
     var breadcrumbs by remember { mutableStateOf<List<BreadcrumbItem>>(emptyList()) }
     var rawEntries by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
+    var nextOffset by remember { mutableIntStateOf(0) }
+    var hasMorePages by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var reloadTrigger by remember { mutableIntStateOf(0) }
@@ -152,12 +156,17 @@ fun FilesScreen(
         val tree = activeTreeUri ?: return@LaunchedEffect
         val parent = breadcrumbs.lastOrNull()?.uri ?: documents.rootDocumentUri(tree)
         loading = true
+        rawEntries = emptyList()
+        nextOffset = 0
+        hasMorePages = false
         val res = withContext(Dispatchers.IO) {
-            runCatching { documents.listChildrenPaged(tree, parent) }
+            runCatching { documents.listChildrenPaged(tree, parent, offset = 0, limit = DIRECTORY_PAGE_SIZE + 1) }
         }
         loading = false
-        res.onSuccess {
-            rawEntries = it
+        res.onSuccess { page ->
+            rawEntries = page.take(DIRECTORY_PAGE_SIZE)
+            nextOffset = rawEntries.size
+            hasMorePages = page.size > DIRECTORY_PAGE_SIZE
         }.onFailure {
             rawEntries = emptyList()
             statusMessage = "Could not read folder (grant may be revoked): ${it.message}"
@@ -420,6 +429,40 @@ fun FilesScreen(
                         onMenuClick = { menuTarget = entry }
                     )
                 }
+            }
+        }
+
+        if (hasMorePages && !loading) {
+            OutlinedButton(
+                onClick = {
+                    val tree = activeTreeUri ?: return@OutlinedButton
+                    val parent = breadcrumbs.lastOrNull()?.uri ?: documents.rootDocumentUri(tree)
+                    val offset = nextOffset
+                    loading = true
+                    scope.launch {
+                        val page = withContext(Dispatchers.IO) {
+                            runCatching {
+                                documents.listChildrenPaged(
+                                    tree, parent,
+                                    offset = offset,
+                                    limit = DIRECTORY_PAGE_SIZE + 1
+                                )
+                            }
+                        }
+                        loading = false
+                        page.onSuccess { batch ->
+                            val visibleBatch = batch.take(DIRECTORY_PAGE_SIZE)
+                            rawEntries = rawEntries + visibleBatch
+                            nextOffset += visibleBatch.size
+                            hasMorePages = batch.size > DIRECTORY_PAGE_SIZE
+                        }.onFailure {
+                            statusMessage = "Could not load the next folder page: ${it.message}"
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Load more files")
             }
         }
     }
