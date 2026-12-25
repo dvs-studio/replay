@@ -9,6 +9,8 @@
 #include <limits>
 #include <map>
 #include <sstream>
+#include <cstddef>
+#include <utility>
 #include <unordered_map>
 
 namespace ump {
