@@ -131,6 +131,7 @@ private fun UmpProApp(
 
     var destination by remember { mutableStateOf(Destination.FILES) }
     var activeEntry by remember { mutableStateOf<FileEntry?>(null) }
+    var panoramaEntry by remember { mutableStateOf<FileEntry?>(null) }
     var fallbackMessage by remember { mutableStateOf<String?>(null) }
 
     val openEntry: (FileEntry) -> Unit = { entry ->
@@ -154,6 +155,16 @@ private fun UmpProApp(
         }
     }
 
+    // Dedicated spherical panorama viewer; independent of the model/HDRI pipeline.
+    panoramaEntry?.let { entry ->
+        BackHandler { panoramaEntry = null; activeEntry = entry }
+        com.victoryukpong.universalmediaplayerpro.media.NativePanoramaViewerScreen(
+            entry = entry,
+            onBack = { panoramaEntry = null; activeEntry = entry }
+        )
+        return
+    }
+
     // Active full-screen native viewer overlay
     activeEntry?.let { entry ->
         BackHandler { activeEntry = null }
@@ -165,7 +176,7 @@ private fun UmpProApp(
         }
         when (route) {
             DecoderRoute.NATIVE_IMAGE, DecoderRoute.NATIVE_ANIMATED_IMAGE -> {
-                NativeImageViewerScreen(entry = entry, onBack = { activeEntry = null }, onOpenExternal = openExt)
+                NativeImageViewerScreen(entry = entry, onBack = { activeEntry = null }, onOpenExternal = openExt, onOpenPanorama = { panoramaEntry = entry; activeEntry = null })
                 return
             }
             DecoderRoute.MEDIA3_VIDEO -> {

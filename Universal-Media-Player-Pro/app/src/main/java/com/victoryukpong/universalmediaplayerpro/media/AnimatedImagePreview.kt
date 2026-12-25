@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -160,7 +161,8 @@ fun AnimatedImagePreview(
 fun NativeImageViewerScreen(
     entry: FileEntry,
     onBack: () -> Unit,
-    onOpenExternal: () -> Unit
+    onOpenExternal: () -> Unit,
+    onOpenPanorama: () -> Unit
 ) {
     val context = LocalContext.current
     var bitmap by remember(entry.uri) { mutableStateOf<Bitmap?>(null) }
@@ -259,6 +261,9 @@ fun NativeImageViewerScreen(
                     }
                     IconButton(onClick = { scale = 1f; offset = Offset.Zero; rotationDeg = 0f }) {
                         Icon(Icons.Default.FitScreen, contentDescription = "Fit to screen")
+                    }
+                    IconButton(onClick = onOpenPanorama) {
+                        Icon(Icons.Default.ViewInAr, contentDescription = "Open as 360-degree panorama")
                     }
                     IconButton(onClick = onOpenExternal) {
                         Icon(Icons.Default.OpenInNew, contentDescription = "Open with external app")
