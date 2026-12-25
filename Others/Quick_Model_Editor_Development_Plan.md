@@ -95,7 +95,7 @@ Reuse these as modules. Read `PBR-WEB/AGENTS.md`, `ARCHITECTURE.md`, `CODE_BOOKM
 - Add: add `Video` and `Texture` nodes under `Objects`, update `Definitions` counts, and add `OP` connections to the `Material`. Recompute end offsets.
 - Do not touch `Geometry`, `Deformer` or animation nodes.
 - FBX has no true PBR slots. Check roughness and metallic in Blender, and always export the PNG files too.
-- ASCII FBX: reject with a clear message in version 1.
+- ASCII FBX: make intelligent decision for its inclusion and design any specialised algorithm that can match with opening it, of course you will save as the upgraded binary format on export, so ASCII takes a pre conversion process to binary before proceeding.
 
 **Displacement:** core glTF has no displacement slot. Keep it as a 16-bit PNG and note this in material `extras`.
 
