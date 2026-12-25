@@ -51,6 +51,20 @@ jobs:
         with:
           gradle-version: '9.6.0'
 
+      - name: Compile and run native parser fixtures
+        working-directory: Universal-Media-Player-Pro
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++20 -Wall -Wextra \
+            -Iapp/src/main/cpp \
+            tools/native_parser_tests.cpp \
+            app/src/main/cpp/MeshParsers.cpp \
+            app/src/main/cpp/LegacyMeshParsers.cpp \
+            app/src/main/cpp/TinyInflate.cpp \
+            -o "$RUNNER_TEMP/ump-pro-native-parser-tests"
+          "$RUNNER_TEMP/ump-pro-native-parser-tests"
+
       - name: Validate native project and run tests
         working-directory: Universal-Media-Player-Pro
         run: |
