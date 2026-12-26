@@ -30,7 +30,8 @@ Last updated: 2026-12-26.
 | `applyPreview(slot, blob)` | Applies a staged image to the preview material |
 | `renderSlots()` | Builds the material map interface |
 | `pushHistory(index)`, `undo()`, `redo()` | In-memory edit history |
-| `buildGLB()` | Patches changed image data and rebuilds the GLB container |
+| `buildGLB()` | Patches changed image data and rebuilds the GLB container, retaining unknown chunks and blocking image/geometry bufferView overlap |
+| `refreshImagePreview(index)` | Updates every material slot sharing an edited image and restores original bytes on Keep/Undo |
 | `openFile(file)` | Starts a new in-memory model session |
 | `download(blob, name)` | User-triggered download |
 
