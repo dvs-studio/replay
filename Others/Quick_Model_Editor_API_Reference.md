@@ -8,6 +8,10 @@ Last updated: 2026-12-26.
 - `Quick_Model_Editor_Source/build.py`: reproducible copy build.
 
 ## Runtime architecture
+
+The standalone embeds the complete Seamless-Cam PBR-WEB application as an offline `srcdoc` frame. `openPbrStudio(slot)` transfers the selected embedded texture into the PBR workspace using the local `qme-import-image` message. The embedded editor sends the active generated channel back as `qme-map-ready`; the parent stages it against the selected GLB image and updates the model preview. `qme-request-map` is triggered by the embedded Apply selected PBR map to model button. The embedded frame is named `QME_EMBEDDED` and skips automatic localStorage/IndexedDB WIP recovery writes.
+
+
 - Three.js r128 preview with embedded GLTFLoader and FBXLoader.
 - FreeOrbit camera controls, local neutral studio lights.
 - GLB 2.0 parser reads JSON and BIN chunks.
