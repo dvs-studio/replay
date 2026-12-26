@@ -9,7 +9,7 @@ header .right{margin-left:auto;color:var(--muted);font-size:11px}
 aside{min-height:0;overflow:auto;padding:14px;background:#101a29e8;border-right:1px solid var(--line)}
 .panel{padding:14px;margin-bottom:12px;border:1px solid #2c405c;border-radius:13px;background:linear-gradient(145deg,#1a2a42d9,#101a2ad9);box-shadow:0 12px 30px #02061740}
 h2{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#a9bdd8;margin:0 0 12px}
-button{border:1px solid #3b5272;background:#1b2b43;color:var(--text);padding:8px 11px;border-radius:8px;font:600 11px inherit;cursor:pointer;transition:.15s}
+button{border:1px solid #3b5272;background:#1b2b43;color:var(--text);padding:8px 11px;border-radius:8px;font:inherit;font-size:11px;font-weight:600;cursor:pointer;transition:.15s}
 button:hover:not(:disabled){background:#29415f;border-color:#82b5ff;transform:translateY(-1px)}button:disabled{opacity:.35;cursor:not-allowed}
 .primary{background:linear-gradient(135deg,#367bd9,#665ac9);border-color:#86b4ff;color:white}.danger{border-color:#70404d;color:#ffc1ca}
 #pick{width:100%;padding:13px;border-style:dashed;background:#162942}
@@ -8766,7 +8766,7 @@ async function loadPreview(file){
 function getMaterial(mi){let found=null;root?.traverse(o=>{if(found||!o.material)return;const arr=Array.isArray(o.material)?o.material:[o.material];for(const m of arr){const a=state.gltf?.parser?.associations?.get(m);if(a&&a.materials===mi){found=m;break;}}});return found;}
 function applyPreview(slot,blob){
  const mat=getMaterial(slot.material);if(!mat)return;
- const reader=new FileReader();reader.onload=()=>new THREE.TextureLoader().load(reader.result,tex=>{tex.flipY=false;tex.encoding=THREE.sRGBEncoding;const prop=slot.previewProp;mat[prop]=tex;if(prop==='map'||prop==='emissiveMap')tex.encoding=THREE.sRGBEncoding;else tex.encoding=THREE.LinearEncoding;mat.needsUpdate=true;});reader.readAsDataURL(blob);
+ const reader=new FileReader();reader.onload=()=>new THREE.TextureLoader().load(reader.result,tex=>{tex.flipY=false;tex.encoding=THREE.sRGBEncoding;const prop=slot.previewProp;mat[prop]=tex;if(slot.key==='metallicRoughnessTexture')mat.roughnessMap=tex;if(prop==='map'||prop==='emissiveMap')tex.encoding=THREE.sRGBEncoding;else tex.encoding=THREE.LinearEncoding;mat.needsUpdate=true;});reader.readAsDataURL(blob);
 }
 function addImageSlot(slot,bytes){
  const blob=new Blob([bytes],{type:slot.mime});const url=URL.createObjectURL(blob);
