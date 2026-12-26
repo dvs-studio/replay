@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-26.
 
+## Implementation update — 2026-12-26
+- Repaired the live texture replacement path: selected PNG/JPEG files are validated and decoded before staging; the preview updates all matching material instances, and metallic/roughness replacements update both glTF material map properties. File inputs reset after each selection and errors are reported in the visible status area.
+- Embedded the complete offline Seamless-Cam PBR-WEB application inside the standalone editor. Each GLB texture slot now has a PBR Studio action. The selected embedded map is passed locally into PBR-WEB; its five generated channels, Edit workspace, paint layers, alpha-aware image operations, Perspective Pins, MatCap/HDRI and WebGL2 POM preview are available. The user can apply the selected generated channel back to the selected GLB image slot; it is staged in memory and follows the existing GLB patch export path.
+- The embedded PBR instance suppresses automatic localStorage/IndexedDB recovery writes. Model and edits remain in the parent editor's in-memory session. The standalone release is 2.83 MB because the PBR application is fully embedded; it remains a single offline HTML file.
+- Validation completed: QME application JavaScript parses successfully and source/release HTML were synchronized. Browser interaction, file:// offline, GLB byte-preservation, visual PBR preview, Khronos Validator and Blender round-trip tests are still outstanding. Do not claim production validation until those tests pass.
+
 ## Changelog
 - 2026-12-26: First standalone implementation added. GLB 2.0 parsing, embedded PBR slot discovery, local preview, per-image swap staging, manual AI export/import loop, undo/redo, texture export and GLB container patching are implemented.
 - 2026-12-26: Added a self-contained source project and copy build script. No external runtime dependencies.
