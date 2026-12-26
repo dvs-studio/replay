@@ -36,6 +36,17 @@ The standalone HTML embeds the Three.js runtime and all supported loader wrapper
 10. Replaced custom placeholder glyphs with Bootstrap Icons 1.11.3 MIT icon font; the font and CSS are embedded into the HTML.
 11. Added a single-file standalone builder which Base64-embeds Three.js and all required UMD add-ons.
 
+## PLY Gaussian-splat preview — 2026-12-26
+
+The PLY viewer now recognizes 3D Gaussian Splat PLY vertex properties (f_dc_*, scale_*, rot_*, opacity) and renders oriented anisotropic Gaussians rather than approximating each splat as a circular point. The preview derives each splat's 3D covariance from its scale and quaternion, projects the covariance into screen space in the vertex shader, evaluates a Gaussian alpha falloff, and reorders splat instances back-to-front when the view direction changes. Standard PLY triangle meshes and coloured point clouds retain their existing fallback paths. The reusable preview helper is present in the root desktop app, standalone build, and Android web client.
+
+Code commits:
+- Desktop: d5046d7f2cdbc970a68a42162535c2342e4ff071
+- Standalone: 27df01f175f7d0338eb5e98c57d6a1243e1e2c68
+- Android web client: 7bc414d172a9f5111b25e24b2da97387ceee7f6
+
+Validation is source-level only. Desktop main script and standalone application script compile in the local syntax check; standalone vendor payload blocks are intentionally inert encoded assets and are not parsed as executable source. Android's single script has existing async parsing constraints in the simple syntax harness. Physical-device rendering and representative PLY sample testing remain outstanding. Do not claim device validation until tested.
+
 ## Surface normals
 The desktop viewer's Surface normals control is independent from the Textured/Base solid/Wireframe display mode. It supports the original imported mesh normals, generated smooth normals, and flat-shaded rendering. Smooth mode optionally uses a numeric crease angle (0.5°–180°) and can preserve imported split-normal discontinuities as hard seams. The preservation option detects authored vertex-normal splits; explicit sharp-edge flags that a file format or importer does not expose as split normals require format-specific support. Generated smooth geometry drops stale tangents so the renderer can derive a tangent basis for the new normals. The original geometry is restored for non-smooth modes; derived smooth geometries are cached and released with their model.
 
