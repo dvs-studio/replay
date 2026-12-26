@@ -1,6 +1,6 @@
 # PLY to GLB Converter: API Reference and Code Bookmarks
 
-Line numbers refer to the sources in `ply2glb/` and are current as of the latest build. `build.py` inlines three.js r128, `shared/free-orbit.js`, `worker.js` (with three.js Marching Cubes tables) and `app.js` into `page.html`, producing one offline file, `PLY_to_GLB_Converter.html`.
+The reproducible recovered source now lives in `PLY_Converter_Source/` (`app.js`, `worker.js`, `free-orbit.js`, `three.min.js`, `page.html`, `build.py`). Line bookmarks below describe the extracted implementation; search by symbol if they have moved. `build.py` inlines the embedded Three.js r128, FreeOrbit, worker (with Marching Cubes tables) and app into `page.html`, producing one offline file, `PLY_to_GLB_Converter.html`. The HTML shell contains the UI refresh and embedded MIT Tabler SVG icon data URIs; the reconstruction algorithms remain in the extracted worker/app sources.
 
 ## 1. Pipeline
 
