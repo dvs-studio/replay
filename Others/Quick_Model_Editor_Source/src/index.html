@@ -37,7 +37,7 @@ main{position:relative;min-width:0;min-height:0;background:radial-gradient(ellip
  <section class="panel"><h2>Export</h2><button id="export" class="primary" style="width:100%" disabled>⇩ Export edited GLB</button><button id="exportTextures" style="width:100%;margin-top:7px" disabled>Export changed textures</button><div class="notice" id="fbxNotice" hidden>FBX is currently preview-only. Safe binary FBX material patching is not implemented in this build; no FBX export is offered rather than risk changing geometry or animation.</div></section>
 </aside>
 <main><canvas id="view"></canvas><div id="overlay"><span>3D preview · neutral studio light</span><span>Orbit · Pan · Zoom</span></div></main>
-<div id="bottom">Starting offline renderer…</div>
+<div id="bottom"><span id="status">Starting offline renderer…</span></div>
 <script>/* three.min.js */
 /**
  * @license
