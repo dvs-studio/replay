@@ -27,6 +27,12 @@
 | appendMediaTurntable | Shared image/video turntable toggle and speed selector |
 | UIScale, Dialogs | UI scale and application settings |
 
+## PLY and Gaussian splat preview
+
+The model viewer detects Gaussian-splat PLY files by the presence of the DC colour, logarithmic scale, quaternion rotation and opacity property families. For each valid vertex it normalizes the quaternion, derives the full symmetric 3D covariance matrix from the rotated scale axes, and packs position, colour, opacity and covariance into an instanced interleaved GPU buffer. A custom shader projects the covariance into screen space and draws an elliptical Gaussian footprint with alpha falloff. The instanced data is sorted back-to-front when the camera direction changes to improve translucent compositing. Non-Gaussian PLY triangle meshes and vertex-coloured point clouds continue through their existing mesh/point fallback paths.
+
+The shared helper replayBuildGaussianPLY(data, THREE) is embedded in the root app, generated standalone HTML, and Android web client. Manual validation is still required with ordinary mesh PLY, vertex-colour PLY, Gaussian-splat PLY, large splat files, and Android GPU/device variants.
+
 ## Surface normals
 The 3D viewer has an independent Surface normals selector: Mesh normals restores the imported geometry and its original material flat-shading flags; Smooth creates a cached non-indexed geometry with area-weighted normals shared through smooth triangle-edge adjacency; Flat enables material flat shading on the original geometry. Smooth mode can optionally apply a numeric dihedral-angle crease threshold and preserve explicit imported normal discontinuities (split/hard-normal seams). This leaves the source geometry, bone weights, UVs and animation tracks intact. Generated smooth geometry drops any precomputed tangent attribute so tangent-space normal mapping can use the renderer's derivative basis against the newly generated normals. Generated geometries are cached per settings and disposed with the viewer/model.
 
