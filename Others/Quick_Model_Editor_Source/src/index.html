@@ -8763,10 +8763,36 @@ async function loadPreview(file){
  else {const loader=new THREE.GLTFLoader();const gltf=await new Promise((resolve,reject)=>loader.parse(buf,'',resolve,reject));state.gltf=gltf;root=gltf.scene;root.userData.animations=gltf.animations;}
  scene.add(root);frame(root);
 }
-function getMaterial(mi){let found=null;root?.traverse(o=>{if(found||!o.material)return;const arr=Array.isArray(o.material)?o.material:[o.material];for(const m of arr){const a=state.gltf?.parser?.associations?.get(m);if(a&&a.materials===mi){found=m;break;}}});return found;}
-function applyPreview(slot,blob){
- const mat=getMaterial(slot.material);if(!mat)return;
- const reader=new FileReader();reader.onload=()=>new THREE.TextureLoader().load(reader.result,tex=>{tex.flipY=false;tex.encoding=THREE.sRGBEncoding;const prop=slot.previewProp;mat[prop]=tex;if(slot.key==='metallicRoughnessTexture')mat.roughnessMap=tex;if(prop==='map'||prop==='emissiveMap')tex.encoding=THREE.sRGBEncoding;else tex.encoding=THREE.LinearEncoding;mat.needsUpdate=true;});reader.readAsDataURL(blob);
+function getMaterials(mi){
+ const found=new Set();
+ root?.traverse(o=>{if(!o.material)return;const arr=Array.isArray(o.material)?o.material:[o.material];for(const m of arr){const a=state.gltf?.parser?.associations?.get(m);if(a&&a.materials===mi)found.add(m);}});
+ return Array.from(found);
+}
+const previewTextureCache=new Map();
+async function applyPreview(slot,blob){
+ const materials=getMaterials(slot.material);
+ if(!materials.length){status('Preview material association was not found; the staged image is still available for export.');return false;}
+ const url=URL.createObjectURL(blob);
+ try{
+  const tex=await new Promise((resolve,reject)=>new THREE.TextureLoader().load(url,resolve,undefined,reject));
+  tex.flipY=false;
+  const isColor=slot.previewProp==='map'||slot.previewProp==='emissiveMap';
+  tex.encoding=isColor?THREE.sRGBEncoding:THREE.LinearEncoding;
+  tex.needsUpdate=true;
+  const cacheKey=slot.material+':'+slot.key;
+  const previous=previewTextureCache.get(cacheKey);
+  for(const mat of materials){
+   if(slot.key==='metallicRoughnessTexture'){
+    mat.metalnessMap=tex;mat.roughnessMap=tex;
+   }else mat[slot.previewProp]=tex;
+   mat.needsUpdate=true;
+  }
+  previewTextureCache.set(cacheKey,tex);
+  if(previous&&previous!==tex)previous.dispose();
+  renderer?.render(scene,camera);
+  return true;
+ }catch(err){status('Image decoded but live preview failed: '+(err.message||err));return false;}
+ finally{URL.revokeObjectURL(url);}
 }
 function addImageSlot(slot,bytes){
  const blob=new Blob([bytes],{type:slot.mime});const url=URL.createObjectURL(blob);
@@ -8783,7 +8809,7 @@ async function renderSlots(){
   card.innerHTML='<div class="slot-head"><div><b>'+title+'</b><small>'+esc(displayMime)+' · '+(bytes?formatBytes(bytes.length):'external / unavailable')+(shared>1?' · shared by '+shared+' slots':'')+'</small></div><span class="state '+(changed?'changed':'')+'">'+(changed?'CHANGED':'ORIGINAL')+'</span></div><div class="slot-body">'+thumb+'<div class="slot-actions"><button data-act="keep">Keep</button><button data-act="swap">Swap image</button><button data-act="ai">Replace with AI</button><button data-act="png">Export image</button></div></div><input type="file" accept="image/png,image/jpeg" hidden>';
   const input=card.querySelector('input');card.querySelector('[data-act=swap]').onclick=()=>input.click();
   card.querySelector('[data-act=keep]').onclick=()=>{if(state.changes.has(s.imageIndex)){pushHistory(s.imageIndex);state.changes.delete(s.imageIndex);refreshImagePreview(s.imageIndex);renderSlots();status('Original image restored for all linked materials.');}};
-  input.onchange=async()=>{const f=input.files[0];if(!f)return;const b=new Uint8Array(await f.arrayBuffer());pushHistory(s.imageIndex);state.changes.set(s.imageIndex,{bytes:b,mime:mimeFor(f.name,f.type),name:f.name});refreshImagePreview(s.imageIndex);await renderSlots();status('Replacement staged in memory. Export to apply it to a new file.');};
+  input.onchange=async()=>{const f=input.files&&input.files[0];input.value='';if(!f)return;try{if(f.size<=0||f.size>64*1024*1024)throw Error('Choose a non-empty image up to 64 MiB.');const mime= mimeFor(f.name,f.type);if(!['image/png','image/jpeg'].includes(mime))throw Error('For glTF-compatible replacement, choose PNG or JPEG.');status('Decoding replacement image…');const probeUrl=URL.createObjectURL(f);try{const probe=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('The selected image could not be decoded.'));im.src=probeUrl;});if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>16384||probe.naturalHeight>16384)throw Error('Image dimensions are invalid or exceed 16384 px.');}finally{URL.revokeObjectURL(probeUrl);}const b=new Uint8Array(await f.arrayBuffer());pushHistory(s.imageIndex);state.changes.set(s.imageIndex,{bytes:b,mime,name:f.name});await refreshImagePreview(s.imageIndex);await renderSlots();status('Live preview updated · replacement staged in memory. Export creates a new GLB; the source is unchanged.');}catch(err){status('Replacement failed: '+(err.message||err));}};
   card.querySelector('[data-act=ai]').onclick=()=>{if(!bytes)return;const ext=s.mime==='image/jpeg'?'jpg':s.mime==='image/webp'?'webp':'png';download(new Blob([bytes],{type:s.mime}),safeName(s.materialName+'_'+s.label)+'.'+ext);status('Map exported. Edit it in your image tool, then use Swap image to import the result.');};
   card.querySelector('[data-act=png]').onclick=()=>{if(bytes){const ext=s.mime==='image/jpeg'?'jpg':s.mime==='image/webp'?'webp':'png';download(new Blob([bytes],{type:s.mime}),safeName(s.materialName+'_'+s.label)+'.'+ext);}};
   wrap.append(card);
@@ -8791,10 +8817,10 @@ async function renderSlots(){
 }
 function formatBytes(n){return n<1024?n+' B':(n/1024).toFixed(1)+' KB';}
 function safeName(s){return s.replace(/[^a-z0-9_-]+/gi,'_').replace(/^_+|_+$/g,'')||'texture';}
-function refreshImagePreview(index){const changed=state.changes.get(index);for(const slot of state.slots.filter(x=>x.imageIndex===index)){const bytes=changed?.bytes||imageBytes(slot),mime=changed?.mime||state.glb?.json.images?.[index]?.mimeType||slot.mime;if(bytes)applyPreview(slot,new Blob([bytes],{type:mime}));}}
+async function refreshImagePreview(index){const changed=state.changes.get(index);for(const slot of state.slots.filter(x=>x.imageIndex===index)){const bytes=changed?.bytes||imageBytes(slot),mime=changed?.mime||state.glb?.json.images?.[index]?.mimeType||slot.mime;if(bytes)await applyPreview(slot,new Blob([bytes],{type:mime}));}}
 function pushHistory(index){state.history.push({index,old:state.changes.has(index)?{...state.changes.get(index)}:null});state.future=[];}
-function undo(){const x=state.history.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);state.future.push(x);refreshImagePreview(x.index);renderSlots();status('Undo complete.');}
-function redo(){const x=state.future.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);state.history.push(x);refreshImagePreview(x.index);renderSlots();status('Redo complete.');}
+function undo(){const x=state.history.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);state.future.push(x);void refreshImagePreview(x.index).then(()=>renderSlots());status('Undo complete.');}
+function redo(){const x=state.future.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);state.history.push(x);void refreshImagePreview(x.index).then(()=>renderSlots());status('Redo complete.');}
 function align4(n){return(n+3)&~3;}
 function buildGLB(){
  if(!state.glb)throw Error('Open a GLB first.');
