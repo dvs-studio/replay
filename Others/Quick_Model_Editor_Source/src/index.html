@@ -8759,7 +8759,7 @@ function mimeFor(name,type){if(type)return type;return name.toLowerCase().endsWi
 async function loadPreview(file){
  disposeRoot();state.fbx=/\.fbx$/i.test(file.name);
  const buf=await file.arrayBuffer();
- if(state.fbx){const loader=new THREE.FBXLoader();root=loader.parse(buf,'');}
+ if(state.fbx){const manager=new THREE.LoadingManager();manager.setURLModifier(()=> 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pZsAAAAASUVORK5CYII=');const loader=new THREE.FBXLoader(manager);root=loader.parse(buf,'');}
  else {const loader=new THREE.GLTFLoader();const gltf=await new Promise((resolve,reject)=>loader.parse(buf,'',resolve,reject));state.gltf=gltf;root=gltf.scene;root.userData.animations=gltf.animations;}
  scene.add(root);frame(root);
 }
@@ -8782,7 +8782,7 @@ async function renderSlots(){
   let thumb='';if(bytes){const url=URL.createObjectURL(new Blob([bytes],{type:s.mime}));thumb='<img src="'+url+'" alt="">';}
   card.innerHTML='<div class="slot-head"><div><b>'+title+'</b><small>'+esc(s.mime)+' · '+(bytes?formatBytes(bytes.length):'external / unavailable')+(shared>1?' · shared by '+shared+' slots':'')+'</small></div><span class="state '+(changed?'changed':'')+'">'+(changed?'CHANGED':'ORIGINAL')+'</span></div><div class="slot-body">'+thumb+'<div class="slot-actions"><button data-act="swap">Swap image</button><button data-act="ai">Replace with AI</button><button data-act="png">Export PNG</button></div></div><input type="file" accept="image/png,image/jpeg,image/webp" hidden>';
   const input=card.querySelector('input');card.querySelector('[data-act=swap]').onclick=()=>input.click();
-  input.onchange=async()=>{const f=input.files[0];if(!f)return;const b=new Uint8Array(await f.arrayBuffer());pushHistory(s.imageIndex);state.changes.set(s.imageIndex,{bytes:b,mime:mimeFor(f.name,f.type),name:f.name});s.mime=mimeFor(f.name,f.type);applyPreview(s,new Blob([b],{type:s.mime}));await renderSlots();status('Replacement staged in memory. Export to apply it to a new file.');};
+  input.onchange=async()=>{const f=input.files[0];if(!f)return;const b=new Uint8Array(await f.arrayBuffer());pushHistory(s.imageIndex);state.changes.set(s.imageIndex,{bytes:b,mime:mimeFor(f.name,f.type),name:f.name});s.mime=mimeFor(f.name,f.type);refreshImagePreview(s.imageIndex);await renderSlots();status('Replacement staged in memory. Export to apply it to a new file.');};
   card.querySelector('[data-act=ai]').onclick=()=>{if(!bytes)return;download(new Blob([bytes],{type:s.mime}),safeName(s.materialName+'_'+s.label)+'.png');status('Map exported. Edit it in your image tool, then use Swap image to import the result.');};
   card.querySelector('[data-act=png]').onclick=()=>{if(bytes)download(new Blob([bytes],{type:s.mime}),safeName(s.materialName+'_'+s.label)+'.png');};
   wrap.append(card);
@@ -8790,9 +8790,10 @@ async function renderSlots(){
 }
 function formatBytes(n){return n<1024?n+' B':(n/1024).toFixed(1)+' KB';}
 function safeName(s){return s.replace(/[^a-z0-9_-]+/gi,'_').replace(/^_+|_+$/g,'')||'texture';}
+function refreshImagePreview(index){const changed=state.changes.get(index);for(const slot of state.slots.filter(x=>x.imageIndex===index)){const bytes=changed?.bytes||imageBytes(slot);if(bytes)applyPreview(slot,new Blob([bytes],{type:changed?.mime||slot.mime}));}}
 function pushHistory(index){state.history.push({index,old:state.changes.has(index)?{...state.changes.get(index)}:null});state.future=[];}
-function undo(){const x=state.history.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);state.future.push(x);renderSlots();status('Undo complete.');}
-function redo(){const x=state.future.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);state.history.push(x);renderSlots();status('Redo complete.');}
+function undo(){const x=state.history.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);state.future.push(x);refreshImagePreview(x.index);renderSlots();status('Undo complete.');}
+function redo(){const x=state.future.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);state.history.push(x);refreshImagePreview(x.index);renderSlots();status('Redo complete.');}
 function align4(n){return(n+3)&~3;}
 function buildGLB(){
  if(!state.glb)throw Error('Open a GLB first.');
@@ -8810,10 +8811,11 @@ function buildGLB(){
  const bin=new Uint8Array(align4(offset));for(const c of chunks)bin.set(c.data,c.offset);j.buffers=j.buffers||[{byteLength:bin.length}];j.buffers[0].byteLength=bin.length;
  const jsonText=JSON.stringify(j),jsonBytes=new TextEncoder().encode(jsonText),jp=new Uint8Array(align4(jsonBytes.length));jp.fill(0x20);jp.set(jsonBytes);
  const binPadded=new Uint8Array(align4(bin.length));binPadded.set(bin);
- const total=12+8+jp.length+8+binPadded.length,out=new Uint8Array(total),dv=new DataView(out.buffer);
+ const extras=state.glb.other||[];const extraSize=extras.reduce((n,x)=>n+8+x.bytes.length,0);const total=12+8+jp.length+8+binPadded.length+extraSize,out=new Uint8Array(total),dv=new DataView(out.buffer);
  dv.setUint32(0,0x46546c67,true);dv.setUint32(4,2,true);dv.setUint32(8,total,true);
  dv.setUint32(12,jp.length,true);dv.setUint32(16,0x4e4f534a,true);out.set(jp,20);
- let p=20+jp.length;dv.setUint32(p,binPadded.length,true);dv.setUint32(p+4,0x004e4942,true);out.set(binPadded,p+8);
+ let p=20+jp.length;dv.setUint32(p,binPadded.length,true);dv.setUint32(p+4,0x004e4942,true);out.set(binPadded,p+8);p+=8+binPadded.length;
+ for(const x of extras){dv.setUint32(p,x.bytes.length,true);dv.setUint32(p+4,x.type,true);out.set(x.bytes,p+8);p+=8+x.bytes.length;}
  return new Blob([out],{type:'model/gltf-binary'});
 }
 function download(blob,name){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);}
@@ -8822,6 +8824,8 @@ async function openFile(file){
  const isGlb=/\.glb$/i.test(file.name),isFbx=/\.fbx$/i.test(file.name);
  if(!isGlb&&!isFbx)throw Error('Choose a .glb or .fbx model.');
  state.fbx=isFbx;state.glb=isGlb?parseGLB(state.bytes):null;
+ if(isGlb&&(state.glb.json.images||[]).some(x=>x.uri&&!x.uri.startsWith('data:')&&!Number.isInteger(x.bufferView)))throw Error('This GLB references external image files. This offline editor blocks external asset loading; embed the images in the GLB first.');
+ if(isGlb&&(state.glb.json.buffers||[]).some(x=>x.uri))throw Error('This GLB references an external buffer. Only self-contained GLB files are supported offline.');
  await loadPreview(file);
  state.slots=isGlb?slotRecords(state.glb):[];
  $('#fileName').textContent=file.name;$('#fileMeta').textContent=formatBytes(file.size)+' · '+(isGlb?'GLB 2.0':'FBX preview');
