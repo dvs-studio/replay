@@ -5,6 +5,7 @@ Last updated: 2026-12-26.
 ## Changelog
 - 2026-12-26: First standalone implementation added. GLB 2.0 parsing, embedded PBR slot discovery, local preview, per-image swap staging, manual AI export/import loop, undo/redo, texture export and GLB container patching are implemented.
 - 2026-12-26: Added a self-contained source project and copy build script. No external runtime dependencies.
+- 2026-12-26: Fixed the visible status footer binding, no-edit export path, original MIME restoration on Keep/Undo, shared-image preview updates, packed metallic/roughness preview binding, missing UI selector references, and a safety check that blocks replacing an image bufferView also referenced by geometry accessors. Preserves unknown GLB chunks and blocks external GLB assets.
 
 ## Current status
 The standalone is implemented for a first GLB-focused release. FBX files can be previewed, but safe binary FBX texture patching/export is not implemented and is explicitly disabled. Do not describe FBX editing as complete.
