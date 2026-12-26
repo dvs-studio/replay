@@ -8760,10 +8760,10 @@ async function loadPreview(file){
  disposeRoot();state.fbx=/\.fbx$/i.test(file.name);
  const buf=await file.arrayBuffer();
  if(state.fbx){const loader=new THREE.FBXLoader();root=loader.parse(buf,'');}
- else {const loader=new THREE.GLTFLoader();const gltf=await new Promise((resolve,reject)=>loader.parse(buf,'',resolve,reject));root=gltf.scene;root.userData.animations=gltf.animations;}
+ else {const loader=new THREE.GLTFLoader();const gltf=await new Promise((resolve,reject)=>loader.parse(buf,'',resolve,reject));state.gltf=gltf;root=gltf.scene;root.userData.animations=gltf.animations;}
  scene.add(root);frame(root);
 }
-function getMaterial(mi){let found=null;root?.traverse(o=>{if(found||!o.material)return;const arr=Array.isArray(o.material)?o.material:[o.material];if(arr[mi])found=arr[mi];});return found;}
+function getMaterial(mi){let found=null;root?.traverse(o=>{if(found||!o.material)return;const arr=Array.isArray(o.material)?o.material:[o.material];for(const m of arr){const a=state.gltf?.parser?.associations?.get(m);if(a&&a.materials===mi){found=m;break;}}});return found;}
 function applyPreview(slot,blob){
  const mat=getMaterial(slot.material);if(!mat)return;
  const reader=new FileReader();reader.onload=()=>new THREE.TextureLoader().load(reader.result,tex=>{tex.flipY=false;tex.encoding=THREE.sRGBEncoding;const prop=slot.previewProp;mat[prop]=tex;if(prop==='map'||prop==='emissiveMap')tex.encoding=THREE.sRGBEncoding;else tex.encoding=THREE.LinearEncoding;mat.needsUpdate=true;});reader.readAsDataURL(blob);
@@ -8836,7 +8836,7 @@ function wire(){
  $('#export').onclick=()=>{try{download(buildGLB(),state.file.name.replace(/\.glb$/i,'_edited.glb'));status('Edited GLB exported. Original file was not overwritten.');}catch(e){status('Export failed: '+e.message);}};
  $('#exportTextures').onclick=()=>{for(const [i,c] of state.changes){download(new Blob([c.bytes],{type:c.mime}),'image_'+i+'.'+(c.mime==='image/jpeg'?'jpg':'png'));}};
  $('#undo').onclick=undo;$('#redo').onclick=redo;
- $('#clear').onclick=()=>{if(!confirm('Clear the current model and all staged edits from memory?'))return;disposeRoot();state.file=state.bytes=state.glb=null;state.slots=[];state.changes.clear();state.history=[];state.future=[];$('#slots').innerHTML='';$('#welcome').hidden=false;$('#fileName').textContent='No model loaded';status('Session cleared.');};
+ $('#clear').onclick=()=>{if(!confirm('Clear the current model and all staged edits from memory?'))return;disposeRoot();state.file=state.bytes=state.glb=null;state.gltf=null;state.slots=[];state.changes.clear();state.history=[];state.future=[];$('#slots').innerHTML='';$('#welcome').hidden=false;$('#fileName').textContent='No model loaded';status('Session cleared.');};
  $('#drop').ondragover=e=>{e.preventDefault();$('#drop').classList.add('over');};$('#drop').ondragleave=()=>$('#drop').classList.remove('over');
  $('#drop').ondrop=e=>{e.preventDefault();$('#drop').classList.remove('over');openFile(e.dataTransfer.files[0]).catch(err=>status('Error: '+err.message));};
  addEventListener('beforeunload',e=>{if(state.changes.size){e.preventDefault();e.returnValue='';}});
