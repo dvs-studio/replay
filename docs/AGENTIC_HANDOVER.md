@@ -42,8 +42,8 @@ The PLY viewer now recognizes 3D Gaussian Splat PLY vertex properties (f_dc_*, s
 
 Code commits:
 - Desktop: d5046d7f2cdbc970a68a42162535c2342e4ff071
-- Standalone: 27df01f175f7d0338eb5e98c57d6a1243e1e2c68
-- Android web client: 7bc414d172a9f5111b25e24b2dba97387ceee7f6
+- Standalone: 03626f5f65603148e20fe39f3aac6f5c767bafbf
+- Android web client: dba9621f51d97be29087bb211def9f80d292dcd3
 
 Validation is source-level only. Desktop main script and standalone application script compile in the local syntax check; standalone vendor payload blocks are intentionally inert encoded assets and are not parsed as executable source. Android's single script has existing async parsing constraints in the simple syntax harness. Physical-device rendering and representative PLY sample testing remain outstanding. Do not claim device validation until tested.
 
