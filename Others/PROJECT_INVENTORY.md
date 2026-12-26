@@ -8,7 +8,7 @@ Last updated: 2026-12-26.
 |---|---|---|---|
 | MotionBridge Studio | `MotionBridge_Studio.html` | Standalone active file; original source modules are not recovered | Existing animation suite; unchanged in this task |
 | PLY to GLB Converter | `PLY_to_GLB_Converter.html` | `PLY_Converter_Source/` | Existing converter; user confirms real PLY testing complete; UI refresh and source recovery committed |
-| Quick Model Editor | `Quick_Model_Editor.html` | `Quick_Model_Editor_Source/src/index.html` | First standalone release implemented for GLB texture swap; FBX editing and advanced material tools remain incomplete |
+| Quick Model Editor | `Quick_Model_Editor.html` | `Quick_Model_Editor_Source/src/index.html` | GLB texture swap plus embedded Seamless-Cam PBR Studio integration; FBX editing remains preview-only. Browser and round-trip validation pending |
 
 ## Archived / removed
 - `MotionBridge Studio - original.html` was included in `Others_PreDevelopment_Backup_2026-12-26.zip` and then removed from the live directory as requested.
