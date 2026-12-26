@@ -4,7 +4,8 @@ Last updated: 2026-12-26. Read this first, then `PLY_Converter_API_Reference.md`
 
 ## Changelog
 - 2026-12-26: User confirms real SAM 3D PLY testing is complete. Remaining PLY scope is UI optimization and open-source-style iconography only; reconstruction, splat sampling, Marching Cubes, UV, bake, displacement and export algorithms remain untouched.
-- 2026-12-26: Refreshed the standalone interface with a responsive dark studio layout, clearer sections, stronger controls, focus states and lightweight inline icon marks. This is a presentation-only change; the computational worker and model algorithms were not edited.
+- 2026-12-26: Refreshed the standalone interface with a responsive dark studio layout, clearer sections, stronger controls, focus states and MIT-licensed Tabler SVG icons embedded as base64 data URIs. The Cavity control remains present and its algorithm is untouched. This is a presentation-only change; the computational worker and model algorithms were not edited.
+- 2026-12-26: Recovered a reproducible source project in `PLY_Converter_Source/`. The page template, Three.js, FreeOrbit, worker and app sources were extracted from the standalone. Rebuilding the template with the four source components was verified to reproduce the standalone exactly before the final icon insertion; template synchronization was then completed.
 
 **Do not modify the converter unless the user asks.**
 
@@ -45,7 +46,7 @@ Build: `cd /home/claude/ply2glb && python3 build.py`. Needs `/tmp/mb/node_module
 
 ## 6. To-do (open)
 
-1. User may request further small UI refinements or additional embedded open-source SVG icons. No algorithm changes unless explicitly requested.
+1. Run a browser smoke test on the refreshed standalone with a representative real SAM 3D PLY. No algorithm changes unless explicitly requested.
 2. Perform a browser smoke test on a representative real SAM 3D PLY after the UI refresh; the user-confirmed real-file testing applies to the prior converter build, not this new visual layer.
 
 ## 7. Working preferences (from the user)
