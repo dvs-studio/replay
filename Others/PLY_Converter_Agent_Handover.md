@@ -1,9 +1,10 @@
 # PLY to GLB Converter: Agent Handover
 
-Last updated: 2026-12-25. Read this first, then `PLY_Converter_API_Reference.md`.
+Last updated: 2026-12-26. Read this first, then `PLY_Converter_API_Reference.md`.
 
 ## Changelog
-- 2026-12-25: the user asked for the converter to be left unchanged. Texture editing moves to a separate app (`Quick_Model_Editor_Development_Plan.md`).
+- 2026-12-26: User confirms real SAM 3D PLY testing is complete. Remaining PLY scope is UI optimization and open-source-style iconography only; reconstruction, splat sampling, Marching Cubes, UV, bake, displacement and export algorithms remain untouched.
+- 2026-12-26: Refreshed the standalone interface with a responsive dark studio layout, clearer sections, stronger controls, focus states and lightweight inline icon marks. This is a presentation-only change; the computational worker and model algorithms were not edited.
 
 **Do not modify the converter unless the user asks.**
 
@@ -44,7 +45,8 @@ Build: `cd /home/claude/ply2glb && python3 build.py`. Needs `/tmp/mb/node_module
 
 ## 6. To-do (open)
 
-1. User tests with real SAM 3D PLY files. No code changes unless the user asks.
+1. User may request further small UI refinements or additional embedded open-source SVG icons. No algorithm changes unless explicitly requested.
+2. Perform a browser smoke test on a representative real SAM 3D PLY after the UI refresh; the user-confirmed real-file testing applies to the prior converter build, not this new visual layer.
 
 ## 7. Working preferences (from the user)
 
