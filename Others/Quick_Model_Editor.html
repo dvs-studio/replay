@@ -8777,13 +8777,13 @@ async function renderSlots(){
  if(!state.slots.length){wrap.innerHTML='<div class="empty">No editable embedded material maps were found. External URI textures are not modified by this build.</div>';return;}
  for(const s of state.slots){
   const card=document.createElement('article');card.className='slot';
-  const changed=state.changes.has(s.imageIndex),bytes=changed?state.changes.get(s.imageIndex).bytes:imageBytes(s);
+  const changed=state.changes.has(s.imageIndex),change=state.changes.get(s.imageIndex),bytes=changed?change.bytes:imageBytes(s),displayMime=changed?change.mime:s.mime;
   const title=esc(s.materialName+' · '+s.label), shared=state.slots.filter(x=>x.imageIndex===s.imageIndex).length;
-  let thumb='';if(bytes){const url=URL.createObjectURL(new Blob([bytes],{type:s.mime}));state.slotUrls.push(url);thumb='<img src="'+url+'" alt="">';}
-  card.innerHTML='<div class="slot-head"><div><b>'+title+'</b><small>'+esc(s.mime)+' · '+(bytes?formatBytes(bytes.length):'external / unavailable')+(shared>1?' · shared by '+shared+' slots':'')+'</small></div><span class="state '+(changed?'changed':'')+'">'+(changed?'CHANGED':'ORIGINAL')+'</span></div><div class="slot-body">'+thumb+'<div class="slot-actions"><button data-act="keep">Keep</button><button data-act="swap">Swap image</button><button data-act="ai">Replace with AI</button><button data-act="png">Export image</button></div></div><input type="file" accept="image/png,image/jpeg,image/webp" hidden>';
+  let thumb='';if(bytes){const url=URL.createObjectURL(new Blob([bytes],{type:displayMime}));state.slotUrls.push(url);thumb='<img src="'+url+'" alt="">';}
+  card.innerHTML='<div class="slot-head"><div><b>'+title+'</b><small>'+esc(displayMime)+' · '+(bytes?formatBytes(bytes.length):'external / unavailable')+(shared>1?' · shared by '+shared+' slots':'')+'</small></div><span class="state '+(changed?'changed':'')+'">'+(changed?'CHANGED':'ORIGINAL')+'</span></div><div class="slot-body">'+thumb+'<div class="slot-actions"><button data-act="keep">Keep</button><button data-act="swap">Swap image</button><button data-act="ai">Replace with AI</button><button data-act="png">Export image</button></div></div><input type="file" accept="image/png,image/jpeg" hidden>';
   const input=card.querySelector('input');card.querySelector('[data-act=swap]').onclick=()=>input.click();
   card.querySelector('[data-act=keep]').onclick=()=>{if(state.changes.has(s.imageIndex)){pushHistory(s.imageIndex);state.changes.delete(s.imageIndex);refreshImagePreview(s.imageIndex);renderSlots();status('Original image restored for all linked materials.');}};
-  input.onchange=async()=>{const f=input.files[0];if(!f)return;const b=new Uint8Array(await f.arrayBuffer());pushHistory(s.imageIndex);state.changes.set(s.imageIndex,{bytes:b,mime:mimeFor(f.name,f.type),name:f.name});s.mime=mimeFor(f.name,f.type);refreshImagePreview(s.imageIndex);await renderSlots();status('Replacement staged in memory. Export to apply it to a new file.');};
+  input.onchange=async()=>{const f=input.files[0];if(!f)return;const b=new Uint8Array(await f.arrayBuffer());pushHistory(s.imageIndex);state.changes.set(s.imageIndex,{bytes:b,mime:mimeFor(f.name,f.type),name:f.name});refreshImagePreview(s.imageIndex);await renderSlots();status('Replacement staged in memory. Export to apply it to a new file.');};
   card.querySelector('[data-act=ai]').onclick=()=>{if(!bytes)return;const ext=s.mime==='image/jpeg'?'jpg':s.mime==='image/webp'?'webp':'png';download(new Blob([bytes],{type:s.mime}),safeName(s.materialName+'_'+s.label)+'.'+ext);status('Map exported. Edit it in your image tool, then use Swap image to import the result.');};
   card.querySelector('[data-act=png]').onclick=()=>{if(bytes){const ext=s.mime==='image/jpeg'?'jpg':s.mime==='image/webp'?'webp':'png';download(new Blob([bytes],{type:s.mime}),safeName(s.materialName+'_'+s.label)+'.'+ext);}};
   wrap.append(card);
@@ -8791,14 +8791,14 @@ async function renderSlots(){
 }
 function formatBytes(n){return n<1024?n+' B':(n/1024).toFixed(1)+' KB';}
 function safeName(s){return s.replace(/[^a-z0-9_-]+/gi,'_').replace(/^_+|_+$/g,'')||'texture';}
-function refreshImagePreview(index){const changed=state.changes.get(index);for(const slot of state.slots.filter(x=>x.imageIndex===index)){const bytes=changed?.bytes||imageBytes(slot);if(bytes)applyPreview(slot,new Blob([bytes],{type:changed?.mime||slot.mime}));}}
+function refreshImagePreview(index){const changed=state.changes.get(index);for(const slot of state.slots.filter(x=>x.imageIndex===index)){const bytes=changed?.bytes||imageBytes(slot),mime=changed?.mime||state.glb?.json.images?.[index]?.mimeType||slot.mime;if(bytes)applyPreview(slot,new Blob([bytes],{type:mime}));}}
 function pushHistory(index){state.history.push({index,old:state.changes.has(index)?{...state.changes.get(index)}:null});state.future=[];}
 function undo(){const x=state.history.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);state.future.push(x);refreshImagePreview(x.index);renderSlots();status('Undo complete.');}
 function redo(){const x=state.future.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);state.history.push(x);refreshImagePreview(x.index);renderSlots();status('Redo complete.');}
 function align4(n){return(n+3)&~3;}
 function buildGLB(){
  if(!state.glb)throw Error('Open a GLB first.');
- if(!state.changes.size)return state.bytes;
+ if(!state.changes.size)return new Blob([state.bytes],{type:'model/gltf-binary'});
  const j=JSON.parse(JSON.stringify(state.glb.json)),oldBin=state.glb.bin||new Uint8Array(0),replacements=new Map();
  for(const [imageIndex,change] of state.changes){const img=j.images[imageIndex];if(!img)continue;
   if(Number.isInteger(img.bufferView)){
@@ -8837,15 +8837,15 @@ async function openFile(file){
  $('#fbxNotice').hidden=!isFbx;$('#export').disabled=isFbx;$('#exportTextures').disabled=isFbx;
  $('#slots').innerHTML='';await renderSlots();
  status(isFbx?'FBX preview loaded. This build currently supports safe texture patch/export for GLB only.':'GLB loaded. Untouched model data remains in its original container; edits are staged in memory.');
- $('#welcome').hidden=true;
+
 }
 function wire(){
  const pick=$('#pick'),input=$('#modelInput');pick.onclick=()=>input.click();input.onchange=()=>openFile(input.files[0]).catch(e=>status('Error: '+e.message));
- $('#swapAny').onclick=()=>input.click();
+
  $('#export').onclick=()=>{try{download(buildGLB(),state.file.name.replace(/\.glb$/i,'_edited.glb'));status('Edited GLB exported. Original file was not overwritten.');}catch(e){status('Export failed: '+e.message);}};
  $('#exportTextures').onclick=()=>{for(const [i,c] of state.changes){download(new Blob([c.bytes],{type:c.mime}),'image_'+i+'.'+(c.mime==='image/jpeg'?'jpg':'png'));}};
  $('#undo').onclick=undo;$('#redo').onclick=redo;
- $('#clear').onclick=()=>{if(!confirm('Clear the current model and all staged edits from memory?'))return;disposeRoot();state.file=state.bytes=state.glb=null;state.gltf=null;state.slots=[];state.slotUrls.forEach(URL.revokeObjectURL);state.slotUrls=[];state.changes.clear();state.history=[];state.future=[];$('#slots').innerHTML='';$('#welcome').hidden=false;$('#fileName').textContent='No model loaded';status('Session cleared.');};
+ $('#clear').onclick=()=>{if(!confirm('Clear the current model and all staged edits from memory?'))return;disposeRoot();state.file=state.bytes=state.glb=null;state.gltf=null;state.slots=[];state.slotUrls.forEach(URL.revokeObjectURL);state.slotUrls=[];state.changes.clear();state.history=[];state.future=[];$('#slots').innerHTML='';$('#fileName').textContent='No model loaded';status('Session cleared.');};
  $('#drop').ondragover=e=>{e.preventDefault();$('#drop').classList.add('over');};$('#drop').ondragleave=()=>$('#drop').classList.remove('over');
  $('#drop').ondrop=e=>{e.preventDefault();$('#drop').classList.remove('over');openFile(e.dataTransfer.files[0]).catch(err=>status('Error: '+err.message));};
  addEventListener('beforeunload',e=>{if(state.changes.size){e.preventDefault();e.returnValue='';}});
