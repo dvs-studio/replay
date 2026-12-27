@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       zip_name:
-        description: ZIP filename located in incoming/ (for example replay-upgrade.zip)
+        description: ZIP filename located in Incoming/ (for example replay-upgrade.zip)
         required: true
         type: string
       target:
@@ -61,9 +61,9 @@ jobs:
           name = os.environ["ZIP_NAME"]
           if not name or "/" in name or "\\" in name or not name.lower().endswith(".zip") or name in (".", ".."):
               raise SystemExit("zip_name must be a ZIP filename only.")
-          archive = root / "incoming" / name
+          archive = root / "Incoming" / name
           if not archive.is_file():
-              raise SystemExit(f"Archive not found: incoming/{name}")
+              raise SystemExit(f"Archive not found: Incoming/{name}")
           target = os.environ["TARGET"].strip()
           parts = [] if target in ("", ".") else target.split("/")
           if any(p in ("", ".", "..") for p in parts) or target.startswith("/") or "\\" in target or ":" in target:
@@ -112,7 +112,7 @@ jobs:
           print(f"Extracted or updated {len(plan)} file(s). Others/ and workflow files were protected.")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"target={target or '.'}\n")
-              f.write(f"zip_path=incoming/{name}\n")
+              f.write(f"zip_path=Incoming/{name}\n")
               f.write(f"delete_zip={os.environ['DELETE_ZIP'].lower()}\n")
           PY
 
