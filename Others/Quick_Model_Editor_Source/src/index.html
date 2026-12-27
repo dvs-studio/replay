@@ -9129,7 +9129,8 @@ async function openFile(file){
  if(!file)return;state.file=file;state.bytes=await file.arrayBuffer();state.changes.clear();state.keptImages.clear();state.history=[];state.future=[];
  const isGlb=/\.glb$/i.test(file.name),isFbx=/\.fbx$/i.test(file.name);
  if(!isGlb&&!isFbx)throw Error('Choose a .glb or .fbx model.');
- state.fbx=isFbx;state.gltf=null;state.glb=isGlb?parseGLB(state.bytes):null;
+ state.fbx=isFbx;state.gltf=null;state.glb=isGlb?parseGLB(state.bytes):null;state.packSettings.clear();
+  if(state.glb)(state.glb.json.materials||[]).forEach((mat,mi)=>{const saved=mat.extras&&mat.extras.qmePackedPbr;if(saved)state.packSettings.set(mi,{mode:saved.type==='orm'||saved.type==='mrs'?saved.type:'separate',metal:Number.isFinite(saved.metallicInfluence)?saved.metallicInfluence:100,rough:Number.isFinite(saved.roughnessInfluence)?saved.roughnessInfluence:100,ao:Number.isFinite(saved.occlusionInfluence)?saved.occlusionInfluence:100,specular:Number.isFinite(saved.specularInfluence)?saved.specularInfluence:100});});
  if(isGlb&&(state.glb.json.images||[]).some(x=>x.uri&&!x.uri.startsWith('data:')&&!Number.isInteger(x.bufferView)))throw Error('This GLB references external image files. This offline editor blocks external asset loading; embed the images in the GLB first.');
  if(isGlb&&(state.glb.json.buffers||[]).some(x=>x.uri))throw Error('This GLB references an external buffer. Only self-contained GLB files are supported offline.');
  await loadPreview(file);
