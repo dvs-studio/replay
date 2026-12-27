@@ -29,7 +29,7 @@ main{position:relative;min-width:0;min-height:0;background:radial-gradient(ellip
 [hidden]{display:none!important}
 @media(max-width:850px){body{grid-template-columns:310px minmax(0,1fr)}}
 @media(max-width:650px){html,body{height:auto;min-height:100%;overflow:auto}body{display:flex;flex-direction:column}header{height:54px;flex:none}main{height:46vh;min-height:320px;order:1}aside{order:2;overflow:visible}#bottom{order:3;white-space:normal}}
-#pbrOverlay[hidden]{display:none!important}.slot-actions{grid-template-columns:1fr 1fr}.slot-actions button[data-act=pbr]{border-color:#5c91bd;color:#b9dcff}</style></head>
+#pbrOverlay[hidden]{display:none!important}.slot-actions{grid-template-columns:1fr 1fr} .slot-actions button[data-act=pbr]{border-color:#5c91bd;color:#b9dcff}\n.pack-controls{border:1px solid #405a79;border-radius:10px;padding:10px;margin-bottom:10px;background:#142238}.pack-title{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#bcd3f2;margin-bottom:9px}.pack-title small{display:block;text-transform:none;letter-spacing:0;font-weight:400;color:#91a7c7;margin-top:3px}.pack-material{padding:9px 0;border-top:1px solid #30445f}.pack-name{font-weight:700;font-size:11px;margin-bottom:6px}.pack-mode{display:flex;align-items:center;gap:8px;font-size:10px;color:#b8c8df}.pack-mode select{min-width:0;flex:1;background:#0b1524;color:#eef4ff;border:1px solid #405673;border-radius:6px;padding:6px;font-size:10px}.pack-sliders{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}.pack-sliders label{font-size:10px;color:#a9bdd8}.pack-sliders output{float:right;color:#e4efff}.pack-sliders input{display:block;width:100%;accent-color:#6ca9ff}.pack-sliders input:disabled{opacity:.35}.pack-note{font-size:9px;line-height:1.4;color:#d4b77e;margin-top:7px}</style></head>
 <body><header><div class="brand">QUICK <em>MODEL</em> EDITOR</div><span class="tag">OFFLINE · NON-DESTRUCTIVE</span><div class="right">Victory Ukpong · Material & Texture Workshop</div></header>
 <aside>
  <section class="panel"><h2>Model session</h2><div id="drop">Drop a GLB or FBX here</div><button id="pick" class="primary">＋ Open model</button><input id="modelInput" type="file" accept=".glb,.fbx" hidden><div id="fileName">No model loaded</div><div id="fileMeta">Nothing is written to browser storage</div><div class="notice">The original file is never overwritten. Your model and edits remain in memory until you clear the session or close this tab.</div></section>
@@ -8698,7 +8698,7 @@ version 0.6.9
 </script><script>
 (()=>{
 'use strict';
-const $=s=>document.querySelector(s), state={file:null,bytes:null,glb:null,gltf:null,scene:null,model:null,slots:[],changes:new Map(),history:[],future:[],busy:false,fbx:false,slotUrls:[],activePbrSlot:null,pbrFrameLoaded:false};
+const $=s=>document.querySelector(s), state={file:null,bytes:null,glb:null,gltf:null,scene:null,model:null,slots:[],changes:new Map(),history:[],future:[],busy:false,fbx:false,slotUrls:[],activePbrSlot:null,pbrFrameLoaded:false,packSettings:new Map()};
 const canvas=$('#view'),status=t=>$('#status').textContent=t;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const mapTypes=[
@@ -8798,6 +8798,37 @@ function addImageSlot(slot,bytes){
  const blob=new Blob([bytes],{type:slot.mime});const url=URL.createObjectURL(blob);
  return new Promise(resolve=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext('2d').drawImage(img,0,0);resolve({url,canvas:c,width:c.width,height:c.height,blob});};img.onerror=()=>resolve({url,canvas:null,width:0,height:0,blob});img.src=url;});
 }
+// QME_PACKED_PREVIEW_V1: session-only packed-map interpretation and influence controls.
+function packSetting(mi){if(!state.packSettings.has(mi))state.packSettings.set(mi,{mode:'separate',metal:100,rough:100,ao:100,specular:100});return state.packSettings.get(mi);}
+function applyPackPreview(mi){
+ const setting=packSetting(mi),def=state.glb?.json?.materials?.[mi]||{},pbr=def.pbrMetallicRoughness||{};
+ for(const mat of getMaterials(mi)){
+  if(!mat.userData.qmeBaseFactors)mat.userData.qmeBaseFactors={metalness:mat.metalness,roughness:mat.roughness,aoMapIntensity:mat.aoMapIntensity};
+  const base=mat.userData.qmeBaseFactors;
+  mat.metalness=(base.metalness??pbr.metallicFactor??1)*(setting.metal/100);
+  mat.roughness=(base.roughness??pbr.roughnessFactor??1)*(setting.rough/100);
+  mat.aoMapIntensity=(base.aoMapIntensity??def.occlusionTexture?.strength??1)*(setting.ao/100);
+  mat.needsUpdate=true;
+ }
+ renderer?.render(scene,camera);
+}
+function renderPackedControls(wrap){
+ const materials=Array.from(new Map(state.slots.map(x=>[x.material,x.materialName])).entries());
+ if(!materials.length)return;
+ const section=document.createElement('section');section.className='pack-controls';
+ section.innerHTML='<div class="pack-title">Packed map interpretation <small>Preview only · export does not bake these values</small></div>';
+ for(const [mi,name] of materials){
+  const cfg=packSetting(mi),row=document.createElement('div');row.className='pack-material';
+  row.innerHTML='<div class="pack-name">'+esc(name)+'</div><label class="pack-mode">Packing <select aria-label="Packing type"><option value="separate">Separate maps</option><option value="orm">ORM · R occlusion / G roughness / B metallic</option><option value="mrs">MRS · R metallic / G roughness / B specular</option></select></label><div class="pack-sliders"><label>Metallic <output>'+cfg.metal+'%</output><input data-k="metal" type="range" min="0" max="100" value="'+cfg.metal+'"></label><label>Roughness <output>'+cfg.rough+'%</output><input data-k="rough" type="range" min="0" max="100" value="'+cfg.rough+'"></label><label>Occlusion <output>'+cfg.ao+'%</output><input data-k="ao" type="range" min="0" max="100" value="'+cfg.ao+'"></label><label>Specular <output>'+cfg.specular+'%</output><input data-k="specular" type="range" min="0" max="100" value="'+cfg.specular+'"></label></div><div class="pack-note"></div>';
+  const select=row.querySelector('select');select.value=cfg.mode;
+  const note=row.querySelector('.pack-note');
+  const updateMode=()=>{cfg.mode=select.value;note.textContent=cfg.mode==='orm'?'ORM follows the glTF channel convention when the same packed image is assigned to occlusion and metallic/roughness slots.':cfg.mode==='mrs'?'MRS channel layout is recorded for this session; specular-channel shading is not supported by the current Three.js preview and is not written to the GLB.':'Independent material maps are used.';};
+  select.onchange=()=>{updateMode();};
+  row.querySelectorAll('input').forEach(input=>{const key=input.dataset.k;if(cfg.mode==='mrs'&&key==='specular')input.disabled=true;input.oninput=()=>{cfg[key]=Number(input.value);input.previousElementSibling.textContent=input.value+'%';if(key!=='specular')applyPackPreview(mi);};});
+  updateMode();section.append(row);
+ }
+ wrap.append(section);
+}
 async function renderSlots(){
  const wrap=$('#slots');state.slotUrls.forEach(URL.revokeObjectURL);state.slotUrls=[];wrap.innerHTML='';
  if(!state.slots.length){wrap.innerHTML='<div class="empty">No editable embedded material maps were found. External URI textures are not modified by this build.</div>';return;}
@@ -8876,7 +8907,7 @@ function wire(){
  $('#export').onclick=()=>{try{download(buildGLB(),state.file.name.replace(/\.glb$/i,'_edited.glb'));status('Edited GLB exported. Original file was not overwritten.');}catch(e){status('Export failed: '+e.message);}};
  $('#exportTextures').onclick=()=>{for(const [i,c] of state.changes){download(new Blob([c.bytes],{type:c.mime}),'image_'+i+'.'+(c.mime==='image/jpeg'?'jpg':'png'));}};
  $('#undo').onclick=undo;$('#redo').onclick=redo;
- $('#clear').onclick=()=>{if(!confirm('Clear the current model and all staged edits from memory?'))return;disposeRoot();state.file=state.bytes=state.glb=null;state.gltf=null;state.slots=[];state.slotUrls.forEach(URL.revokeObjectURL);state.slotUrls=[];state.changes.clear();state.history=[];state.future=[];$('#slots').innerHTML='';$('#fileName').textContent='No model loaded';status('Session cleared.');};
+ $('#clear').onclick=()=>{if(!confirm('Clear the current model and all staged edits from memory?'))return;disposeRoot();state.file=state.bytes=state.glb=null;state.gltf=null;state.slots=[];state.slotUrls.forEach(URL.revokeObjectURL);state.slotUrls=[];state.changes.clear();state.history=[];state.future=[];state.packSettings.clear();$('#slots').innerHTML='';$('#fileName').textContent='No model loaded';status('Session cleared.');};
  $('#drop').ondragover=e=>{e.preventDefault();$('#drop').classList.add('over');};$('#drop').ondragleave=()=>$('#drop').classList.remove('over');
  $('#drop').ondrop=e=>{e.preventDefault();$('#drop').classList.remove('over');openFile(e.dataTransfer.files[0]).catch(err=>status('Error: '+err.message));};
  addEventListener('beforeunload',e=>{if(state.changes.size){e.preventDefault();e.returnValue='';}});
