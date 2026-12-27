@@ -4,7 +4,11 @@ plugins {
 }
 android {
     namespace = "com.victoryukpong.universalmediaplayerpro"
-    compileSdk = 36 // Keep aligned with the stable API 36 CI SDK.
+    // Compose dependencies now require Android 17 QPR2 (API 37.2) at compile time.
+    // Keep targetSdk at 36 until runtime behavior changes are intentionally adopted.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     defaultConfig {
         applicationId = "com.victoryukpong.universalmediaplayerpro"
         minSdk = 26
