@@ -8951,9 +8951,11 @@ function renderPackedControls(wrap){
    note.textContent=cfg.mode==='orm'?'ORM: R = occlusion, G = roughness, B = metallic. Values are baked only on export.':
     cfg.mode==='mrs'?'MRS: R = metallic, G = roughness, B = specular. Specular is retained in the packed image but is not shaded by the standard GLB preview.':
     'Separate material maps are used; packed influence controls are inactive.';
+   row.querySelectorAll('input').forEach(input=>input.disabled=cfg.mode==='separate');
+   applyPackPreview(mi);
   };
   select.onchange=()=>{
-   updateMode();applyPackPreview(mi);
+   updateMode();
    state.slots.filter(s=>s.material===mi&&(s.key==='metallicRoughnessTexture'||s.key==='occlusionTexture')).forEach(s=>{
     const change=state.changes.get(s.imageIndex),bytes=change?.bytes||imageBytes(s);
     if(bytes)void applyPreview(s,new Blob([bytes],{type:change?.mime||s.mime}));
@@ -9130,6 +9132,7 @@ async function openFile(file){
  const isGlb=/\.glb$/i.test(file.name),isFbx=/\.fbx$/i.test(file.name);
  if(!isGlb&&!isFbx)throw Error('Choose a .glb or .fbx model.');
  state.fbx=isFbx;state.gltf=null;state.glb=isGlb?parseGLB(state.bytes):null;state.packSettings.clear();
+  if(state.glb)(state.glb.json.materials||[]).forEach((mat,mi)=>{const saved=mat.extras&&mat.extras.qmePackedPbr;if(saved)state.packSettings.set(mi,{mode:saved.type==='orm'||saved.type==='mrs'?saved.type:'separate',metal:Number.isFinite(saved.metallicInfluence)?saved.metallicInfluence:100,rough:Number.isFinite(saved.roughnessInfluence)?saved.roughnessInfluence:100,ao:Number.isFinite(saved.occlusionInfluence)?saved.occlusionInfluence:100,specular:Number.isFinite(saved.specularInfluence)?saved.specularInfluence:100});});state.packSettings.clear();
   if(state.glb)(state.glb.json.materials||[]).forEach((mat,mi)=>{const saved=mat.extras&&mat.extras.qmePackedPbr;if(saved)state.packSettings.set(mi,{mode:saved.type==='orm'||saved.type==='mrs'?saved.type:'separate',metal:Number.isFinite(saved.metallicInfluence)?saved.metallicInfluence:100,rough:Number.isFinite(saved.roughnessInfluence)?saved.roughnessInfluence:100,ao:Number.isFinite(saved.occlusionInfluence)?saved.occlusionInfluence:100,specular:Number.isFinite(saved.specularInfluence)?saved.specularInfluence:100});});
  if(isGlb&&(state.glb.json.images||[]).some(x=>x.uri&&!x.uri.startsWith('data:')&&!Number.isInteger(x.bufferView)))throw Error('This GLB references external image files. This offline editor blocks external asset loading; embed the images in the GLB first.');
  if(isGlb&&(state.glb.json.buffers||[]).some(x=>x.uri))throw Error('This GLB references an external buffer. Only self-contained GLB files are supported offline.');
