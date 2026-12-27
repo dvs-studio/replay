@@ -26,15 +26,13 @@ Last updated: 2026-12-27.
 - Browser smoke test of the refreshed UI remains outstanding.
 
 ## Quick Model Editor
-- Standalone embeds Three.js r128, FreeOrbit, fflate, NURBS helpers, TGALoader, GLTFLoader, FBXLoader and Seamless-Cam PBR Studio.
-- Implemented: GLB 2.0 material texture discovery; PNG/JPEG replacement; preview application; Keep replacement / Restore original; undo/redo; changed-texture export; copy-on-write GLB image embedding; byte-for-byte verification of replacement image payloads before export.
-- Preview repair preserves the original texture sampler and UV transform properties. Material lookup includes glTF association and name fallbacks.
-- Embedded PBR Studio now invalidates prior map outputs on source-image import and blocks sending stale or still-generating maps to the GLB.
-- PBR output reports whether the target viewport material actually updated; it no longer describes an unverified update as successful.
-- External URI images/buffers are rejected; FBX is preview-only and has no binary material export.
-- Packed ORM/MRS influence sliders are preview-only and are not baked into GLB export.
-- Source and standalone are synchronized by the QME build contract.
-- Validation performed on 2026-12-27: outer application script and embedded PBR Studio script passed syntax parsing; isolated GLB builder tests passed copy-on-write preservation of original accessor-shared geometry, replacement byte embedding, and no-existing-bufferViews handling. This is not a browser acceptance test. Full desktop/mobile PNG/JPEG picker tests, visible model-texture confirmation, exported-file reopen in a second viewer, and Blender/Khronos validation remain outstanding.
+
+- Canonical source: Quick_Model_Editor_Source/src/index.html.
+- Standalone release: Quick_Model_Editor.html.
+- Source and standalone were synchronized on main after the 2026-12-27 PBR/packed-map updates.
+- Implemented: GLB core material-slot discovery; PNG/JPEG replacement; live preview; Keep/Restore; undo/redo; verified image-byte export; PBR Studio source texture transfer; transient imported-model preview in PBR Studio; matching-slot Base Color/Normal/Metallic/Roughness routing; packed ORM/MRS channel merge; export-time channel influence baking and qmePackedPbr metadata restore.
+- FBX is preview-only. External URI images/buffers are blocked. Height/displacement attachment, automatic missing-slot creation, MRS specular shading, binary FBX patching/export, ASCII FBX conversion and GLB/FBX conversion remain unimplemented.
+- Validation on 2026-12-27: QME and embedded PBR JavaScript syntax parsing and static bridge-marker audit passed. Browser/GPU interaction, representative GLB byte-preservation fixtures, Khronos Validator and Blender reopen acceptance remain outstanding.
 
 ## Boundaries
 - MotionBridge and PLY remain independent applications.
