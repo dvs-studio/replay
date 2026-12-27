@@ -3,8 +3,8 @@ name: Unzip incoming archive (automatic)
 on:
   push:
     paths:
-      - 'incoming/*.zip'
-      - 'incoming/**/*.zip'
+      - 'Incoming/*.zip'
+      - 'Incoming/**/*.zip'
 
 permissions:
   contents: write
@@ -36,7 +36,7 @@ jobs:
           else
             CHANGED="$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- incoming)"
           fi
-          mapfile -t ZIPS < <(printf '%s\n' "$CHANGED" | grep -E '^incoming/.+\.zip$' || true)
+          mapfile -t ZIPS < <(printf '%s\n' "$CHANGED" | grep -E '^Incoming/.+\.zip$' || true)
           if (( ${#ZIPS[@]} == 0 )); then
             echo "found=false" >> "$GITHUB_OUTPUT"
             exit 0
