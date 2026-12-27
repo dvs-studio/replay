@@ -8972,12 +8972,20 @@ function renderPackedControls(wrap){
 async function renderSlots(){
  const wrap=$('#slots');state.slotUrls.forEach(URL.revokeObjectURL);state.slotUrls=[];wrap.innerHTML='';
  if(!state.slots.length){wrap.innerHTML='<div class="empty">No editable embedded material maps were found. External URI textures are not modified by this build.</div>';return;}
+ const dimensionCache=new Map();
  for(const s of state.slots){
   const card=document.createElement('article');card.className='slot';
   const changed=state.changes.has(s.imageIndex),change=state.changes.get(s.imageIndex),bytes=changed?change.bytes:imageBytes(s),displayMime=changed?change.mime:s.mime;
   const title=esc(s.materialName+' · '+s.label), shared=state.slots.filter(x=>x.imageIndex===s.imageIndex).length;
+  let dimensions=dimensionCache.get(s.imageIndex);
+  if(!dimensionCache.has(s.imageIndex)){
+   dimensions=bytes?await imageDimensions(bytes,displayMime).catch(()=>null):null;
+   dimensionCache.set(s.imageIndex,dimensions);
+  }
+  const colorSpace=s.previewProp==='map'||s.previewProp==='emissiveMap'?'sRGB':'Linear';
+  const pixelInfo=dimensions?dimensions.width+'×'+dimensions.height+' px':'dimensions unavailable';
   let thumb='';if(bytes){const url=URL.createObjectURL(new Blob([bytes],{type:displayMime}));state.slotUrls.push(url);thumb='<img src="'+url+'" alt="">';}
-  card.innerHTML='<div class="slot-head"><div><b>'+title+'</b><small>'+esc(displayMime)+' · '+(bytes?formatBytes(bytes.length):'external / unavailable')+(shared>1?' · shared by '+shared+' slots':'')+'</small></div><span class="state '+(changed?'changed':'')+'">'+(changed?(state.keptImages.has(s.imageIndex)?'KEPT':'CHANGED'):'ORIGINAL')+'</span></div><div class="slot-body">'+thumb+'<div class="slot-actions"><button data-act="keep">Keep replacement</button><button data-act="restore">Restore original</button><button data-act="swap">Swap image</button><button data-act="pbr">PBR Studio</button><button data-act="ai">Replace with AI</button><button data-act="png">Export image</button></div></div><input type="file" accept="image/png,image/jpeg" hidden>';
+  card.innerHTML='<div class="slot-head"><div><b>'+title+'</b><small>'+esc(displayMime)+' · '+(bytes?formatBytes(bytes.length):'external / unavailable')+' · '+pixelInfo+' · '+colorSpace+(shared>1?' · shared by '+shared+' slots':'')+'</small></div><span class="state '+(changed?'changed':'')+'">'+(changed?(state.keptImages.has(s.imageIndex)?'KEPT':'CHANGED'):'ORIGINAL')+'</span></div><div class="slot-body">'+thumb+'<div class="slot-actions"><button data-act="keep">Keep replacement</button><button data-act="restore">Restore original</button><button data-act="swap">Swap image</button><button data-act="pbr">PBR Studio</button><button data-act="ai">Replace with AI</button><button data-act="png">Export image</button></div></div><input type="file" accept="image/png,image/jpeg" hidden>';
   const input=card.querySelector('input');card.querySelector('[data-act=swap]').onclick=()=>input.click();card.querySelector('[data-act=pbr]').onclick=()=>openPbrStudio(s);
   const keepButton=card.querySelector('[data-act=keep]');
   keepButton.textContent=state.keptImages.has(s.imageIndex)?'✓ Kept':'Keep replacement';
