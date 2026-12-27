@@ -19,6 +19,6 @@ The source and standalone are kept byte-for-byte synchronized. The application c
 ## Known boundaries and validation
 - GLB image replacement currently accepts PNG and JPEG. External URI images/buffers and unsupported external assets are rejected rather than silently producing incomplete exports.
 - FBX material replacement/export, format conversion, and baking the packed-map influence controls into exported material values are not implemented.
-- Source-level validation has been performed for the repaired logic. Full browser interaction tests, mobile picker tests, Blender/Khronos round-trip validation and physical-device checks remain outstanding; do not claim these have passed until run.
+- Validation performed on 2026-12-27: outer application JavaScript and the embedded PBR Studio JavaScript both pass syntax parsing. An isolated GLB builder harness passed copy-on-write preservation of accessor-shared geometry bytes, byte-for-byte replacement embedding, and replacement of a data-URI image when the original JSON has no bufferViews. These checks do not replace browser interaction tests. Full desktop/mobile picker tests, visual viewport confirmation, reopening the exported GLB in an independent viewer, and Blender/Khronos validation remain outstanding; do not claim these have passed until run.
 
 No model or edit is persisted to browser storage. The original model is never overwritten.
