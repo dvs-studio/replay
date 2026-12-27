@@ -1,48 +1,98 @@
 # Quick Model Editor — Agent Handover
 
-Last updated: 2026-12-26.
+Last updated: 2026-12-27.
 
-## Implementation update — 2026-12-26
-- Repaired the live texture replacement path: selected PNG/JPEG files are validated and decoded before staging; the preview updates all matching material instances, and metallic/roughness replacements update both glTF material map properties. File inputs reset after each selection and errors are reported in the visible status area.
-- Embedded the complete offline Seamless-Cam PBR-WEB application inside the standalone editor. Each GLB texture slot now has a PBR Studio action. The selected embedded map is passed locally into PBR-WEB; its five generated channels, Edit workspace, paint layers, alpha-aware image operations, Perspective Pins, MatCap/HDRI and WebGL2 POM preview are available. The user can apply the selected generated channel back to the selected GLB image slot; it is staged in memory and follows the existing GLB patch export path.
-- The embedded PBR instance suppresses automatic localStorage/IndexedDB recovery writes. Model and edits remain in the parent editor's in-memory session. The standalone release is 2.83 MB because the PBR application is fully embedded; it remains a single offline HTML file.
-- Validation completed: QME application JavaScript parses successfully and source/release HTML were synchronized. Browser interaction, file:// offline, GLB byte-preservation, visual PBR preview, Khronos Validator and Blender round-trip tests are still outstanding. Do not claim production validation until those tests pass.
+## Repository ownership, authority and direct locations
 
-## Changelog
-- 2026-12-26: First standalone implementation added. GLB 2.0 parsing, embedded PBR slot discovery, local preview, per-image swap staging, manual AI export/import loop, undo/redo, texture export and GLB container patching are implemented.
-- 2026-12-26: Added a self-contained source project and copy build script. No external runtime dependencies.
-- 2026-12-26: Fixed the visible status footer binding, no-edit export path, original MIME restoration on Keep/Undo, shared-image preview updates, packed metallic/roughness preview binding, missing UI selector references, and a safety check that blocks replacing an image bufferView also referenced by geometry accessors. Preserves unknown GLB chunks and blocks external GLB assets.
+The user explicitly states that they own both GitHub repositories:
+https://github.com/dvs-studio/replay
+https://github.com/dvs-studio/seamless-cam
+
+QME is the independent product in dvs-studio/replay, limited to Others/:
+Canonical source:
+https://github.com/dvs-studio/replay/blob/main/Others/Quick_Model_Editor_Source/src/index.html
+
+Standalone release:
+https://github.com/dvs-studio/replay/blob/main/Others/Quick_Model_Editor.html
+
+PBR Studio source-of-truth standalone:
+https://github.com/dvs-studio/seamless-cam/blob/main/PBR-HTML/index.html
+
+Use the full github.com links above when referring to these files. Do not substitute raw.githubusercontent.com links in user-facing preview instructions.
+
+The current task explicitly authorizes QME work in the two QME HTML files and their directly related QME documentation under Others/, plus the root agentic handover's generic HTML preview convention. This is not blanket authorization to edit MotionBridge, the PLY Converter, UMP Pro, or unrelated files under Others/.
+
+## Implementation update — 2026-12-27
+
+- Replaced the stale embedded PBR payload with a copy sourced from the current Seamless-Cam PBR standalone HTML. The Seamless-Cam repository itself was not modified; QME maintains its own embedded bridged copy.
+- Added a parent-to-iframe model bridge. QME extracts a temporary mesh snapshot from the loaded GLB scene (world transforms, positions, normals, UVs, generated tangents and triangle indices), then transfers it to PBR Studio. The embedded PBR renderer uploads this external mesh and uses it instead of Sphere/Cube/Plane. 32-bit element indices are supported through WebGL2.
+- The model snapshot is preview-only. It does not replace the original scene, alter QME geometry/accessors/UVs/skin data/animations, or enter GLB export. Export still patches the original GLB JSON/BIN container.
+- PBR Studio receives the selected embedded texture and its original dimensions. It processes the image at a maximum 4096-pixel longest edge; generated channel output is resampled to the destination texture's original dimensions before staging.
+- Generated PBR channels route to matching texture slots on the same material: Base Color to baseColorTexture; Normal to normalTexture; Metallic and Roughness to metallicRoughnessTexture. If the matching slot is absent, QME reports that no slot was changed instead of overwriting an unrelated map. Height has no core glTF material slot and is not attached to the GLB by this bridge.
+- Metallic/Roughness generation merges only the selected channel into the existing packed image and preserves the remaining RGB channels and alpha. ORM uses R=occlusion/G=roughness/B=metallic. MRS uses R=metallic/G=roughness/B=specular.
+- Packed influence sliders affect live preview material factors and are baked into the packed image during GLB or texture export. Neutral values are ORM AO=255, roughness=255, metallic=0; MRS metallic=0, roughness=255, specular=0. Settings are written into material extras as qmePackedPbr and restored when the edited GLB is reopened. If one packed image is shared by materials with conflicting influence settings, export is blocked with an explanatory error rather than baking ambiguous values.
+- The PBR frame remains memory-only in embedded mode; it does not read or write its independent localStorage/IndexedDB recovery drafts.
+- The original QME UI layout was retained; no redesign pass was included.
+
+## Main-branch commits
+
+All changes were committed directly to main; no persistent feature branch was created.
+
+- PBR payload refreshed and external model renderer bridge added: b83d61c72d8c45c972241ccce81357d702520b1a
+- QME transient model extraction and channel-to-slot texture bridge added: 845a0bfc429dbf47547f8ad42692fd9e2fff1b49
+- ORM/MRS influence baking and verified export implemented: fcddb7ffb717d7030f7c04ef7a99d35c66e4feaf
+- Packed metadata restore and selector-preview behavior corrected: ced446a55346d80770a6eaf1ecb89bee10ba8b18
+- Standalone release synchronized to the canonical source: f2a84dc8fb75c020c98f425f2821ef8be2d1faf8
+
+The source and standalone must remain byte-identical. Run python3 build.py from Others/Quick_Model_Editor_Source/ after any source edit, then verify both files are identical.
 
 ## Current status
-The standalone is implemented for a first GLB-focused release. FBX files can be previewed, but safe binary FBX texture patching/export is not implemented and is explicitly disabled. Do not describe FBX editing as complete.
 
-## Files
-- `Quick_Model_Editor.html` — release standalone.
-- `Quick_Model_Editor_Source/src/index.html` — canonical source.
-- `Quick_Model_Editor_Source/build.py` — build script.
-- `Quick_Model_Editor_API_Reference.md` — architecture and function index.
+Implemented at source level:
+- GLB embedded material-map discovery, local PNG/JPEG swap, Keep/Restore, undo/redo, live texture preview and copy-on-write GLB export.
+- PBR Studio model/texture transfer, actual imported mesh preview, matching-slot channel routing and target-size texture replacement.
+- ORM/MRS preview controls, per-channel packed RGB merge and export-time influence bake.
+- Packed-type metadata persistence in GLB material extras.
+
+Not completed or not yet verified:
+- Browser and hardware acceptance tests, including WebGL2 model rendering, real picker behavior and visual map confirmation.
+- GLB byte-preservation comparison against representative skinned/multi-material/extension fixtures, Khronos glTF Validator and Blender reopen tests.
+- Height/displacement attachment. Core glTF has no standard height/displacement slot; the current bridge leaves Height as a separate PBR Studio export. The PBR generator is 8-bit and does not implement the planned 16-bit displacement workflow.
+- Automatic addition of missing Base Color/Normal/Metallic-Roughness texture slots.
+- MRS Specular shading. QME keeps the MRS B channel and QME metadata, but standard glTF/Three.js preview does not shade this custom channel.
+- Binary FBX material patching/export, ASCII FBX conversion, GLB↔FBX conversion and non-core extension-specific map slots.
+
+## Current files
+
+- Others/Quick_Model_Editor.html — standalone release.
+- Others/Quick_Model_Editor_Source/src/index.html — canonical source.
+- Others/Quick_Model_Editor_Source/build.py — source-to-release copy builder.
+- Others/Quick_Model_Editor_Source/README.md — build and feature contract.
+- Others/Quick_Model_Editor_Development_Plan.md — product plan and safety constraints.
+- Others/Quick_Model_Editor_API_Reference.md — bridge protocol and function index.
 
 ## Constraints to preserve
+
 - Never overwrite the opened model.
-- Never alter geometry, normals, UVs, skin weights, skeletons or animations.
-- Never persist models or edits to browser storage or network.
-- Untouched model data must remain unchanged.
+- Never alter or export Three.js preview geometry; patch the original GLB container only.
+- Untouched GLB model, accessor, skin, animation and material data must remain unchanged, except for explicit packed metadata selected by the user.
+- Never persist models or edits to browser storage, IndexedDB or network.
+- The embedded PBR frame must not create independent recovery drafts.
 - AI replacement is a manual local image exchange; no AI API.
-- Do not modify the PLY Converter or Seamless-Cam to develop this editor.
-- Do not use Three.js re-export for GLB export; patch the original GLB container.
+- Do not change the PLY Converter or MotionBridge.
+- Do not modify the Seamless-Cam repo merely to update QME. Use PBR-HTML/index.html there as the PBR source reference and update the bridged copy in QME.
+- Do not use Three.js re-export for GLB export.
+- Work directly on main; no persistent feature branches.
 
 ## Testing evidence
-- JavaScript syntax compilation passed for both embedded library and application script blocks.
-- Static code inspection only. Browser interaction, texture visual correctness, GLB round-trip byte comparisons, Khronos Validator and Blender import tests remain outstanding.
-- The current export path rebuilds bufferViews with four-byte alignment. Test models with shared bufferViews, sparse/accessor data, multiple embedded images, alpha maps, and extensions before calling this production-validated.
 
-## Next tasks
-1. Run browser smoke tests with a small GLB containing several materials and embedded maps.
-2. Compare all non-image GLB JSON structures and geometry/accessor bytes before and after a single texture swap.
-3. Validate edited GLBs with Khronos glTF Validator and Blender.
-4. Implement safe binary FBX material patching only after a dedicated parser/writer and round-trip tests are available.
-5. Add packed ORM/MRS controls and preview-only influence sliders.
-6. Add optional PBR generation only after swap/export preservation is verified.
+- JavaScript syntax parsing passed for the outer QME script blocks, embedded PBR script blocks and current PBR standalone inline script.
+- Static integration checks found the model snapshot, qme-set-model bridge, imported model renderer, unsigned-int draw path, matching channel-slot routing, packed RGB merge, packed export bake and qmePackedPbr metadata restore code.
+- Source/release byte identity was checked after the final code sync.
+- No interactive browser session, WebGL2 GPU test, file:// browser test, representative GLB fixture round-trip, Khronos Validator or Blender test was run in this session. Keep these marked unverified.
 
-## Developer note
-The embedded source is intentionally self-contained. Run `python3 build.py` from `Quick_Model_Editor_Source/` to copy `src/index.html` to the release path.
+## HTML preview link
+
+For a live preview, prefix the regular GitHub blob URL with https://htmlpreview.github.io/? . Keep the complete URL plain/unformatted in handoffs so it can be copied directly. Do not use raw.githubusercontent.com as the preview target.
+
+https://htmlpreview.github.io/?https://github.com/dvs-studio/replay/blob/main/Others/Quick_Model_Editor.html
