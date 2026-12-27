@@ -193,3 +193,20 @@ The two standalone applications under Others/ remain independent systems. The fi
 The next ChatGPT development conversation is responsible for resuming the broader UMP Pro 3D-preview/system completion work, not merely implementing an HTML viewer. First recover and audit the previous conversation's actual work and current repository state. Do not assume the 3D model previewer, 360-degree panorama/photo player, native file browser, PLY handling, or HTML/MHTML preview are complete. For each feature, classify it as verified complete, partial, missing, broken, or unverified, cite source files and tests, and preserve working implementations. The user has not yet confirmed that the 3D viewer, 360 player, or file browser were fully developed in the prior conversation.
 
 The requested PLY migration source has been located by filename at `Others/PLY_to_GLB_Converter.html`, but its contents remain uninspected pending separate explicit permission. Do not start that source-derived migration until permission is granted. In the meantime, the agent may audit existing PLY loaders in the three UMP Pro targets outside Others/ and report what can be improved independently, without claiming parity with the converter.
+
+## Standalone HTML live-preview link convention
+
+For any standalone HTML file being tested during development, construct its live-preview link by placing the prefix https://htmlpreview.github.io/? directly before the ordinary GitHub blob/main source link. Do not substitute raw.githubusercontent.com, a raw GitHub URL or a download URL as the preview target. Keep the complete link as plain, unformatted text—do not wrap it in Markdown link syntax or code formatting.
+
+Example QME release preview:
+https://htmlpreview.github.io/?https://github.com/dvs-studio/replay/blob/main/Others/Quick_Model_Editor.html
+
+For another standalone HTML file, use that file's own exact GitHub repository path after the same prefix. Source and release file links should also be supplied as plain unformatted text when the user asks for direct copy/paste.
+
+The user states that they own both repositories:
+https://github.com/dvs-studio/replay
+https://github.com/dvs-studio/seamless-cam
+
+### Explicitly scoped QME authorization — 2026-12-27
+
+The user expressly authorized development of Quick Model Editor in dvs-studio/replay/Others/, using dvs-studio/seamless-cam/PBR-HTML/index.html as the PBR source reference. This specific authorization covers the QME canonical source, QME standalone release and directly related QME documents. It does not authorize unrelated MotionBridge or PLY Converter edits and does not change the standing UMP Pro boundary: do not touch Others/ during ordinary UMP Pro work unless the user separately authorizes that task.
