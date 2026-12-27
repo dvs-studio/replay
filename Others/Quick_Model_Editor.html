@@ -8698,7 +8698,7 @@ version 0.6.9
 </script><script>
 (()=>{
 'use strict';
-const $=s=>document.querySelector(s), state={file:null,bytes:null,glb:null,gltf:null,scene:null,model:null,slots:[],changes:new Map(),history:[],future:[],busy:false,fbx:false,slotUrls:[],activePbrSlot:null,pbrFrameLoaded:false,packSettings:new Map()};
+const $=s=>document.querySelector(s), state={file:null,bytes:null,glb:null,gltf:null,scene:null,model:null,slots:[],changes:new Map(),keptImages:new Set(),history:[],future:[],busy:false,fbx:false,slotUrls:[],activePbrSlot:null,pbrFrameLoaded:false,packSettings:new Map()};
 const canvas=$('#view'),status=t=>$('#status').textContent=t;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const mapTypes=[
@@ -8764,8 +8764,9 @@ async function loadPreview(file){
  scene.add(root);frame(root);
 }
 function getMaterials(mi){
- const found=new Set();
- root?.traverse(o=>{if(!o.material)return;const arr=Array.isArray(o.material)?o.material:[o.material];for(const m of arr){const a=state.gltf?.parser?.associations?.get(m);if(a&&a.materials===mi)found.add(m);}});
+ const found=new Set(),associations=state.gltf?.parser?.associations;
+ root?.traverse(o=>{if(!o.material)return;const arr=Array.isArray(o.material)?o.material:[o.material];for(const m of arr){const a=associations?.get(m);if(a&&(a.materials===mi||a.material===mi))found.add(m);}});
+ if(!found.size){const name=state.glb?.json?.materials?.[mi]?.name;if(name)root?.traverse(o=>{if(!o.material)return;const arr=Array.isArray(o.material)?o.material:[o.material];for(const m of arr)if(m.name===name)found.add(m);});}
  return Array.from(found);
 }
 const previewTextureCache=new Map();
@@ -8837,10 +8838,12 @@ async function renderSlots(){
   const changed=state.changes.has(s.imageIndex),change=state.changes.get(s.imageIndex),bytes=changed?change.bytes:imageBytes(s),displayMime=changed?change.mime:s.mime;
   const title=esc(s.materialName+' · '+s.label), shared=state.slots.filter(x=>x.imageIndex===s.imageIndex).length;
   let thumb='';if(bytes){const url=URL.createObjectURL(new Blob([bytes],{type:displayMime}));state.slotUrls.push(url);thumb='<img src="'+url+'" alt="">';}
-  card.innerHTML='<div class="slot-head"><div><b>'+title+'</b><small>'+esc(displayMime)+' · '+(bytes?formatBytes(bytes.length):'external / unavailable')+(shared>1?' · shared by '+shared+' slots':'')+'</small></div><span class="state '+(changed?'changed':'')+'">'+(changed?'CHANGED':'ORIGINAL')+'</span></div><div class="slot-body">'+thumb+'<div class="slot-actions"><button data-act="keep">Keep</button><button data-act="swap">Swap image</button><button data-act="pbr">PBR Studio</button><button data-act="ai">Replace with AI</button><button data-act="png">Export image</button></div></div><input type="file" accept="image/png,image/jpeg" hidden>';
+  card.innerHTML='<div class="slot-head"><div><b>'+title+'</b><small>'+esc(displayMime)+' · '+(bytes?formatBytes(bytes.length):'external / unavailable')+(shared>1?' · shared by '+shared+' slots':'')+'</small></div><span class="state '+(changed?'changed':'')+'">'+(changed?(state.keptImages.has(s.imageIndex)?'KEPT':'CHANGED'):'ORIGINAL')+'</span></div><div class="slot-body">'+thumb+'<div class="slot-actions"><button data-act="keep">Keep replacement</button><button data-act="restore">Restore original</button><button data-act="swap">Swap image</button><button data-act="pbr">PBR Studio</button><button data-act="ai">Replace with AI</button><button data-act="png">Export image</button></div></div><input type="file" accept="image/png,image/jpeg" hidden>';
   const input=card.querySelector('input');card.querySelector('[data-act=swap]').onclick=()=>input.click();card.querySelector('[data-act=pbr]').onclick=()=>openPbrStudio(s);
-  card.querySelector('[data-act=keep]').onclick=()=>{if(state.changes.has(s.imageIndex)){pushHistory(s.imageIndex);state.changes.delete(s.imageIndex);refreshImagePreview(s.imageIndex);renderSlots();status('Original image restored for all linked materials.');}};
-  input.onchange=async()=>{const f=input.files&&input.files[0];input.value='';if(!f)return;try{if(f.size<=0||f.size>64*1024*1024)throw Error('Choose a non-empty image up to 64 MiB.');const mime= mimeFor(f.name,f.type);if(!['image/png','image/jpeg'].includes(mime))throw Error('For glTF-compatible replacement, choose PNG or JPEG.');status('Decoding replacement image…');const probeUrl=URL.createObjectURL(f);try{const probe=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('The selected image could not be decoded.'));im.src=probeUrl;});if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>16384||probe.naturalHeight>16384)throw Error('Image dimensions are invalid or exceed 16384 px.');}finally{URL.revokeObjectURL(probeUrl);}const b=new Uint8Array(await f.arrayBuffer());pushHistory(s.imageIndex);state.changes.set(s.imageIndex,{bytes:b,mime,name:f.name});await refreshImagePreview(s.imageIndex);await renderSlots();status('Live preview updated · replacement staged in memory. Export creates a new GLB; the source is unchanged.');}catch(err){status('Replacement failed: '+(err.message||err));}};
+  card.querySelector('[data-act=keep]').onclick=()=>{if(!state.changes.has(s.imageIndex)){status('Original texture is already retained. Import a replacement first.');return;}state.keptImages.add(s.imageIndex);status('Replacement kept for export · '+formatBytes(state.changes.get(s.imageIndex).bytes.length)+' staged.');renderSlots();};
+  card.querySelector('[data-act=restore]').disabled=!state.changes.has(s.imageIndex);
+  card.querySelector('[data-act=restore]').onclick=async()=>{if(!state.changes.has(s.imageIndex)){status('This texture is already original.');return;}pushHistory(s.imageIndex);state.changes.delete(s.imageIndex);state.keptImages.delete(s.imageIndex);const result=await refreshImagePreview(s.imageIndex);await renderSlots();status(result.updated?'Original texture restored on '+result.updated+' material slot(s).':'Original image restored in edit state; viewport mapping needs attention.');};
+  input.onchange=async()=>{const f=input.files&&input.files[0];input.value='';if(!f)return;try{if(f.size<=0||f.size>64*1024*1024)throw Error('Choose a non-empty image up to 64 MiB.');const mime= mimeFor(f.name,f.type);if(!['image/png','image/jpeg'].includes(mime))throw Error('For glTF-compatible replacement, choose PNG or JPEG.');status('Decoding replacement image…');const probeUrl=URL.createObjectURL(f);try{const probe=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('The selected image could not be decoded.'));im.src=probeUrl;});if(!probe.naturalWidth||!probe.naturalHeight||probe.naturalWidth>16384||probe.naturalHeight>16384)throw Error('Image dimensions are invalid or exceed 16384 px.');}finally{URL.revokeObjectURL(probeUrl);}const b=new Uint8Array(await f.arrayBuffer());pushHistory(s.imageIndex);state.keptImages.delete(s.imageIndex);state.changes.set(s.imageIndex,{bytes:b,mime,name:f.name});const preview=await refreshImagePreview(s.imageIndex);await renderSlots();status(preview.updated?'Preview updated on '+preview.updated+' material slot(s) · replacement staged.':'Replacement imported, but viewport material mapping failed. Export is not yet verified.');}catch(err){status('Replacement failed: '+(err.message||err));}};
   card.querySelector('[data-act=ai]').onclick=()=>{if(!bytes)return;const ext=s.mime==='image/jpeg'?'jpg':s.mime==='image/webp'?'webp':'png';download(new Blob([bytes],{type:s.mime}),safeName(s.materialName+'_'+s.label)+'.'+ext);status('Map exported. Edit it in your image tool, then use Swap image to import the result.');};
   card.querySelector('[data-act=png]').onclick=()=>{if(bytes){const ext=s.mime==='image/jpeg'?'jpg':s.mime==='image/webp'?'webp':'png';download(new Blob([bytes],{type:s.mime}),safeName(s.materialName+'_'+s.label)+'.'+ext);}};
   wrap.append(card);
@@ -8853,23 +8856,16 @@ $('#closePbr').onclick=()=>{$('#pbrOverlay').hidden=true;$('#pbrOverlay').style.
 window.addEventListener('message',async event=>{if(event.source!==$('#pbrFrame').contentWindow)return;const d=event.data||{};if(d.type==='qme-map-ready'&&state.activePbrSlot){const slot=state.activePbrSlot,bytes=new Uint8Array(d.bytes);pushHistory(slot.imageIndex);state.changes.set(slot.imageIndex,{bytes,mime:'image/png',name:(slot.materialName+'_'+d.channel+'.png')});await refreshImagePreview(slot.imageIndex);await renderSlots();status('Applied '+d.channel+' map from Seamless-Cam PBR Studio · staged in memory.');$('#pbrOverlay').hidden=true;$('#pbrOverlay').style.display='none';state.activePbrSlot=null;}else if(d.type==='qme-error'){status('PBR Studio: '+d.message);}});
 function formatBytes(n){return n<1024?n+' B':(n/1024).toFixed(1)+' KB';}
 function safeName(s){return s.replace(/[^a-z0-9_-]+/gi,'_').replace(/^_+|_+$/g,'')||'texture';}
-async function refreshImagePreview(index){const changed=state.changes.get(index);for(const slot of state.slots.filter(x=>x.imageIndex===index)){const bytes=changed?.bytes||imageBytes(slot),mime=changed?.mime||state.glb?.json.images?.[index]?.mimeType||slot.mime;if(bytes)await applyPreview(slot,new Blob([bytes],{type:mime}));}}
-function pushHistory(index){state.history.push({index,old:state.changes.has(index)?{...state.changes.get(index)}:null});state.future=[];}
-function undo(){const x=state.history.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);state.future.push(x);void refreshImagePreview(x.index).then(()=>renderSlots());status('Undo complete.');}
-function redo(){const x=state.future.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);state.history.push(x);void refreshImagePreview(x.index).then(()=>renderSlots());status('Redo complete.');}
+async function refreshImagePreview(index){const changed=state.changes.get(index);let attempted=0,updated=0,missing=0;for(const slot of state.slots.filter(x=>x.imageIndex===index)){const bytes=changed?.bytes||imageBytes(slot),mime=changed?.mime||state.glb?.json.images?.[index]?.mimeType||slot.mime;if(!bytes)continue;attempted++;if(await applyPreview(slot,new Blob([bytes],{type:mime})))updated++;else missing++;}return {attempted,updated,missing};}
+function pushHistory(index){state.history.push({index,old:state.changes.has(index)?{...state.changes.get(index)}:null,wasKept:state.keptImages.has(index)});state.future=[];}
+function undo(){const x=state.history.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);if(x.wasKept)state.keptImages.add(x.index);else state.keptImages.delete(x.index);state.future.push(x);void refreshImagePreview(x.index).then(()=>renderSlots());status('Undo complete.');}
+function redo(){const x=state.future.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);if(x.wasKept)state.keptImages.add(x.index);else state.keptImages.delete(x.index);state.history.push(x);void refreshImagePreview(x.index).then(()=>renderSlots());status('Redo complete.');}
 function align4(n){return(n+3)&~3;}
 function buildGLB(){
  if(!state.glb)throw Error('Open a GLB first.');
  if(!state.changes.size)return new Blob([state.bytes],{type:'model/gltf-binary'});
  const j=JSON.parse(JSON.stringify(state.glb.json)),oldBin=state.glb.bin||new Uint8Array(0),replacements=new Map();
- for(const [imageIndex,change] of state.changes){const img=j.images[imageIndex];if(!img)continue;
-  if(Number.isInteger(img.bufferView)){
-   const viewIndex=img.bufferView,viewUsers=(j.accessors||[]).some(a=>a.bufferView===viewIndex||a.sparse?.indices?.bufferView===viewIndex||a.sparse?.values?.bufferView===viewIndex);
-   if(viewUsers)throw Error('Texture image bufferView is also referenced by geometry/accessor data. Export is blocked to protect the model.');
-   replacements.set(viewIndex,change.bytes);img.mimeType=change.mime;delete img.uri;
-  }
-  else {const viewIndex=j.bufferViews.length;j.bufferViews.push({buffer:0,byteOffset:0,byteLength:change.bytes.length});img.bufferView=viewIndex;img.mimeType=change.mime;delete img.uri;replacements.set(viewIndex,change.bytes);}
- }
+ for(const [imageIndex,change] of state.changes){const img=j.images[imageIndex];if(!img)throw Error('Replacement image '+imageIndex+' no longer exists.');const viewIndex=j.bufferViews.length;j.bufferViews.push({buffer:0,byteOffset:0,byteLength:change.bytes.length});img.bufferView=viewIndex;img.mimeType=change.mime;delete img.uri;replacements.set(viewIndex,change.bytes);}
  const chunks=[],views=j.bufferViews||[];let offset=0;
  for(let i=0;i<views.length;i++){const v=views[i];const start=v.byteOffset||0,len=v.byteLength||0;let data=replacements.get(i);
   if(!data){if(v.buffer!==undefined&&v.buffer!==0)throw Error('Multiple external GLB buffers are not supported.');if(start+len>oldBin.length)throw Error('A bufferView exceeds the embedded BIN chunk.');data=oldBin.slice(start,start+len);}
@@ -8887,7 +8883,7 @@ function buildGLB(){
 }
 function download(blob,name){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);}
 async function openFile(file){
- if(!file)return;state.file=file;state.bytes=await file.arrayBuffer();state.changes.clear();state.history=[];state.future=[];
+ if(!file)return;state.file=file;state.bytes=await file.arrayBuffer();state.changes.clear();state.keptImages.clear();state.history=[];state.future=[];
  const isGlb=/\.glb$/i.test(file.name),isFbx=/\.fbx$/i.test(file.name);
  if(!isGlb&&!isFbx)throw Error('Choose a .glb or .fbx model.');
  state.fbx=isFbx;state.gltf=null;state.glb=isGlb?parseGLB(state.bytes):null;
@@ -8904,10 +8900,10 @@ async function openFile(file){
 function wire(){
  const pick=$('#pick'),input=$('#modelInput');pick.onclick=()=>input.click();input.onchange=()=>openFile(input.files[0]).catch(e=>status('Error: '+e.message));
 
- $('#export').onclick=()=>{try{download(buildGLB(),state.file.name.replace(/\.glb$/i,'_edited.glb'));status('Edited GLB exported. Original file was not overwritten.');}catch(e){status('Export failed: '+e.message);}};
+ $('#export').onclick=async()=>{try{const blob=buildGLB(),parsed=parseGLB(await blob.arrayBuffer());for(const [imageIndex,change] of state.changes){const img=parsed.json.images?.[imageIndex],view=Number.isInteger(img?.bufferView)?parsed.json.bufferViews[img.bufferView]:null;if(!view)throw Error('Replacement image '+imageIndex+' is not embedded.');const start=view.byteOffset||0,actual=parsed.bin.slice(start,start+view.byteLength);if(actual.length!==change.bytes.length)throw Error('Replacement image length verification failed.');for(let i=0;i<actual.length;i++)if(actual[i]!==change.bytes[i])throw Error('Replacement image byte verification failed.');}download(blob,state.file.name.replace(/\.glb$/i,'_edited.glb'));status('Verified export · '+state.changes.size+' replacement image(s) embedded · '+formatBytes(blob.size)+'.');}catch(e){status('Export failed: '+e.message);}};
  $('#exportTextures').onclick=()=>{for(const [i,c] of state.changes){download(new Blob([c.bytes],{type:c.mime}),'image_'+i+'.'+(c.mime==='image/jpeg'?'jpg':'png'));}};
  $('#undo').onclick=undo;$('#redo').onclick=redo;
- $('#clear').onclick=()=>{if(!confirm('Clear the current model and all staged edits from memory?'))return;disposeRoot();state.file=state.bytes=state.glb=null;state.gltf=null;state.slots=[];state.slotUrls.forEach(URL.revokeObjectURL);state.slotUrls=[];state.changes.clear();state.history=[];state.future=[];state.packSettings.clear();$('#slots').innerHTML='';$('#fileName').textContent='No model loaded';status('Session cleared.');};
+ $('#clear').onclick=()=>{if(!confirm('Clear the current model and all staged edits from memory?'))return;disposeRoot();state.file=state.bytes=state.glb=null;state.gltf=null;state.slots=[];state.slotUrls.forEach(URL.revokeObjectURL);state.slotUrls=[];state.changes.clear();state.keptImages.clear();state.history=[];state.future=[];state.packSettings.clear();$('#slots').innerHTML='';$('#fileName').textContent='No model loaded';status('Session cleared.');};
  $('#drop').ondragover=e=>{e.preventDefault();$('#drop').classList.add('over');};$('#drop').ondragleave=()=>$('#drop').classList.remove('over');
  $('#drop').ondrop=e=>{e.preventDefault();$('#drop').classList.remove('over');openFile(e.dataTransfer.files[0]).catch(err=>status('Error: '+err.message));};
  addEventListener('beforeunload',e=>{if(state.changes.size){e.preventDefault();e.returnValue='';}});
