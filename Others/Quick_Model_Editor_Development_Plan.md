@@ -1,7 +1,22 @@
 # Quick Model Editor: Development Plan and Agent Handover
 
-**Status: not built. This is the brief for building it.**
+**Status: first GLB-focused implementation is in place. The PBR model bridge and packed ORM/MRS export path were updated on 2026-12-27. Browser/GPU and independent GLB round-trip acceptance remains pending.**
 Line numbers refer to `dvs-studio/seamless-cam` at commit `ebedb82` (2026-12-22). Search by symbol name if they have moved.
+
+## Authoritative repository locations
+The user owns both repositories:
+https://github.com/dvs-studio/replay
+https://github.com/dvs-studio/seamless-cam
+
+QME canonical source:
+https://github.com/dvs-studio/replay/blob/main/Others/Quick_Model_Editor_Source/src/index.html
+
+QME standalone:
+https://github.com/dvs-studio/replay/blob/main/Others/Quick_Model_Editor.html
+
+PBR source reference:
+https://github.com/dvs-studio/seamless-cam/blob/main/PBR-HTML/index.html
+
 
 ## 1. Goal
 A **standalone project**: a single-file, offline HTML app called **Quick Model Editor**. It opens a GLB or FBX and edits **materials and textures only**. Geometry, skinning and animation are never touched.
@@ -32,14 +47,16 @@ The default job is **swapping textures**. The user keeps every map they like, an
 
 Per slot the app shows the image size, colour space, whether it is shared, and the changed state.
 
-### 3.2 Later: generation and the PBR editor (optional)
-Only after 3.1 works:
-- Generate height, normal, roughness and metallic from the diffuse using the seamless-cam PBR editor's controls, then bake and apply.
-- Every generated map is also swappable, and never replaces an existing map silently.
-- **Displacement depth slider:** percentage of current range, 0 to 300%, default 100%. It previews live on a temporary preview copy; Apply changes only the map pixels.
-- Other: undo and redo, changed-map list, size warnings, material presets as JSON, matcaps.
+### 3.2 PBR editor and generation — implemented in part
+- The current Seamless-Cam PBR standalone is embedded in QME as a separate iframe. QME passes the selected embedded material texture and a transient mesh snapshot from the loaded GLB into the PBR editor.
+- The PBR preview uses the imported QME mesh instead of its primitive Sphere/Cube/Plane. The mesh snapshot is preview-only; the original GLB remains the export source and geometry/accessors/skins/animations are not rewritten.
+- Generated Base Color and Normal maps route to matching same-material core glTF slots. Generated Roughness and Metallic maps route to the same material's Metallic/Roughness texture and merge only G/B (ORM) or G/R (MRS), preserving the other packed channels and alpha.
+- PBR input is processed at a maximum 4096-pixel longest edge and output is resampled to the target image's original dimensions. Original image bytes remain staged separately until export.
+- Height is not a core glTF material texture slot. QME leaves generated Height maps in PBR Studio for separate export; the current PBR pipeline is 8-bit and does not implement the planned 16-bit displacement workflow.
+- A generated channel is not applied to an unrelated slot. If a matching Base Color/Normal/Metallic-Roughness slot does not exist on the same material, QME reports that no target was changed. Automatic creation of missing material slots remains outstanding.
+- The PBR channel generator works on a 2D image; its photo-oriented filters are not yet UV-island-aware for complex texture atlases. Do not assume atlas-safe bleeding control.
 
-Left out on purpose, because they would break alignment with the UVs: crop, rotate, perspective pins, seam blending, mirrored edges and repeat tiling.
+Left out on purpose, because they could break alignment with the UVs: crop, rotate, perspective pins, seam blending, mirrored edges and repeat tiling. The embedded PBR editor still offers its full editing workspace, but its source texture is transferred through a bounded image-processing pipeline.
 
 ### 3.3 Packed material types (optional)
 Some sources store several maps in one image. The user chooses a packing type per material, so the editor can skip generating separate maps.
@@ -50,7 +67,7 @@ Some sources store several maps in one image. The user chooses a packing type pe
 | **ORM** | Occlusion | Roughness | Metallic | Common glTF packing |
 | **Metallic-Roughness-Specular** | Metallic | Roughness | Specular | Confirmed by the owner |
 
-For packed types, the app shows one **influence slider per named plug** (for example Occlusion 0 to 100%, Roughness 0 to 100%, Metallic 0 to 100%). Each slider sets how strongly that channel is applied to its plug (`0` ignores it, `100%` applies it fully). Changing a slider changes only the preview, not the file, until export.
+For packed types, the app shows one influence slider per named plug (Occlusion, Roughness, Metallic and Specular). Each slider scales its channel toward a neutral pixel value (0 ignores the channel, 100% keeps its source value). The preview updates the corresponding material factors; image bytes are not baked until export. On export, packed channel values are baked into the image and the material receives a qmePackedPbr record in extras. If one image is shared by materials with conflicting packing or influence settings, export is blocked with an explanatory error rather than baking ambiguous values. ORM uses neutral R=255, G=255, B=0; MRS uses neutral R=0, G=255, B=0. MRS is a QME-specific packed convention; its specular channel is retained but not shaded by the standard Three.js GLB preview.
 
 ## 4. Reuse from seamless-cam (PBR-WEB)
 Reuse these as modules. Read `PBR-WEB/AGENTS.md`, `ARCHITECTURE.md`, `CODE_BOOKMARKS.md` and `SINGLE_FILE_BUILD.md` first.
@@ -102,9 +119,12 @@ Reuse these as modules. Read `PBR-WEB/AGENTS.md`, `ARCHITECTURE.md`, `CODE_BOOKM
 **Shared images:** several materials may use one image. Show this before replacing.
 
 ### 5.2 Packed maps
-- ORM and MRS packing: unpack the channels into their separate maps at load time, but keep the original image bytes unchanged until export.
-- The influence slider scales the channel toward its neutral value in the preview (for example, metallic toward 0, occlusion toward 1), and is baked only when the user exports a packed map.
-- If the user chooses a packed type but has not changed any slider, export the original bytes.
+- ORM and MRS are supported for existing embedded GLB material images. Original image bytes remain unchanged until export.
+- ORM channels are R=occlusion, G=roughness, B=metallic. MRS channels are R=metallic, G=roughness, B=specular.
+- Preview influence controls scale the corresponding material plug. MRS preview temporarily remaps red metallic into the blue channel expected by the standard Three.js/glTF metallic-roughness preview; the source/export image remains in MRS layout.
+- Export bakes each channel toward its neutral value. If the image is shared by materials with incompatible settings, export is stopped rather than choosing an arbitrary setting.
+- The qmePackedPbr metadata in material extras stores the packing type and influences so QME can restore its interpretation on a subsequent open.
+- MRS is a QME-specific packed layout, not a standard glTF core convention. Other viewers may not respect its specular channel.
 
 ### 5.3 Export and conversion plan
 **Default:** export in the same format, with the same structure and names.
