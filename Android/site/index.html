@@ -2756,6 +2756,10 @@ function el(tag, attrs, kids){
   (kids||[]).forEach(c=> c && n.append(c.nodeType? c : document.createTextNode(String(c==null?'':c))));
   return n;
 }
+function debounce(fn, ms){
+  let t=null;
+  return (...args)=>{ clearTimeout(t); t=setTimeout(()=>fn(...args), ms||150); };
+}
 function ext(name){ const m=/\.([A-Za-z0-9]+)$/.exec(name||''); return m? m[1].toLowerCase():''; }
 function fmtBytes(b){ if(b==null) return '—'; const u=['B','KB','MB','GB']; let i=0;
   while(b>=1024&&i<u.length-1){b/=1024;i++;} return (i? b.toFixed(b<10?2:1):b)+' '+u[i]; }
@@ -3476,7 +3480,7 @@ function wireMenu(){
   bind('#btnMenu','click',openMenu);
   bind('#btnMenuClose','click',closeMenu);
   bind('#menuScrim','click',closeMenu);
-  $('.secHead').forEach(h=> h.addEventListener('click',()=> h.parentElement.classList.toggle('open')));
+  $$('.secHead').forEach(h=> h.addEventListener('click',()=> h.parentElement.classList.toggle('open')));
   bind('#menuScroll','click',(ev)=>{
     const mi=ev.target.closest('.mi'); if(!mi||!mi.dataset.act) return;
     const act=mi.dataset.act;
@@ -5121,6 +5125,9 @@ function replayBuildGaussianPLY(data,THREE){
   const inter=new THREE.InstancedInterleavedBuffer(packed.slice(),13);inter.setUsage(THREE.DynamicDrawUsage);
   [['center',3,0],['rgba',4,3],['covA',3,7],['covB',3,10]].forEach(([name,size,offset])=>geometry.setAttribute(name,new THREE.InterleavedBufferAttribute(inter,size,offset)));
   geometry.instanceCount=valid.length;
+  // Bound the splat centres: the position attribute is only the shared billboard quad.
+  geometry.boundingBox=new THREE.Box3().setFromArray(centres);
+  geometry.boundingSphere=geometry.boundingBox.getBoundingSphere(new THREE.Sphere());
   const vs=`mat3 tr(mat3 m){return mat3(m[0][0],m[1][0],m[2][0],m[0][1],m[1][1],m[2][1],m[0][2],m[1][2],m[2][2]);}
 attribute vec3 center;attribute vec4 rgba;attribute vec3 covA;attribute vec3 covB;uniform vec2 viewport;varying vec4 vColor;varying vec2 vUv;
 void main(){vec4 cam=modelViewMatrix*vec4(center,1.);vec4 clip=projectionMatrix*cam;if(cam.z>-.001||abs(clip.x)>1.4*clip.w||abs(clip.y)>1.4*clip.w){gl_Position=vec4(0.,0.,2.,1.);return;}
@@ -5182,6 +5189,7 @@ Viewers.model = {
         const group=new self.THREE.Group();group.name=entry.name;
         const boneRoot=data.skeleton.bones[0];group.add(boneRoot);
         group.animations=[data.clip];group.userData.__replayBVHRoot=boneRoot;
+        boneRoot.skeleton=data.skeleton; // BVH tracks are '.bones[name]' paths resolved on the mixer root (the bone root)
         resolve(group);
       },undefined,error=>reject(new Error('BVH parse failed: '+((error&&error.message)||'invalid BVH hierarchy or motion data')))));
       if(entry.ext==='obj')return self.loadOBJ(url,manager,entry);
@@ -5190,6 +5198,113 @@ Viewers.model = {
         resolve(new self.THREE.Mesh(geometry,new self.THREE.MeshStandardMaterial({color:0xb8c4dd,metalness:.12,roughness:.68,side:self.THREE.DoubleSide})));
       },undefined,error=>reject(new Error('STL parse failed: '+((error&&error.message)||'read error')))));
       if(entry.ext==='ply')return self.loadAdvancedPLY(entry,url);
+      const gltfLoader=new LoaderClass(manager);
+      gltfLoader.setDRACOLoader(await LibLoader.ensureDraco());
+      gltfLoader.setKTX2Loader(await LibLoader.ensureKTX2(self.renderer));
+      gltfLoader.setMeshoptDecoder(await LibLoader.ensureMeshopt());
+      const parseGltfAsset=async()=>{
+        if(entry.ext!=='glb')return new Promise((resolve,reject)=>gltfLoader.load(url,resolve,undefined,reject));
+        const response=await fetch(url);if(!response.ok)throw new Error('Could not read GLB ('+response.status+').');
+        const buffer=convertLegacySpecGlossGLB(await response.arrayBuffer());
+        return new Promise((resolve,reject)=>gltfLoader.parse(buffer,'',resolve,reject));
+      };
+      return parseGltfAsset().then(gltf=>{
+        const scene=gltf.scene||gltf.scenes&&gltf.scenes[0];
+        if(!scene)throw new Error('glTF parsed but did not contain a scene.');
+        scene.animations=Array.isArray(gltf.animations)?gltf.animations:[];
+        scene.userData.__replayGltfAsset={asset:gltf.asset||{},extensionsUsed:gltf.parser&&gltf.parser.json&&gltf.parser.json.extensionsUsed||[],extensionsRequired:gltf.parser&&gltf.parser.json&&gltf.parser.json.extensionsRequired||[]};
+        return scene;
+      }).catch(error=>{throw new Error('glTF/GLB parse failed: '+((error&&error.message)||'invalid container or unavailable external sidecar'));});
+    }).then(async object=>{
+      await self.optimizeAndroidTextures(object);
+      self.autoPairModelTextures(object,entry);
+      self.pickedModelTextures=[];
+      self.place(object);
+      self.installAnimations(object);
+      self.collectInfo(entry);
+      self.buildCtx(entry);
+      buildController(entry,'model');
+      self.startLoop();
+    });
+  },
+  async createNativeLoadingManager(entry){
+    const manager=new this.THREE.LoadingManager(),api=window.ReplayDirectory;
+    manager.onError=url=>this.promptForModelDependencies(url);
+    const byPath=new Map(),byName=new Map(),nativeFiles=[];
+    const key=value=>String(value||'').replace(/\\/g,'/').replace(/^\/+/, '').toLowerCase();
+    const decode=value=>{try{return decodeURIComponent(value);}catch(_){return value;}};
+    const fallbackName=value=>decode(String(value||'').replace(/\\/g,'/').split(/[?#]/)[0].split('/').pop()||'');
+    const parent=String(entry.path||entry.name).replace(/\\/g,'/').replace(/\/[^/]*$/,'');
+    {
+      (State.library||[]).forEach(item=>{
+        if(!item||!item.file)return;
+        const path=String(item.path||item.name||'');
+        byPath.set(key(path),item);
+        const name=key(path.split('/').pop());
+        if(!byName.has(name))byName.set(name,item);
+      });
+    }
+    if(entry.nativePath&&api&&api.list){
+      try{
+        const listing=await api.list(parent);
+        if(listing&&listing.ok)(listing.entries||[]).forEach(item=>{
+          if(item.directory)return;
+          byPath.set(key(item.path),item);
+          const name=key(item.name);
+          if(!byName.has(name))byName.set(name,item);
+          if(/\.mtl$/i.test(item.name||''))nativeFiles.push(item);
+        });
+      }catch(error){console.warn('Could not index model sidecars in the selected folder:',error);}
+    }
+    manager.replaySiblingFiles=nativeFiles;
+    const basePath=String(entry.path||entry.name).replace(/\\/g,'/').split('/').map(encodeURIComponent).join('/');
+    manager.setURLModifier(raw=>{
+      const value=String(raw||'').replace(/\\/g,'/');
+      const replayVirtual=/^https?:\/\/replay-files\.invalid\/files\//i.test(value);
+      if(/^(data:|blob:|https?:|file:)/i.test(value)&&!replayVirtual)return value;
+      let resolvedPath='';
+      if(replayVirtual){try{const virtualUrl=new URL(value);resolvedPath=decode(virtualUrl.pathname.slice('/files/'.length));}catch(_){}}
+      else if(entry.nativePath&&api&&api.previewUrl){
+        try{
+          const resolved=new URL(value,api.previewUrl(entry.path));
+          if(resolved.hostname==='replay-files.invalid'&&resolved.pathname.startsWith('/files/'))resolvedPath=decode(resolved.pathname.slice('/files/'.length));
+        }catch(_){}
+      }else{
+        const decoded=fallbackName(value);
+        const parts=parent?parent.split('/').filter(Boolean):[];
+        const pathOnly=value.split(/[?#]/)[0].replace(/^\/+/, '');
+        for(const part of pathOnly.split('/')){
+          if(!part||part==='.')continue;
+          if(part==='..')parts.pop();else parts.push(decode(part));
+        }
+        resolvedPath=parts.join('/');
+        if(!resolvedPath&&decoded)resolvedPath=[parent,decoded].filter(Boolean).join('/');
+      }
+      const textureName=key(fallbackName(value));
+      const pickedTexture=this.objTextureFiles&&this.objTextureFiles.get(textureName);
+      if(pickedTexture&&pickedTexture.file)return entryURL(pickedTexture);
+      const match=byPath.get(key(resolvedPath))||byName.get(key(fallbackName(value)));
+      if(match){
+        if(match.nativePath&&api&&api.previewUrl)return api.previewUrl(match.path);
+        if(match.path&&entry.nativePath&&api&&api.previewUrl)return api.previewUrl(match.path);
+        if(match.file)return entryURL(match);
+      }
+      if(entry.nativePath&&api&&api.previewUrl&&resolvedPath)return api.previewUrl(resolvedPath);
+      return value;
+    });
+    return manager;
+  },
+  async optimizeAndroidTextures(root){
+    if(!/Android/i.test(navigator.userAgent||'')||!root||!root.traverse)return;
+    const cap=Math.min(2048,Number(State.settings.maxTextureDim)||2048),seen=new Set();let processed=0;
+    const textureSlots=['map','emissiveMap','normalMap','roughnessMap','metalnessMap','aoMap','alphaMap','bumpMap','displacementMap','lightMap','envMap','clearcoatMap','clearcoatRoughnessMap','clearcoatNormalMap','specularMap','specularColorMap','transmissionMap','thicknessMap','sheenColorMap','sheenRoughnessMap','iridescenceMap','iridescenceThicknessMap','anisotropyMap','matcap','gradientMap'];
+    root.traverse(object=>{
+      if(!object||!object.material)return;
+      const materials=Array.isArray(object.material)?object.material:[object.material];
+      materials.forEach(material=>textureSlots.forEach(slot=>{
+        const texture=material&&material[slot];
+        if(texture&&texture.isTexture&&!texture.isCompressedTexture)seen.add(texture);
+      }));
     });
     for(const texture of seen){
       const source=texture.image;
@@ -5236,7 +5351,7 @@ Viewers.model = {
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
       if(gaussian){
         g.setAttribute('splatSize',new THREE.Float32BufferAttribute(sizes,1));g.setAttribute('splatAlpha',new THREE.Float32BufferAttribute(alphas,1));
-        const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,vertexColors:true,uniforms:{pixelRatio:{value:Math.min(devicePixelRatio||1,2)}},
+        const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{pixelRatio:{value:Math.min(devicePixelRatio||1,2)}},
           vertexShader:'attribute vec3 color;attribute float splatSize;attribute float splatAlpha;varying vec3 vColor;varying float vAlpha;uniform float pixelRatio;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(splatSize*pixelRatio*projectionMatrix[1][1]*300.0/max(0.001,-mv.z),1.0,96.0);vColor=color;vAlpha=splatAlpha;}',
           fragmentShader:'varying vec3 vColor;varying float vAlpha;void main(){vec2 p=gl_PointCoord*2.0-1.0;float r=dot(p,p);if(r>1.0)discard;float a=vAlpha*exp(-4.0*r);if(a<0.004)discard;gl_FragColor=vec4(vColor*a,a);}'});
         const points=new THREE.Points(g,material);points.frustumCulled=false;points.userData.__plyGaussianSplat=true;return points;
@@ -5353,7 +5468,7 @@ Viewers.model = {
     const norm=value=>String(value||'').toLowerCase().replace(/\.[^.]*$/,'').replace(/[^a-z0-9]+/g,'');
     const modelKey=norm(entry.name),textureLoader=new this.THREE.TextureLoader(),assigned=new Set();
     root.traverse(node=>{
-      if(!node.isMesh||!node.material)return;
+      if(!node.isMesh||!node.material||node.userData.__plyGaussianSplat)return;
       const materials=Array.isArray(node.material)?node.material:[node.material];
       materials.forEach(material=>{
         if(!material||material.map||assigned.has(material.uuid))return;
@@ -5471,7 +5586,7 @@ Viewers.model = {
     this.surfaceStates=new Map();
     this.surfaceMode='original';this.surfaceCreaseEnabled=false;this.surfaceCreaseAngle=30;this.surfacePreserveImportedSharp=true;
     root.traverse(object=>{
-      if(!object.isMesh||!object.geometry)return;
+      if(!object.isMesh||!object.geometry||object.userData.__plyGaussianSplat)return;
       const materials=Array.isArray(object.material)?object.material:[object.material];
       this.surfaceStates.set(object.uuid,{object,geometry:object.geometry,materials:materials.map(material=>({material,flatShading:!!(material&&material.flatShading)})),cache:new Map()});
     });
@@ -5635,7 +5750,7 @@ Viewers.model = {
       target.needsUpdate=true;
     };
     root.traverse(object=>{
-      if(!object.isMesh||!object.geometry)return;
+      if(!object.isMesh||!object.geometry||object.userData.__plyGaussianSplat)return;
       const geometry=object.geometry;
       const hasAuthoredNormals=!!geometry.attributes.normal;
       if(this.geometryNormalsAuthored)this.geometryNormalsAuthored.set(geometry,hasAuthoredNormals);
@@ -5918,7 +6033,7 @@ Viewers.model = {
       setShading(mode){
         self.shading=mode;
         self.root.traverse(object=>{
-          if(!object.isMesh)return;
+          if(!object.isMesh||object.userData.__plyGaussianSplat)return;
           const list=Array.isArray(object.material)?object.material:[object.material];
           list.forEach(material=>{
             const saved=self.origMats.get(object.uuid+material.uuid);
@@ -5954,7 +6069,7 @@ Viewers.model = {
     };
     this.origMats.clear();
     this.root.traverse(object=>{
-      if(!object.isMesh)return;
+      if(!object.isMesh||object.userData.__plyGaussianSplat)return;
       const list=Array.isArray(object.material)?object.material:[object.material];
       list.forEach(material=>{
         if(!material.color)material.color=new self.THREE.Color(0xb8c4dd);
@@ -6211,7 +6326,7 @@ const Dialogs = {
     [['off','Mono (default)'],['sbs','Side-by-side'],['tb','Top-and-bottom'],['lefteye','Left eye only'],['righteye','Right eye only'],['anaglyph','Anaglyph red/cyan']]
       .forEach(([m,l])=>{
         row.append(el('button',{class:'pill'+(State.settings.stereoMode===m?' on':''),text:l,onclick:(ev)=>{
-          Stereo.open(m); $('#dialogBox .pill').forEach(p=>p.classList.remove('on')); ev.currentTarget.classList.add('on');
+          Stereo.open(m); $$('#dialogBox .pill').forEach(p=>p.classList.remove('on')); ev.currentTarget.classList.add('on');
           buildController(PlayerCore.currentEntry(), State.activeViewer);
         }}));
       });

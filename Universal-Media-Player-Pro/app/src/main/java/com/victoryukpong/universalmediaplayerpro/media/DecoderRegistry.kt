@@ -15,7 +15,7 @@ object DecoderRegistry {
     val AUDIO_EXTENSIONS = setOf("mp3", "wav", "oga", "aac", "m4a", "flac", "opus", "mid", "midi")
     val MODEL_3D_EXTENSIONS = setOf("glb", "gltf", "obj", "stl", "ply", "fbx", "bvh", "3ds", "lwo", "lws", "usdz", "usd", "dae", "x", "amf", "3dm")
     val MATERIAL_SIDECAR_EXTENSIONS = setOf("mtl")
-    val HTML_EXTENSIONS = setOf("html", "htm", "xhtml")
+    val HTML_EXTENSIONS = setOf("html", "htm", "xhtml", "mht", "mhtml")
     val TEXT_EXTENSIONS = setOf("txt", "md", "json", "xml", "csv", "log", "ini", "conf", "yaml", "yml")
 
     // Formats currently implemented in the native C++20 MeshParsers + LegacyMeshParsers modules.
@@ -70,7 +70,7 @@ object DecoderRegistry {
             } else {
                 DecoderRoute.EXTERNAL_FALLBACK
             }
-            MediaKind.HTML -> DecoderRoute.APACHE_HTML_EXTERNAL
+            MediaKind.HTML -> DecoderRoute.NATIVE_WEB
             MediaKind.TEXT -> DecoderRoute.NATIVE_TEXT
             MediaKind.OTHER -> DecoderRoute.EXTERNAL_FALLBACK
         }
@@ -104,7 +104,7 @@ object DecoderRegistry {
                 "apng" -> "APNG header detection supported; dedicated multi-frame compositor pending M2"
                 else -> "Native AnimatedImageDrawable (API 28+)"
             }
-            MediaKind.HTML -> "Requires verified Apache httpd Android port (M6) or external browser"
+            MediaKind.HTML -> "Built-in HTML / MHTML previewer (folder-limited local origin)"
             MediaKind.MATERIAL_SIDECAR -> "Dependency file for OBJ models (excluded from gallery media)"
             MediaKind.VIDEO, MediaKind.AUDIO -> "Media3 ExoPlayer with device MediaCodec probing"
             MediaKind.TEXT -> "Native bounded text viewer"

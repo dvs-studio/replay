@@ -2,6 +2,7 @@
 #include "LegacyMeshParsers.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -242,6 +243,140 @@ private:
         return false;
     }
 };
+
+struct GltfInstance { size_t mesh; std::array<float, 16> world; };
+
+std::array<float, 16> mul4(const std::array<float, 16>& a, const std::array<float, 16>& b) {
+    std::array<float, 16> r{};
+    for (int c = 0; c < 4; ++c)
+        for (int row = 0; row < 4; ++row)
+            for (int k = 0; k < 4; ++k) r[c * 4 + row] += a[k * 4 + row] * b[c * 4 + k];
+    return r;
+}
+
+std::array<float, 16> gltfLocalMatrix(const JsonVal& node) {
+    std::array<float, 16> m{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    if (const auto* mat = node.get("matrix"); mat && mat->isArr() && mat->a.size() == 16) {
+        for (int i = 0; i < 16; ++i) m[i] = static_cast<float>(mat->a[i].n);
+        return m;
+    }
+    auto vec = [&](const char* key, int n, std::array<float, 4> fallback) {
+        const auto* v = node.get(key);
+        if (v && v->isArr() && static_cast<int>(v->a.size()) >= n)
+            for (int i = 0; i < n; ++i) fallback[i] = static_cast<float>(v->a[i].n);
+        return fallback;
+    };
+    const auto t = vec("translation", 3, {0, 0, 0, 0});
+    const auto q = vec("rotation", 4, {0, 0, 0, 1});
+    const auto s = vec("scale", 3, {1, 1, 1, 0});
+    const float x = q[0], y = q[1], z = q[2], w = q[3];
+    m = {(1 - 2 * (y * y + z * z)) * s[0], (2 * (x * y + w * z)) * s[0], (2 * (x * z - w * y)) * s[0], 0,
+         (2 * (x * y - w * z)) * s[1], (1 - 2 * (x * x + z * z)) * s[1], (2 * (y * z + w * x)) * s[1], 0,
+         (2 * (x * z + w * y)) * s[2], (2 * (y * z - w * x)) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0,
+         t[0], t[1], t[2], 1};
+    return m;
+}
+
+std::vector<GltfInstance> gltfInstances(const JsonVal& root, size_t meshCount) {
+    const std::array<float, 16> identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    std::vector<GltfInstance> out;
+    const auto* nodes = root.get("nodes");
+    if (nodes && nodes->isArr()) {
+        std::vector<bool> isChild(nodes->a.size(), false), seen(nodes->a.size(), false);
+        for (const auto& n : nodes->a)
+            if (const auto* ch = n.get("children"); ch && ch->isArr())
+                for (const auto& c : ch->a)
+                    if (c.n >= 0 && c.n < nodes->a.size()) isChild[static_cast<size_t>(c.n)] = true;
+        std::vector<std::pair<size_t, std::array<float, 16>>> todo;
+        for (size_t i = 0; i < nodes->a.size(); ++i) if (!isChild[i]) todo.push_back({i, identity});
+        while (!todo.empty()) {
+            const auto [index, parent] = todo.back();
+            todo.pop_back();
+            if (seen[index]) continue; // guards against cyclic files
+            seen[index] = true;
+            const JsonVal& node = nodes->a[index];
+            const auto world = mul4(parent, gltfLocalMatrix(node));
+            const int mesh = node.intOr("mesh", -1);
+            // Skinned meshes are shown in bind pose, where the node transform does not apply.
+            if (mesh >= 0 && static_cast<size_t>(mesh) < meshCount)
+                out.push_back({static_cast<size_t>(mesh), node.get("skin") ? identity : world});
+            if (const auto* ch = node.get("children"); ch && ch->isArr())
+                for (const auto& c : ch->a)
+                    if (c.n >= 0 && c.n < nodes->a.size()) todo.push_back({static_cast<size_t>(c.n), world});
+        }
+    }
+    if (out.empty()) for (size_t i = 0; i < meshCount; ++i) out.push_back({i, identity});
+    return out;
+}
+
+void applyTransform(Mesh& mesh, const std::array<float, 16>& m) {
+    // Normals use the cofactor matrix so that non-uniform scale stays correct.
+    const Vec3 a{m[0], m[1], m[2]}, b{m[4], m[5], m[6]}, c{m[8], m[9], m[10]};
+    const Vec3 bc = cross3(b, c), ca = cross3(c, a), ab = cross3(a, b);
+    const float sign = (a.x * bc.x + a.y * bc.y + a.z * bc.z) < 0.0f ? -1.0f : 1.0f;
+    for (auto& v : mesh.vertices) {
+        const Vec3 p = v.position, n = v.normal;
+        v.position = {m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12],
+                      m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13],
+                      m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]};
+        v.normal = norm3({sign * (bc.x * n.x + ca.x * n.y + ab.x * n.z),
+                          sign * (bc.y * n.x + ca.y * n.y + ab.y * n.z),
+                          sign * (bc.z * n.x + ca.z * n.y + ab.z * n.z)});
+    }
+}
+
+std::vector<uint8_t> decodeBase64(const std::string& text, size_t start) {
+    std::vector<uint8_t> out;
+    uint32_t buffer = 0;
+    int bits = 0;
+    for (size_t i = start; i < text.size(); ++i) {
+        const char ch = text[i];
+        int v = -1;
+        if (ch >= 'A' && ch <= 'Z') v = ch - 'A';
+        else if (ch >= 'a' && ch <= 'z') v = ch - 'a' + 26;
+        else if (ch >= '0' && ch <= '9') v = ch - '0' + 52;
+        else if (ch == '+') v = 62;
+        else if (ch == '/') v = 63;
+        else continue;
+        buffer = (buffer << 6) | static_cast<uint32_t>(v);
+        bits += 6;
+        if (bits >= 8) { bits -= 8; out.push_back(static_cast<uint8_t>((buffer >> bits) & 0xFF)); }
+    }
+    return out;
+}
+
+void applyGltfTextures(const JsonVal& root, const uint8_t* bin, size_t binLen, std::vector<Material>& materials) {
+    const auto* jm = root.get("materials");
+    if (!jm || !jm->isArr()) return;
+    const auto* textures = root.get("textures");
+    const auto* images = root.get("images");
+    const auto* views = root.get("bufferViews");
+    for (size_t i = 0; i < jm->a.size() && i < materials.size(); ++i) {
+        const std::string alpha = jm->a[i].strOr("alphaMode", "OPAQUE");
+        materials[i].alphaMode = alpha == "MASK" ? 1 : (alpha == "BLEND" ? 2 : 0);
+        materials[i].alphaCutoff = static_cast<float>(jm->a[i].numOr("alphaCutoff", 0.5));
+        const auto* pbr = jm->a[i].get("pbrMetallicRoughness");
+        const auto* base = pbr ? pbr->get("baseColorTexture") : nullptr;
+        if (!base || !textures || !textures->isArr() || !images || !images->isArr()) continue;
+        const int ti = base->intOr("index", -1);
+        if (ti < 0 || static_cast<size_t>(ti) >= textures->a.size()) continue;
+        const int ii = textures->a[ti].intOr("source", -1);
+        if (ii < 0 || static_cast<size_t>(ii) >= images->a.size()) continue;
+        const JsonVal& image = images->a[ii];
+        const std::string uri = image.strOr("uri", "");
+        if (uri.rfind("data:", 0) == 0) {
+            if (const size_t comma = uri.find(','); comma != std::string::npos)
+                materials[i].embeddedImage = decodeBase64(uri, comma + 1);
+        } else if (!uri.empty()) {
+            materials[i].baseColorTextureRef = uri;
+        } else if (const int bv = image.intOr("bufferView", -1);
+                   bin && views && views->isArr() && bv >= 0 && static_cast<size_t>(bv) < views->a.size()) {
+            const size_t off = static_cast<size_t>(views->a[bv].numOr("byteOffset", 0.0));
+            const size_t len = static_cast<size_t>(views->a[bv].numOr("byteLength", 0.0));
+            if (off <= binLen && len <= binLen - off) materials[i].embeddedImage.assign(bin + off, bin + off + len);
+        }
+    }
+}
 
 } // namespace
 
@@ -887,6 +1022,10 @@ ParseResult parsePly(const uint8_t* data, size_t size) {
     vertices.reserve(declaredVertices);
     faces.reserve(std::min<size_t>(size / 4, declaredVertices * 2));
 
+    std::vector<Vertex> visible;
+    size_t hiddenSplats = 0;
+    bool isSplat = false;
+
     auto readScalar = [&](const std::string& type, double& value) -> bool {
         return ascii ? plyReadAsciiScalar(asciiData, value)
                      : plyReadBinaryScalar(cursor, dataEnd, type, big, value);
@@ -901,6 +1040,8 @@ ParseResult parsePly(const uint8_t* data, size_t size) {
             bool hasNx = false, hasNy = false, hasNz = false;
             bool hasRed = false, hasGreen = false, hasBlue = false;
             bool byteColor = false;
+            double dc0 = 0.0, dc1 = 0.0, dc2 = 0.0, opacity = 0.0;
+            bool splat = false, hasOpacity = false;
             std::vector<uint32_t> faceIndices;
             for (const auto& property : element.properties) {
                 if (property.isList) {
@@ -941,10 +1082,15 @@ ParseResult parsePly(const uint8_t* data, size_t size) {
                         else if (property.name == "nx") { nx = value; hasNx = true; }
                         else if (property.name == "ny") { ny = value; hasNy = true; }
                         else if (property.name == "nz") { nz = value; hasNz = true; }
-                        else if (property.name == "red") { red = value; hasRed = true; }
-                        else if (property.name == "green") { green = value; hasGreen = true; }
-                        else if (property.name == "blue") { blue = value; hasBlue = true; }
-                        if (property.name == "red" || property.name == "green" || property.name == "blue") {
+                        else if (property.name == "red" || property.name == "diffuse_red") { red = value; hasRed = true; }
+                        else if (property.name == "green" || property.name == "diffuse_green") { green = value; hasGreen = true; }
+                        else if (property.name == "blue" || property.name == "diffuse_blue") { blue = value; hasBlue = true; }
+                        else if (property.name == "f_dc_0") { dc0 = value; splat = true; }
+                        else if (property.name == "f_dc_1") { dc1 = value; }
+                        else if (property.name == "f_dc_2") { dc2 = value; }
+                        else if (property.name == "opacity") { opacity = value; hasOpacity = true; }
+                        if (property.name.find("red") != std::string::npos || property.name.find("green") != std::string::npos ||
+                            property.name.find("blue") != std::string::npos) {
                             byteColor = byteColor || property.scalarType == "uchar" || property.scalarType == "uint8" ||
                                 property.scalarType == "uint8_t" || property.scalarType == "ushort" ||
                                 property.scalarType == "uint16" || property.scalarType == "uint16_t";
@@ -972,6 +1118,18 @@ ParseResult parsePly(const uint8_t* data, size_t size) {
                         static_cast<float>(std::clamp(blue / scale, 0.0, 1.0))
                     };
                 }
+                if (splat) {
+                    // Spherical-harmonic DC term to RGB, as in the authorised PLY converter preview.
+                    constexpr double kShC0 = 0.28209479177387814;
+                    vertex.color = {
+                        static_cast<float>(std::clamp(0.5 + kShC0 * dc0, 0.0, 1.0)),
+                        static_cast<float>(std::clamp(0.5 + kShC0 * dc1, 0.0, 1.0)),
+                        static_cast<float>(std::clamp(0.5 + kShC0 * dc2, 0.0, 1.0))
+                    };
+                    if (hasOpacity && 1.0 / (1.0 + std::exp(-opacity)) < 0.1) ++hiddenSplats;
+                    else visible.push_back(vertex);
+                    isSplat = true;
+                }
                 vertices.push_back(vertex);
             } else if (element.name == "face" && !faceIndices.empty()) {
                 faces.push_back(std::move(faceIndices));
@@ -997,13 +1155,28 @@ ParseResult parsePly(const uint8_t* data, size_t size) {
             r |= p.name == "red"; g |= p.name == "green"; b |= p.name == "blue";
         }
         mesh.hasNormals = nx && ny && nz;
-        mesh.hasVertexColors = r && g && b;
+        for (const auto& p : property.properties) {
+            r |= p.name == "diffuse_red"; g |= p.name == "diffuse_green"; b |= p.name == "diffuse_blue";
+        }
+        mesh.hasVertexColors = (r && g && b) || isSplat;
         break;
     }
     for (const auto& face : faces) plyTriangulateFace(face, mesh.vertices, mesh.indices, result.scene.warnings);
     if (mesh.indices.empty()) {
         mesh.isPointCloud = true;
         result.scene.warnings.push_back("PLY contains vertices without renderable faces; displaying as a point cloud.");
+    }
+    if (isSplat && mesh.indices.empty() && !visible.empty()) {
+        mesh.vertices = std::move(visible);
+        result.scene.formatLabel += " · Gaussian splat (shown as points)";
+        if (hiddenSplats > 0) result.scene.warnings.push_back(std::to_string(hiddenSplats) + " near-transparent splats hidden.");
+    }
+    if (mesh.hasVertexColors) {
+        Material white;
+        white.name = "VertexColor";
+        white.baseColor = {1.0f, 1.0f, 1.0f, 1.0f};
+        white.metallic = 0.0f;
+        result.scene.materials = {white};
     }
     result.scene.meshes.push_back(std::move(mesh));
     finalizeScene(result.scene);
@@ -1104,6 +1277,22 @@ ParseResult parseGltfOrGlb(const uint8_t* data, size_t size, bool isGlb) {
     const auto* accessors = root.get("accessors");
     const auto* bufferViews = root.get("bufferViews");
     const auto* meshes = root.get("meshes");
+    // A .gltf may carry its buffer as a data URI (external .bin files are inlined by the app).
+    std::vector<uint8_t> dataUriBuffer;
+    if (!binPtr) {
+        const auto* buffers = root.get("buffers");
+        if (buffers && buffers->isArr() && !buffers->a.empty()) {
+            const std::string uri = buffers->a[0].strOr("uri", "");
+            const size_t comma = uri.find(',');
+            if (uri.rfind("data:", 0) == 0 && comma != std::string::npos) {
+                dataUriBuffer = decodeBase64(uri, comma + 1);
+                binPtr = dataUriBuffer.data();
+                binLen = dataUriBuffer.size();
+            }
+            if (buffers->a.size() > 1) result.scene.warnings.push_back("Only the first glTF buffer is read.");
+        }
+    }
+    applyGltfTextures(root, binPtr, binLen, result.scene.materials);
     if (!accessors || !accessors->isArr() || !bufferViews || !bufferViews->isArr() || !meshes || !meshes->isArr()) {
         result.error = "glTF JSON missing required meshes/accessors/bufferViews arrays.";
         return result;
@@ -1134,7 +1323,8 @@ ParseResult parseGltfOrGlb(const uint8_t* data, size_t size, bool isGlb) {
         return outCount > 0 && (bvOffset + accOffset + (outCount - 1) * outStride + compBytes * numComps <= binLen);
     };
 
-    for (const auto& jmesh : meshes->a) {
+    for (const auto& instance : gltfInstances(root, meshes->a.size())) {
+        const auto& jmesh = meshes->a[instance.mesh];
         const auto* prims = jmesh.get("primitives");
         if (!prims || !prims->isArr()) continue;
         for (const auto& prim : prims->a) {
@@ -1173,11 +1363,13 @@ ParseResult parseGltfOrGlb(const uint8_t* data, size_t size, bool isGlb) {
                 const uint8_t* uPtr = nullptr;
                 size_t uCount = 0, uStride = 0;
                 int uComp = 0;
-                if (readAccessorInfo(uvAcc, uPtr, uCount, uStride, uComp) && uComp == 5126) {
+                if (readAccessorInfo(uvAcc, uPtr, uCount, uStride, uComp)) {
                     const size_t n = std::min(posCount, uCount);
                     for (size_t i = 0; i < n; ++i) {
                         const uint8_t* up = uPtr + i * uStride;
-                        mesh.vertices[i].uv = {readF32LE(up), readF32LE(up + 4)};
+                        if (uComp == 5126) mesh.vertices[i].uv = {readF32LE(up), readF32LE(up + 4)};
+                        else if (uComp == 5123) mesh.vertices[i].uv = {readU16LE(up) / 65535.0f, readU16LE(up + 2) / 65535.0f};
+                        else mesh.vertices[i].uv = {up[0] / 255.0f, up[1] / 255.0f};
                     }
                     mesh.hasUVs = true;
                 }
@@ -1203,6 +1395,25 @@ ParseResult parseGltfOrGlb(const uint8_t* data, size_t size, bool isGlb) {
                 for (uint32_t i = 0; i < static_cast<uint32_t>(posCount); ++i) mesh.indices.push_back(i);
             }
 
+            if (const int colAcc = attrs->intOr("COLOR_0", -1); colAcc >= 0) {
+                const uint8_t* cPtr = nullptr;
+                size_t cCount = 0, cStride = 0;
+                int cComp = 0;
+                if (readAccessorInfo(colAcc, cPtr, cCount, cStride, cComp)) {
+                    for (size_t i = 0; i < std::min(posCount, cCount); ++i) {
+                        const uint8_t* cp = cPtr + i * cStride;
+                        float c[3];
+                        for (int k = 0; k < 3; ++k) {
+                            c[k] = cComp == 5126 ? readF32LE(cp + k * 4)
+                                 : cComp == 5123 ? readU16LE(cp + k * 2) / 65535.0f : cp[k] / 255.0f;
+                        }
+                        mesh.vertices[i].color = {c[0], c[1], c[2]};
+                    }
+                    mesh.hasVertexColors = true;
+                }
+            }
+
+            applyTransform(mesh, instance.world);
             if (!mesh.indices.empty()) result.scene.meshes.push_back(std::move(mesh));
         }
     }
@@ -1221,50 +1432,132 @@ ParseResult parseGltfOrGlb(const uint8_t* data, size_t size, bool isGlb) {
 ParseResult parseBvh(const std::string& bvhText) {
     ParseResult result;
     result.scene.formatLabel = "BVH (Skeleton)";
-    Mesh lines;
-    lines.name = "BVH_Skeleton";
-    lines.isLineList = true;
-    lines.hasVertexColors = true;
+
+    struct Joint { int parent; Vec3 offset; std::vector<std::string> channels; };
+    std::vector<Joint> joints;
+    std::vector<int> stack;
+    int pending = -1;
+    size_t channelTotal = 0;
 
     std::istringstream iss(bvhText);
     std::string token;
-    std::vector<Vec3> stack;
-    Vec3 current{0, 0, 0};
-    bool hasRoot = false;
-
     while (iss >> token) {
         if (token == "MOTION") break;
         if (token == "ROOT" || token == "JOINT" || token == "End") {
             std::string name;
             iss >> name;
+            joints.push_back({stack.empty() ? -1 : stack.back(), {0, 0, 0}, {}});
+            pending = static_cast<int>(joints.size()) - 1;
         } else if (token == "{") {
-            stack.push_back(current);
+            stack.push_back(pending);
         } else if (token == "}") {
-            if (!stack.empty()) {
-                current = stack.back();
-                stack.pop_back();
+            if (!stack.empty()) stack.pop_back();
+        } else if (token == "OFFSET" && !stack.empty() && stack.back() >= 0) {
+            Joint& j = joints[static_cast<size_t>(stack.back())];
+            iss >> j.offset.x >> j.offset.y >> j.offset.z;
+        } else if (token == "CHANNELS" && !stack.empty() && stack.back() >= 0) {
+            int n = 0;
+            iss >> n;
+            if (n < 0 || n > 6) { result.error = "Invalid BVH channel count."; return result; }
+            for (int i = 0; i < n; ++i) {
+                std::string c;
+                iss >> c;
+                joints[static_cast<size_t>(stack.back())].channels.push_back(c);
             }
-        } else if (token == "OFFSET") {
-            float ox = 0, oy = 0, oz = 0;
-            if (iss >> ox >> oy >> oz) {
-                Vec3 parent = stack.empty() ? Vec3{0, 0, 0} : stack.back();
-                Vec3 child{parent.x + ox, parent.y + oy, parent.z + oz};
-                if (hasRoot && !stack.empty()) {
-                    const uint32_t base = static_cast<uint32_t>(lines.vertices.size());
-                    lines.vertices.push_back({parent, {0, 1, 0}, {0, 0}, {0.35f, 0.90f, 0.85f}});
-                    lines.vertices.push_back({child, {0, 1, 0}, {0, 0}, {0.95f, 0.72f, 0.42f}});
-                    lines.indices.push_back(base);
-                    lines.indices.push_back(base + 1);
-                }
-                current = child;
-                hasRoot = true;
-            }
+            channelTotal += static_cast<size_t>(n);
         }
     }
+    if (joints.size() < 2 || joints.size() > 4096) {
+        result.error = "No skeleton offsets found in BVH file.";
+        return result;
+    }
 
+    // Row-major 3x3 rotation plus translation is enough for a joint hierarchy.
+    struct Xf { float r[9]; Vec3 t; };
+    auto pose = [&](const std::vector<float>& values) {
+        std::vector<Xf> world(joints.size());
+        size_t at = 0;
+        for (size_t i = 0; i < joints.size(); ++i) {
+            const Joint& j = joints[i];
+            Xf local{{1, 0, 0, 0, 1, 0, 0, 0, 1}, j.offset};
+            for (const auto& c : j.channels) {
+                const float v = at < values.size() ? values[at] : 0.0f;
+                ++at;
+                if (c.size() < 9) continue;
+                const int axis = c[0] == 'X' ? 0 : (c[0] == 'Y' ? 1 : 2);
+                if (c.compare(1, std::string::npos, "position") == 0) {
+                    if (values.empty()) continue;
+                    if (axis == 0) local.t.x = v; else if (axis == 1) local.t.y = v; else local.t.z = v;
+                    continue;
+                }
+                const float a = v * 3.14159265f / 180.0f, cs = std::cos(a), sn = std::sin(a);
+                float m[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+                if (axis == 0) { m[4] = cs; m[5] = -sn; m[7] = sn; m[8] = cs; }
+                else if (axis == 1) { m[0] = cs; m[2] = sn; m[6] = -sn; m[8] = cs; }
+                else { m[0] = cs; m[1] = -sn; m[3] = sn; m[4] = cs; }
+                float out[9];
+                for (int row = 0; row < 3; ++row)
+                    for (int col = 0; col < 3; ++col)
+                        out[row * 3 + col] = local.r[row * 3] * m[col] + local.r[row * 3 + 1] * m[3 + col] + local.r[row * 3 + 2] * m[6 + col];
+                std::memcpy(local.r, out, sizeof(out));
+            }
+            if (j.parent < 0) { world[i] = local; continue; }
+            const Xf& p = world[static_cast<size_t>(j.parent)];
+            Xf w{};
+            for (int row = 0; row < 3; ++row)
+                for (int col = 0; col < 3; ++col)
+                    w.r[row * 3 + col] = p.r[row * 3] * local.r[col] + p.r[row * 3 + 1] * local.r[3 + col] + p.r[row * 3 + 2] * local.r[6 + col];
+            w.t = {p.t.x + p.r[0] * local.t.x + p.r[1] * local.t.y + p.r[2] * local.t.z,
+                   p.t.y + p.r[3] * local.t.x + p.r[4] * local.t.y + p.r[5] * local.t.z,
+                   p.t.z + p.r[6] * local.t.x + p.r[7] * local.t.y + p.r[8] * local.t.z};
+            world[i] = w;
+        }
+        std::vector<Vec3> points;
+        points.reserve(joints.size() * 2);
+        for (size_t i = 0; i < joints.size(); ++i) {
+            if (joints[i].parent < 0) continue;
+            points.push_back(world[static_cast<size_t>(joints[i].parent)].t);
+            points.push_back(world[i].t);
+        }
+        return points;
+    };
+
+    Mesh lines;
+    lines.name = "BVH_Skeleton";
+    lines.isLineList = true;
+    lines.isSkeleton = true;
+    lines.hasVertexColors = true;
+    const auto rest = pose({});
+    for (size_t i = 0; i < rest.size(); ++i) {
+        const Vec3 color = (i % 2 == 0) ? Vec3{0.35f, 0.90f, 0.85f} : Vec3{0.95f, 0.72f, 0.42f};
+        lines.vertices.push_back({rest[i], {0, 1, 0}, {0, 0}, color});
+        lines.indices.push_back(static_cast<uint32_t>(i));
+    }
     if (lines.vertices.empty()) {
         result.error = "No skeleton offsets found in BVH file.";
         return result;
+    }
+
+    // Motion block: "Frames: N", "Frame Time: s", then N rows of channel values.
+    size_t frames = 0;
+    float frameTime = 0.0f;
+    while (iss >> token) {
+        if (token == "Frames:") iss >> frames;
+        else if (token == "Time:") { iss >> frameTime; break; }
+    }
+    constexpr size_t kMaxPoints = 4000000; // bounds memory for very long captures
+    std::vector<float> values(channelTotal);
+    for (size_t f = 0; f < frames && channelTotal > 0 && (f + 1) * rest.size() <= kMaxPoints; ++f) {
+        bool complete = true;
+        for (auto& v : values) complete = complete && static_cast<bool>(iss >> v);
+        if (!complete) { result.scene.warnings.push_back("BVH motion data ends early."); break; }
+        result.scene.lineFrames.push_back(pose(values));
+    }
+    result.scene.frameTime = frameTime > 0.0f ? frameTime : 1.0f / 30.0f;
+    result.scene.boneCount = joints.size();
+    result.scene.hasSkeleton = true;
+    if (!result.scene.lineFrames.empty()) {
+        for (size_t i = 0; i < lines.vertices.size(); ++i) lines.vertices[i].position = result.scene.lineFrames[0][i];
     }
     result.scene.meshes.push_back(std::move(lines));
     finalizeScene(result.scene);

@@ -5,6 +5,10 @@
 **Developer:** Victory Ukpong  
 **Gradle root:** Universal-Media-Player-Pro/
 
+## 27 December 2026 update (supersedes conflicting text below)
+
+See `IMPLEMENTATION_REPORT.md`. Added: device-wide file browser, built-in HTML/MHTML previewer (the only WebView), 360° photo and video, 3D engine repairs, thumbnail queue. Not yet compiled by CI or device-tested.
+
 ## Product boundary
 
 A native Android application (Kotlin + Jetpack Compose / Material 3 + C++20/NDK OpenGL ES 3.0), separate from Replay HTML and the existing Replay WebView package. No WebView, Three.js, or HTML UI is bundled inside the app. The only browser feature is the optional user-started Apache HTTP Server (still gated in M6).

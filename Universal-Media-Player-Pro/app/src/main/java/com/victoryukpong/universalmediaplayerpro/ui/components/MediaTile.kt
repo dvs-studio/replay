@@ -255,7 +255,7 @@ private fun MediaThumbnailContent(
             AudioArtworkTile(albumArtBitmap = art, peaks = cachedPeaks, modifier = modifier)
         }
         MediaKind.FOLDER -> Icon(Icons.Default.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
-        MediaKind.MODEL_3D -> Icon(Icons.Default.ViewInAr, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(34.dp))
+        MediaKind.MODEL_3D -> StaticBitmapThumb(entry, thumbnails, Icons.Default.ViewInAr, modifier)
         MediaKind.HTML -> Icon(Icons.Default.Language, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(34.dp))
         MediaKind.TEXT, MediaKind.MATERIAL_SIDECAR -> Icon(Icons.Default.Description, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
         MediaKind.OTHER -> Icon(Icons.Default.InsertDriveFile, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))

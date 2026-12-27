@@ -223,7 +223,7 @@ fun FilesScreen(
                         Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
                         Text("Choose a folder with SAF", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Universal Media Player Pro uses least-privilege Storage Access Framework grants instead of asking for broad all-files permission.",
+                            "Shared folders need no broad permission. To browse the whole device, use the “This device” tab.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

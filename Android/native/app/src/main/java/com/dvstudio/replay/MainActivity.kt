@@ -69,6 +69,8 @@ class MainActivity : Activity() {
     @Volatile private var localHttpServer: ServerSocket? = null
     @Volatile private var localHttpThread: Thread? = null
     private val localHttpWorkers = ThreadPoolExecutor(4, 4, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32), ThreadPoolExecutor.CallerRunsPolicy())
+    // Storage Access Framework and MediaStore calls can block for seconds, so bridge work stays off the UI thread.
+    private val bridgeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val preferences by lazy { getSharedPreferences("replay-directory", MODE_PRIVATE) }
 
     companion object {
@@ -292,7 +294,7 @@ class MainActivity : Activity() {
                 val file = resolvePreviewDocument(path)
                 val extension = file?.name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
                 if (file == null || !file.isFile || !file.canRead() || extension !in setOf("html", "htm", "xhtml")) {
-                    replyProxy.postMessage(JSONObject().put("id", id).put("result", errorJson("HTML_NOT_FOUND", "Choose an HTML file inside the granted Android folder.")).toString())
+                    postReply(replyProxy, id, errorJson("HTML_NOT_FOUND", "Choose an HTML file inside the granted Android folder."))
                     return@Thread
                 }
                 val target = startLocalHttpServer(path)
@@ -315,25 +317,32 @@ class MainActivity : Activity() {
             }, "replay-html-project-preflight").start()
             return
         }
-        val result = when (method) {
-            "directoryInfo" -> directoryInfo()
-            "setOnlineMode" -> {
-                val enabled = args.optBoolean("enabled", false)
-                runOnUiThread { setOnlineMode(enabled) }
-                JSONObject().put("ok", true).put("enabled", enabled)
+        bridgeExecutor.execute {
+            val result = when (method) {
+                "directoryInfo" -> directoryInfo()
+                "setOnlineMode" -> {
+                    val enabled = args.optBoolean("enabled", false)
+                    runOnUiThread { setOnlineMode(enabled) }
+                    JSONObject().put("ok", true).put("enabled", enabled)
+                }
+                "getOnlineMode" -> JSONObject().put("ok", true).put("enabled", isOnlineMode())
+                "listDirectory" -> listDirectory(args.optString("path"))
+                "readDirectoryFile" -> readDirectoryFile(args.optString("path"), args.optLong("offset", 0), args.optInt("length", 196608))
+                "renameDirectoryItem" -> renameDirectoryItem(args.optString("path"), args.optString("newName"))
+                "copyDirectoryItem" -> copyDirectoryItem(args.optString("path"), args.optString("destination"), args.optString("newName"))
+                "moveDirectoryItem" -> moveDirectoryItem(args.optString("path"), args.optString("destination"))
+                "openExternalFile" -> openExternalFile(args.optString("path"), false)
+                "shareDirectoryFile" -> openExternalFile(args.optString("path"), true)
+                "releaseDirectory" -> releaseDirectory()
+                else -> errorJson("UNKNOWN_METHOD", "Unsupported folder operation.")
             }
-            "getOnlineMode" -> JSONObject().put("ok", true).put("enabled", isOnlineMode())
-            "listDirectory" -> listDirectory(args.optString("path"))
-            "readDirectoryFile" -> readDirectoryFile(args.optString("path"), args.optLong("offset", 0), args.optInt("length", 196608))
-            "renameDirectoryItem" -> renameDirectoryItem(args.optString("path"), args.optString("newName"))
-            "copyDirectoryItem" -> copyDirectoryItem(args.optString("path"), args.optString("destination"), args.optString("newName"))
-            "moveDirectoryItem" -> moveDirectoryItem(args.optString("path"), args.optString("destination"))
-            "openExternalFile" -> openExternalFile(args.optString("path"), false)
-            "shareDirectoryFile" -> openExternalFile(args.optString("path"), true)
-            "releaseDirectory" -> releaseDirectory()
-            else -> errorJson("UNKNOWN_METHOD", "Unsupported folder operation.")
+            postReply(replyProxy, id, result)
         }
-        replyProxy.postMessage(JSONObject().put("id", id).put("result", result).toString())
+    }
+
+    private fun postReply(replyProxy: JavaScriptReplyProxy, id: String, result: JSONObject) {
+        val message = JSONObject().put("id", id).put("result", result).toString()
+        runOnUiThread { if (!isDestroyed) runCatching { replyProxy.postMessage(message) } }
     }
 
     private fun storedTreeUri(): Uri? {
@@ -665,7 +674,7 @@ class MainActivity : Activity() {
 
     private fun requestMediaIndex(reply: JavaScriptReplyProxy, messageId: String) {
         if (hasMediaPermission()) {
-            reply.postMessage(JSONObject().put("id", messageId).put("result", scanMediaStore()).toString())
+            bridgeExecutor.execute { postReply(reply, messageId, scanMediaStore()) }
             return
         }
         pendingMediaReply = reply
@@ -757,8 +766,8 @@ class MainActivity : Activity() {
             val messageId = pendingMediaMessageId
             pendingMediaReply = null
             pendingMediaMessageId = null
-            if (reply != null && messageId != null) runCatching {
-                reply.postMessage(JSONObject().put("id", messageId).put("result", scanMediaStore()).toString())
+            if (reply != null && messageId != null) {
+                bridgeExecutor.execute { postReply(reply, messageId, scanMediaStore()) }
             }
         }
     }
@@ -807,6 +816,12 @@ class MainActivity : Activity() {
                     writeHttpError(socket, 405, "Method Not Allowed", "Only GET and HEAD are supported.")
                     return
                 }
+                // Only answer requests addressed to the loopback origin; this blocks DNS-rebinding pages.
+                val host = headers["host"]?.lowercase(Locale.ROOT)
+                if (host != "127.0.0.1:${socket.localPort}" && host != "localhost:${socket.localPort}") {
+                    writeHttpError(socket, 403, "Forbidden", "Unexpected host.")
+                    return
+                }
                 val target = parts[1].substringBefore('?').substringBefore('#')
                 val encodedPath = runCatching { URI("http://127.0.0.1$target").rawPath ?: "/" }.getOrDefault("/")
                 val decodedPath = Uri.decode(encodedPath.trimStart('/')).ifBlank { "index.html" }
@@ -833,9 +848,17 @@ class MainActivity : Activity() {
                 var reason = "OK"
                 if (!rangeHeader.isNullOrBlank() && total > 0) {
                     val match = Regex("^bytes=(\\d*)-(\\d*)$").find(rangeHeader.trim())
-                    if (match != null) {
-                        start = match.groupValues[1].toLongOrNull() ?: 0L
-                        end = match.groupValues[2].toLongOrNull() ?: (total - 1)
+                    if (match != null && (match.groupValues[1].isNotEmpty() || match.groupValues[2].isNotEmpty())) {
+                        val first = match.groupValues[1].toLongOrNull()
+                        val last = match.groupValues[2].toLongOrNull()
+                        if (first == null) {
+                            // "bytes=-N" asks for the final N bytes (used by media players reading trailing metadata).
+                            start = (total - (last ?: 0L)).coerceAtLeast(0L)
+                            end = total - 1
+                        } else {
+                            start = first
+                            end = last ?: (total - 1)
+                        }
                         if (start >= total || end < start) {
                             writeHttpError(socket, 416, "Range Not Satisfiable", "Requested byte range is outside the file.")
                             return
@@ -1090,6 +1113,7 @@ class MainActivity : Activity() {
         }
         runCatching { localHttpServer?.close() }; localHttpServer = null
         localHttpWorkers.shutdownNow()
+        bridgeExecutor.shutdownNow()
         super.onDestroy()
     }
 }

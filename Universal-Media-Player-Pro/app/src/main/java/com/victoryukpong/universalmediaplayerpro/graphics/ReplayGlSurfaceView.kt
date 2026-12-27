@@ -45,7 +45,7 @@ class ReplayGlSurfaceView(
     })
 
     init {
-        setBackgroundColor(android.graphics.Color.BLACK)
+        // No View background here: it would be painted over the GL surface and hide the model.
         holder.setFormat(android.graphics.PixelFormat.OPAQUE)
         setEGLContextClientVersion(3)
         setEGLConfigChooser(8, 8, 8, 0, 16, 0)
@@ -54,37 +54,43 @@ class ReplayGlSurfaceView(
         preserveEGLContextOnPause = false
     }
 
+    // One finger orbits; two or more fingers pan by their centroid while the pinch zooms.
     override fun onTouchEvent(event: MotionEvent): Boolean {
         scaleDetector.onTouchEvent(event)
         gestureDetector.onTouchEvent(event)
+        val skip = if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) event.actionIndex else -1
+        var x = 0f
+        var y = 0f
+        var count = 0
+        for (i in 0 until event.pointerCount) {
+            if (i == skip) continue
+            x += event.getX(i)
+            y += event.getY(i)
+            count++
+        }
+        if (count == 0) return true
+        x /= count
+        y /= count
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                lastX = event.x
-                lastY = event.y
                 multiTouch = false
+                parent?.requestDisallowInterceptTouchEvent(true)
             }
-            MotionEvent.ACTION_POINTER_DOWN -> {
-                multiTouch = true
-                lastX = event.x
-                lastY = event.y
-            }
+            MotionEvent.ACTION_POINTER_DOWN -> multiTouch = true
             MotionEvent.ACTION_MOVE -> {
-                val dx = event.x - lastX
-                val dy = event.y - lastY
-                lastX = event.x
-                lastY = event.y
-                if (nativeReady.get() && !scaleDetector.isInProgress) {
-                    if (multiTouch || event.pointerCount >= 2) {
+                val dx = x - lastX
+                val dy = y - lastY
+                if (nativeReady.get()) {
+                    if (count >= 2) {
                         queueEvent { NativeRenderer.nativePan(dx, dy) }
-                    } else {
+                    } else if (!multiTouch) {
                         queueEvent { NativeRenderer.nativeOrbit(dx * 0.008f, dy * 0.008f) }
                     }
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                multiTouch = false
-            }
         }
+        lastX = x
+        lastY = y
         return true
     }
 

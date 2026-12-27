@@ -32,13 +32,14 @@ enum class DecoderRoute(val label: String) {
     MEDIA3_AUDIO("Media3 ExoPlayer (Audio)"),
     NATIVE_3D_GLES("Native OpenGL ES (C++/NDK)"),
     NATIVE_TEXT("Native Text Viewer"),
-    APACHE_HTML_EXTERNAL("Local Apache -> External Browser"),
+    NATIVE_WEB("Built-in web previewer"),
     EXTERNAL_FALLBACK("External App (ACTION_VIEW)")
 }
 
 enum class SourceType {
     SAF,
-    MEDIASTORE
+    MEDIASTORE,
+    FILE
 }
 
 enum class SortField(val label: String) {

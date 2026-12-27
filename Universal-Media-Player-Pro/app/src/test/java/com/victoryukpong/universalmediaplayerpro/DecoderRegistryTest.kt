@@ -62,6 +62,6 @@ class DecoderRegistryTest {
     fun htmlRoutesToApacheExternalHandoff() {
         val kind = DecoderRegistry.classify("index.html", "text/html", false)
         assertEquals(MediaKind.HTML, kind)
-        assertEquals(DecoderRoute.APACHE_HTML_EXTERNAL, DecoderRegistry.routeFor("index.html", "text/html", kind))
+        assertEquals(DecoderRoute.NATIVE_WEB, DecoderRegistry.routeFor("index.html", "text/html", kind))
     }
 }

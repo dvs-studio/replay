@@ -49,6 +49,9 @@ struct Material {
     Vec3 emissive{0.0f, 0.0f, 0.0f};
     bool doubleSided = true;
     std::string baseColorTextureRef; // Relative path / filename from MTL, glTF, DAE, FBX, X, 3DS, or LWO
+    std::vector<uint8_t> embeddedImage; // Encoded PNG/JPEG bytes stored inside the model file
+    int alphaMode = 0; // 0 opaque, 1 mask, 2 blend
+    float alphaCutoff = 0.5f;
 };
 
 struct Vertex {
@@ -103,6 +106,8 @@ struct Scene {
     std::vector<Material> materials;
     std::vector<Mesh> meshes;
     std::vector<AnimationClip> animations;
+    std::vector<std::vector<Vec3>> lineFrames; // BVH: skeleton line-vertex positions per frame
+    float frameTime = 0.0f;
     Vec3 boundsMin{0.0f, 0.0f, 0.0f};
     Vec3 boundsMax{0.0f, 0.0f, 0.0f};
     Vec3 center{0.0f, 0.0f, 0.0f};

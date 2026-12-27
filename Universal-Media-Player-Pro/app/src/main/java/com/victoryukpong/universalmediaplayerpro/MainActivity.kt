@@ -49,7 +49,7 @@ import com.victoryukpong.universalmediaplayerpro.model.FileEntry
 import com.victoryukpong.universalmediaplayerpro.storage.DocumentTreeRepository
 import com.victoryukpong.universalmediaplayerpro.storage.MediaCollection
 import com.victoryukpong.universalmediaplayerpro.storage.MediaStoreRepository
-import com.victoryukpong.universalmediaplayerpro.ui.screens.FilesScreen
+import com.victoryukpong.universalmediaplayerpro.ui.screens.FilesHubScreen
 import com.victoryukpong.universalmediaplayerpro.ui.screens.MediaCollectionScreen
 import com.victoryukpong.universalmediaplayerpro.ui.screens.SettingsScreen
 import com.victoryukpong.universalmediaplayerpro.ui.screens.ToolsScreen
@@ -133,6 +133,7 @@ private fun UmpProApp(
     var activeEntry by remember { mutableStateOf<FileEntry?>(null) }
     var panoramaEntry by remember { mutableStateOf<FileEntry?>(null) }
     var fallbackMessage by remember { mutableStateOf<String?>(null) }
+    var browsing by remember { mutableStateOf(false) }
 
     val openEntry: (FileEntry) -> Unit = { entry ->
         val route = DecoderRegistry.routeFor(entry.displayName, entry.mimeType, entry.kind)
@@ -142,12 +143,8 @@ private fun UmpProApp(
             DecoderRoute.MEDIA3_VIDEO,
             DecoderRoute.MEDIA3_AUDIO,
             DecoderRoute.NATIVE_3D_GLES,
-            DecoderRoute.NATIVE_TEXT -> activeEntry = entry
-            DecoderRoute.APACHE_HTML_EXTERNAL -> {
-                fallbackMessage = "HTML server is a gated M6 milestone (Apache httpd Android port). Opening via external app."
-                ExternalOpenRouter.open(context, entry.uri, entry.mimeType)
-                    .onFailure { fallbackMessage = it.message }
-            }
+            DecoderRoute.NATIVE_TEXT,
+            DecoderRoute.NATIVE_WEB -> activeEntry = entry
             DecoderRoute.EXTERNAL_FALLBACK -> {
                 ExternalOpenRouter.open(context, entry.uri, entry.mimeType)
                     .onFailure { fallbackMessage = it.message }
@@ -155,12 +152,18 @@ private fun UmpProApp(
         }
     }
 
+    if (browsing) {
+        com.victoryukpong.universalmediaplayerpro.media.WebViewerScreen(entry = null, documents = documents, onBack = { browsing = false })
+        return
+    }
+
     // Dedicated spherical panorama viewer; independent of the model/HDRI pipeline.
     panoramaEntry?.let { entry ->
-        BackHandler { panoramaEntry = null; activeEntry = entry }
+        // Return to the normal viewer this was opened from, or to the browser.
+        BackHandler { panoramaEntry = null }
         com.victoryukpong.universalmediaplayerpro.media.NativePanoramaViewerScreen(
             entry = entry,
-            onBack = { panoramaEntry = null; activeEntry = entry }
+            onBack = { panoramaEntry = null }
         )
         return
     }
@@ -176,11 +179,11 @@ private fun UmpProApp(
         }
         when (route) {
             DecoderRoute.NATIVE_IMAGE, DecoderRoute.NATIVE_ANIMATED_IMAGE -> {
-                NativeImageViewerScreen(entry = entry, onBack = { activeEntry = null }, onOpenExternal = openExt, onOpenPanorama = { panoramaEntry = entry; activeEntry = null })
+                NativeImageViewerScreen(entry = entry, onBack = { activeEntry = null }, onOpenExternal = openExt, onOpenPanorama = { panoramaEntry = entry })
                 return
             }
             DecoderRoute.MEDIA3_VIDEO -> {
-                NativeVideoPlayerScreen(entry = entry, onBack = { activeEntry = null }, onOpenExternal = openExt)
+                NativeVideoPlayerScreen(entry = entry, onBack = { activeEntry = null }, onOpenExternal = openExt, onOpenPanorama = { panoramaEntry = entry })
                 return
             }
             DecoderRoute.MEDIA3_AUDIO -> {
@@ -193,6 +196,10 @@ private fun UmpProApp(
             }
             DecoderRoute.NATIVE_TEXT -> {
                 NativeTextViewerScreen(entry = entry, documents = documents, onBack = { activeEntry = null }, onOpenExternal = openExt)
+                return
+            }
+            DecoderRoute.NATIVE_WEB -> {
+                com.victoryukpong.universalmediaplayerpro.media.WebViewerScreen(entry = entry, documents = documents, onBack = { activeEntry = null })
                 return
             }
             else -> activeEntry = null
@@ -221,6 +228,7 @@ private fun UmpProApp(
                     }
                 },
                 actions = {
+                    androidx.compose.material3.TextButton(onClick = { browsing = true }) { Text("Web") }
                     IconButton(onClick = { destination = Destination.TOOLS }) {
                         Icon(Icons.Default.Build, contentDescription = "Tools")
                     }
@@ -260,12 +268,13 @@ private fun UmpProApp(
             }
             Box(Modifier.weight(1f).fillMaxSize()) {
                 when (destination) {
-                    Destination.FILES -> FilesScreen(
+                    Destination.FILES -> FilesHubScreen(
                         documents = documents,
                         prefs = prefs,
                         thumbnails = thumbnails,
                         animatedEnabled = animatedThumbnails,
-                        onOpenFile = openEntry
+                        onOpenFile = openEntry,
+                        onOpenPanorama = { panoramaEntry = it }
                     )
                     Destination.IMAGES -> MediaCollectionScreen(
                         collection = MediaCollection.IMAGES,

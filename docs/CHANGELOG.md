@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-27 — Web viewer and Android repairs
+
+- Root player: opening a file no longer raises "this.hide is not a function"; BVH motion now plays; Gaussian splat PLY files render as splats instead of a white square. Standalone rebuilt.
+- Android app: the main script failed to parse, so the interface never started. Restored the glTF loading, sidecar resolution and texture-limit code removed by the PLY preview change, restored `debounce`, and fixed two `$$` selectors. Applied the BVH and splat fixes.
+- Android host: folder and media work runs off the UI thread, the loopback preview server checks the Host header, and suffix byte ranges are honoured.
+- Checked in headless Chromium and with stubbed Kotlin compilation; no Gradle or device run.
+
 ## 1.2.7-surface-normal-display — 2026-12-16
 - Added a separate Surface normals selector to the desktop/root 3D viewer: Mesh normals (default/imported), Smooth and Flat. This is independent of the existing Textured/Base solid/Wireframe material display.
 - Smooth mode generates cached crease-aware vertex normals from triangle adjacency. Optional angle-based creases use a numeric 0.5°–180° threshold; optional preservation of authored normal seams keeps imported split/hard normals. The default Mesh normals mode restores the original geometry and material flat-shading state without rewriting imported normals.

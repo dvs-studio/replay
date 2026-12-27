@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import java.io.File
 
 object ExternalOpenRouter {
     fun open(context: Context, uri: Uri, suppliedMime: String? = null): Result<Unit> = runCatching {
@@ -14,7 +16,13 @@ object ExternalOpenRouter {
             ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
             ?: "*/*"
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, mime)
+            // Other apps may not receive file:// URIs, so hand out a temporary content URI.
+            val shared = if (uri.scheme == "file") {
+                FileProvider.getUriForFile(context, "${context.packageName}.files", File(requireNotNull(uri.path)))
+            } else {
+                uri
+            }
+            setDataAndType(shared, mime)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         try { context.startActivity(intent) }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- The all-files browser may share any file the user explicitly picks. -->
+    <root-path name="device" path="." />
+</paths>

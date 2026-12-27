@@ -4869,7 +4869,8 @@ Viewers.pano = {
   }
 };
 
-/* Full anisotropic Gaussian PLY preview shared by all Replay editions. */
+
+/* Full anisotropic 3D Gaussian PLY preview shared by desktop, standalone and Android. */
 function replayBuildGaussianPLY(data,THREE){
   const c=data.columns,n=data.count,valid=[];
   const positions=[],colors=[],alphas=[],covariances=[];
@@ -4892,6 +4893,9 @@ function replayBuildGaussianPLY(data,THREE){
   const inter=new THREE.InstancedInterleavedBuffer(packed.slice(),13);inter.setUsage(THREE.DynamicDrawUsage);
   [['center',3,0],['rgba',4,3],['covA',3,7],['covB',3,10]].forEach(([name,size,offset])=>geometry.setAttribute(name,new THREE.InterleavedBufferAttribute(inter,size,offset)));
   geometry.instanceCount=valid.length;
+  // Bound the splat centres: the position attribute is only the shared billboard quad.
+  geometry.boundingBox=new THREE.Box3().setFromArray(centres);
+  geometry.boundingSphere=geometry.boundingBox.getBoundingSphere(new THREE.Sphere());
   const vs=`mat3 tr(mat3 m){return mat3(m[0][0],m[1][0],m[2][0],m[0][1],m[1][1],m[2][1],m[0][2],m[1][2],m[2][2]);}
 attribute vec3 center;attribute vec4 rgba;attribute vec3 covA;attribute vec3 covB;uniform vec2 viewport;varying vec4 vColor;varying vec2 vUv;
 void main(){vec4 cam=modelViewMatrix*vec4(center,1.);vec4 clip=projectionMatrix*cam;if(cam.z>-.001||abs(clip.x)>1.4*clip.w||abs(clip.y)>1.4*clip.w){gl_Position=vec4(0.,0.,2.,1.);return;}
@@ -4953,6 +4957,7 @@ Viewers.model = {
         const group=new self.THREE.Group();group.name=entry.name;
         const boneRoot=data.skeleton.bones[0];group.add(boneRoot);
         group.animations=[data.clip];group.userData.__replayBVHRoot=boneRoot;
+        boneRoot.skeleton=data.skeleton; // BVH tracks are '.bones[name]' paths resolved on the mixer root (the bone root)
         resolve(group);
       },undefined,error=>reject(new Error('BVH parse failed: '+((error&&error.message)||'invalid BVH hierarchy or motion data')))));
       if(entry.ext==='obj')return self.loadOBJ(url,manager,entry);
@@ -4996,7 +5001,7 @@ Viewers.model = {
     const THREE=this.THREE,types={char:['Int8',1],int8:['Int8',1],uchar:['Uint8',1],uint8:['Uint8',1],short:['Int16',2],int16:['Int16',2],ushort:['Uint16',2],uint16:['Uint16',2],int:['Int32',4],int32:['Int32',4],uint:['Uint32',4],uint32:['Uint32',4],float:['Float32',4],float32:['Float32',4],double:['Float64',8],float64:['Float64',8]};
     const parse=b=>{const bytes=new Uint8Array(b),head=new TextDecoder('latin1').decode(bytes.subarray(0,Math.min(b.byteLength,65536))),end=head.match(/end_header[ \t]*\r?\n/);if(!head.startsWith('ply')||!end)throw Error('Invalid PLY header.');const elements=[];let format=null;for(const line of head.slice(0,end.index).split(/\r?\n/)){const p=line.trim().split(/\s+/);if(p[0]==='format')format=p[1];else if(p[0]==='element')elements.push({name:p[1],count:+p[2],props:[]});else if(p[0]==='property'&&elements.length){const list=p[1]==='list',v=list?{name:p[4],list:true,countType:types[p[2]],type:types[p[3]]}:{name:p[2],type:types[p[1]]};if(!v.type||(list&&!v.countType))throw Error('Unsupported PLY property.');elements[elements.length-1].props.push(v);}}if(!['ascii','binary_little_endian','binary_big_endian'].includes(format))throw Error('Unsupported PLY encoding.');const ascii=format==='ascii',little=format==='binary_little_endian',view=new DataView(b);let off=end.index+end[0].length,tokens=ascii?new TextDecoder().decode(bytes.subarray(off)).trim().split(/\s+/):null,ti=0;const read=t=>{if(ascii){if(ti>=tokens.length)throw Error('PLY data ended early.');return +tokens[ti++];}if(off+t[1]>b.byteLength)throw Error('PLY data ended early.');const v=view['get'+t[0]](off,little);off+=t[1];return v;};const out={columns:{},types:{},count:0,faces:[]};for(const el of elements){if(el.name==='vertex'){out.count=el.count;const cols=el.props.map(p=>p.list?null:new Float32Array(el.count));el.props.forEach((p,i)=>{if(!p.list){out.columns[p.name]=cols[i];out.types[p.name]=p.type[0];}});for(let v=0;v<el.count;v++)for(let i=0;i<el.props.length;i++){const p=el.props[i];if(p.list){const n=read(p.countType);for(let k=0;k<n;k++)read(p.type);}else cols[i][v]=read(p.type);}}else for(let v=0;v<el.count;v++)for(const p of el.props){if(!p.list){read(p.type);continue;}const n=read(p.countType),a=[];for(let k=0;k<n;k++)a.push(read(p.type));if(el.name==='face'&&/vertex_ind/.test(p.name))for(let k=1;k+1<a.length;k++)out.faces.push(a[0],a[k],a[k+1]);}}if(!out.count||!out.columns.x||!out.columns.y||!out.columns.z)throw Error('PLY requires vertex x, y and z.');return out;};
     const build=d=>{const c=d.columns,clamp=v=>Math.max(0,Math.min(1,v)),rgb=c.red?['red','green','blue']:c.r?['r','g','b']:null,norm=k=>d.types[k]==='Uint8'?1/255:d.types[k]==='Uint16'?1/65535:1,gauss=!!(c.f_dc_0&&c.scale_0&&c.rot_0&&c.opacity),p=[],col=[],sz=[],al=[];for(let i=0;i<d.count;i++){if(!Number.isFinite(c.x[i]+c.y[i]+c.z[i]))continue;p.push(c.x[i],c.y[i],c.z[i]);col.push(...(gauss?[c.f_dc_0[i],c.f_dc_1[i],c.f_dc_2[i]].map(v=>clamp(.5+.28209479177387814*v)):rgb?rgb.map(k=>clamp(c[k][i]*norm(k))):[.72,.76,.84]));sz.push(gauss?Math.max(Math.exp(c.scale_0[i]),Math.exp(c.scale_1[i]),Math.exp(c.scale_2[i]))*2.8:1);al.push(gauss?1/(1+Math.exp(-c.opacity[i])):1);}if(!p.length)throw Error('No finite PLY vertices.');const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));if(gauss){g.setAttribute('splatSize',new THREE.Float32BufferAttribute(sz,1));g.setAttribute('splatAlpha',new THREE.Float32BufferAttribute(al,1));const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,vertexShader:'attribute vec3 color;attribute float splatSize;attribute float splatAlpha;varying vec3 vColor;varying float vAlpha;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(splatSize*projectionMatrix[1][1]*300./max(.001,-mv.z),1.,96.);vColor=color;vAlpha=splatAlpha;}',fragmentShader:'varying vec3 vColor;varying float vAlpha;void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);if(r>1.)discard;float a=vAlpha*exp(-4.*r);if(a<.004)discard;gl_FragColor=vec4(vColor*a,a);}' });const pts=new THREE.Points(g,m);pts.frustumCulled=false;pts.userData.__plyGaussianSplat=true;return pts;}if(d.faces.length){g.setIndex(new THREE.BufferAttribute(Uint32Array.from(d.faces),1));g.computeVertexNormals();return new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,color:0xffffff,metalness:.05,roughness:.75,side:THREE.DoubleSide}));}const box=new THREE.Box3().setFromBufferAttribute(g.attributes.position),extent=box.getSize(new THREE.Vector3()).length();return new THREE.Points(g,new THREE.PointsMaterial({size:Math.max(extent/500,.002),sizeAttenuation:true,vertexColors:true}));};
-    return fetch(url).then(r=>{if(!r.ok)throw Error('Could not read PLY ('+r.status+').');return r.arrayBuffer();}).then(b=>{const d=parse(b),c=d.columns;return c.f_dc_0&&c.f_dc_1&&c.f_dc_2&&c.scale_0&&c.scale_1&&c.scale_2&&c.rot_0&&c.rot_1&&c.rot_2&&c.rot_3&&c.opacity?replayBuildGaussianPLY(d,THREE):build(d);}).catch(e=>{throw Error('PLY preview failed: '+(e&&e.message||'invalid data'));});
+    return fetch(url).then(r=>{if(!r.ok)throw Error('Could not read PLY ('+r.status+').');return r.arrayBuffer();}).then(b=>{const parsed=parse(b),c=parsed.columns;if(c.f_dc_0&&c.f_dc_1&&c.f_dc_2&&c.scale_0&&c.scale_1&&c.scale_2&&c.rot_0&&c.rot_1&&c.rot_2&&c.rot_3&&c.opacity)return replayBuildGaussianPLY(parsed,THREE);return build(parsed);}).catch(e=>{throw Error('PLY preview failed: '+(e&&e.message||'invalid data'));});
   },
 initGL(canvas){
     if(this.renderer)return;
@@ -5167,7 +5172,7 @@ initGL(canvas){
     const textureLoader=new this.THREE.TextureLoader();
     const assigned=new Set();
     root.traverse(node=>{
-      if(!node.isMesh||!node.material)return;
+      if(!node.isMesh||!node.material||node.userData.__plyGaussianSplat)return;
       const materials=Array.isArray(node.material)?node.material:[node.material];
       materials.forEach(material=>{
         if(!material||material.map||assigned.has(material.uuid))return;
@@ -5252,7 +5257,7 @@ initGL(canvas){
     this.surfaceStates=new Map();
     this.surfaceMode='original';this.surfaceCreaseEnabled=false;this.surfaceCreaseAngle=30;this.surfacePreserveImportedSharp=true;
     root.traverse(object=>{
-      if(!object.isMesh||!object.geometry)return;
+      if(!object.isMesh||!object.geometry||object.userData.__plyGaussianSplat)return;
       const materials=Array.isArray(object.material)?object.material:[object.material];
       this.surfaceStates.set(object.uuid,{object,geometry:object.geometry,materials:materials.map(material=>({material,flatShading:!!(material&&material.flatShading)})),cache:new Map()});
     });
@@ -5416,7 +5421,7 @@ initGL(canvas){
       target.needsUpdate=true;
     };
     root.traverse(object=>{
-      if(!object.isMesh||!object.geometry)return;
+      if(!object.isMesh||!object.geometry||object.userData.__plyGaussianSplat)return;
       const geometry=object.geometry;
       const hasAuthoredNormals=!!geometry.attributes.normal;
       if(this.geometryNormalsAuthored)this.geometryNormalsAuthored.set(geometry,hasAuthoredNormals);
@@ -5701,7 +5706,7 @@ initGL(canvas){
           if('vertexColors' in material) material.vertexColors=saved.vertexColors;
         };
         self.root.traverse(object=>{
-          if(!object.isMesh)return;
+          if(!object.isMesh||object.userData.__plyGaussianSplat)return;
           const list=Array.isArray(object.material)?object.material:[object.material];
           list.forEach(material=>{
             const saved=self.origMats.get(object.uuid+material.uuid);
@@ -5748,7 +5753,7 @@ initGL(canvas){
     };
     this.origMats.clear();
     this.root.traverse(object=>{
-      if(!object.isMesh)return;
+      if(!object.isMesh||object.userData.__plyGaussianSplat)return;
       const list=Array.isArray(object.material)?object.material:[object.material];
       list.forEach(material=>{
         if(!material.color)material.color=new self.THREE.Color(0xb8c4dd);
@@ -6211,8 +6216,8 @@ function wireGlobalEvents(){
   $('#btnSpClose').addEventListener('click',()=>SidePanel.hide());
   $('#btnStereo').addEventListener('click',()=>Dialogs.stereo());
   // Keep chrome visible while interacting with it
-  ['#controller','#reviewTop'].forEach(sel=> $(sel).addEventListener('pointerenter',Chrome.arm));
-  $('#controller').addEventListener('pointerdown',Chrome.arm);
+  ['#controller','#reviewTop'].forEach(sel=> $(sel).addEventListener('pointerenter',()=>Chrome.arm()));
+  $('#controller').addEventListener('pointerdown',()=>Chrome.arm());
   // Keyboard shortcuts
   window.addEventListener('keydown',e=>{
     if ($('#dialogLayer').classList.contains('active')){ if(e.key==='Escape') Dialogs.close(); return; }

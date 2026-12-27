@@ -41,6 +41,14 @@ object NativeRenderer {
     external fun nativeZoom(scaleFactor: Float)
     external fun nativeResetCamera()
 
+    external fun nativeRenderThumbnail(extension: String, data: ByteArray, size: Int): IntArray?
+    external fun nativeFitCamera()
+    external fun nativeUnloadScene()
+    external fun nativeGetMaterialCount(): Int
+    external fun nativeGetMaterialTextureRef(index: Int): String
+    external fun nativeGetEmbeddedImage(index: Int): ByteArray?
+    external fun nativeSetMaterialTexture(index: Int, rgbaBytes: ByteArray, width: Int, height: Int)
+
     external fun nativeSetShadingMode(mode: Int)
     external fun nativeSetGridVisible(visible: Boolean)
     external fun nativeSetTurntable(enabled: Boolean, speed: Float)

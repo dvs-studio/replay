@@ -4870,6 +4870,9 @@ function replayBuildGaussianPLY(data,THREE){
   const inter=new THREE.InstancedInterleavedBuffer(packed.slice(),13);inter.setUsage(THREE.DynamicDrawUsage);
   [['center',3,0],['rgba',4,3],['covA',3,7],['covB',3,10]].forEach(([name,size,offset])=>geometry.setAttribute(name,new THREE.InterleavedBufferAttribute(inter,size,offset)));
   geometry.instanceCount=valid.length;
+  // Bound the splat centres: the position attribute is only the shared billboard quad.
+  geometry.boundingBox=new THREE.Box3().setFromArray(centres);
+  geometry.boundingSphere=geometry.boundingBox.getBoundingSphere(new THREE.Sphere());
   const vs=`mat3 tr(mat3 m){return mat3(m[0][0],m[1][0],m[2][0],m[0][1],m[1][1],m[2][1],m[0][2],m[1][2],m[2][2]);}
 attribute vec3 center;attribute vec4 rgba;attribute vec3 covA;attribute vec3 covB;uniform vec2 viewport;varying vec4 vColor;varying vec2 vUv;
 void main(){vec4 cam=modelViewMatrix*vec4(center,1.);vec4 clip=projectionMatrix*cam;if(cam.z>-.001||abs(clip.x)>1.4*clip.w||abs(clip.y)>1.4*clip.w){gl_Position=vec4(0.,0.,2.,1.);return;}
@@ -4931,6 +4934,7 @@ Viewers.model = {
         const group=new self.THREE.Group();group.name=entry.name;
         const boneRoot=data.skeleton.bones[0];group.add(boneRoot);
         group.animations=[data.clip];group.userData.__replayBVHRoot=boneRoot;
+        boneRoot.skeleton=data.skeleton; // BVH tracks are '.bones[name]' paths resolved on the mixer root (the bone root)
         resolve(group);
       },undefined,error=>reject(new Error('BVH parse failed: '+((error&&error.message)||'invalid BVH hierarchy or motion data')))));
       if(entry.ext==='obj')return self.loadOBJ(url,manager,entry);
@@ -5145,7 +5149,7 @@ initGL(canvas){
     const textureLoader=new this.THREE.TextureLoader();
     const assigned=new Set();
     root.traverse(node=>{
-      if(!node.isMesh||!node.material)return;
+      if(!node.isMesh||!node.material||node.userData.__plyGaussianSplat)return;
       const materials=Array.isArray(node.material)?node.material:[node.material];
       materials.forEach(material=>{
         if(!material||material.map||assigned.has(material.uuid))return;
@@ -5230,7 +5234,7 @@ initGL(canvas){
     this.surfaceStates=new Map();
     this.surfaceMode='original';this.surfaceCreaseEnabled=false;this.surfaceCreaseAngle=30;this.surfacePreserveImportedSharp=true;
     root.traverse(object=>{
-      if(!object.isMesh||!object.geometry)return;
+      if(!object.isMesh||!object.geometry||object.userData.__plyGaussianSplat)return;
       const materials=Array.isArray(object.material)?object.material:[object.material];
       this.surfaceStates.set(object.uuid,{object,geometry:object.geometry,materials:materials.map(material=>({material,flatShading:!!(material&&material.flatShading)})),cache:new Map()});
     });
@@ -5394,7 +5398,7 @@ initGL(canvas){
       target.needsUpdate=true;
     };
     root.traverse(object=>{
-      if(!object.isMesh||!object.geometry)return;
+      if(!object.isMesh||!object.geometry||object.userData.__plyGaussianSplat)return;
       const geometry=object.geometry;
       const hasAuthoredNormals=!!geometry.attributes.normal;
       if(this.geometryNormalsAuthored)this.geometryNormalsAuthored.set(geometry,hasAuthoredNormals);
@@ -5679,7 +5683,7 @@ initGL(canvas){
           if('vertexColors' in material) material.vertexColors=saved.vertexColors;
         };
         self.root.traverse(object=>{
-          if(!object.isMesh)return;
+          if(!object.isMesh||object.userData.__plyGaussianSplat)return;
           const list=Array.isArray(object.material)?object.material:[object.material];
           list.forEach(material=>{
             const saved=self.origMats.get(object.uuid+material.uuid);
@@ -5726,7 +5730,7 @@ initGL(canvas){
     };
     this.origMats.clear();
     this.root.traverse(object=>{
-      if(!object.isMesh)return;
+      if(!object.isMesh||object.userData.__plyGaussianSplat)return;
       const list=Array.isArray(object.material)?object.material:[object.material];
       list.forEach(material=>{
         if(!material.color)material.color=new self.THREE.Color(0xb8c4dd);
@@ -6189,8 +6193,8 @@ function wireGlobalEvents(){
   $('#btnSpClose').addEventListener('click',()=>SidePanel.hide());
   $('#btnStereo').addEventListener('click',()=>Dialogs.stereo());
   // Keep chrome visible while interacting with it
-  ['#controller','#reviewTop'].forEach(sel=> $(sel).addEventListener('pointerenter',Chrome.arm));
-  $('#controller').addEventListener('pointerdown',Chrome.arm);
+  ['#controller','#reviewTop'].forEach(sel=> $(sel).addEventListener('pointerenter',()=>Chrome.arm()));
+  $('#controller').addEventListener('pointerdown',()=>Chrome.arm());
   // Keyboard shortcuts
   window.addEventListener('keydown',e=>{
     if ($('#dialogLayer').classList.contains('active')){ if(e.key==='Escape') Dialogs.close(); return; }

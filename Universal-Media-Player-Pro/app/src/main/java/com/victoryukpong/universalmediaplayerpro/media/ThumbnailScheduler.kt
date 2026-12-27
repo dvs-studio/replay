@@ -15,14 +15,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.util.LruCache
+import com.victoryukpong.universalmediaplayerpro.graphics.NativeRenderer
 import com.victoryukpong.universalmediaplayerpro.model.FileEntry
 import com.victoryukpong.universalmediaplayerpro.model.MediaKind
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -36,8 +35,8 @@ class ThumbnailScheduler(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val cacheDir = File(context.cacheDir, "ump_thumbs_v1").apply { mkdirs() }
     private val maxWorkers = computeWorkerCount(context)
-    private val executor = Executors.newFixedThreadPool(maxWorkers)
-    private val inFlight = ConcurrentHashMap<String, Future<*>>()
+    private val queue = CoalescingQueue(maxWorkers) { block -> mainHandler.post(block) }
+    private val savesSinceTrim = AtomicInteger()
 
     private val memoryCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(computeMemoryBudgetBytes()) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
@@ -78,21 +77,10 @@ class ThumbnailScheduler(private val context: Context) {
             onResult(it)
             return {}
         }
-        val future = executor.submit {
-            val bitmap = runCatching {
-                loadFromDisk(key) ?: decodeStillThumbnail(entry, targetPx)?.also { bmp ->
-                    saveToDisk(key, bmp)
-                }
-            }.getOrNull()
-            if (bitmap != null) memoryCache.put(key, bitmap)
-            inFlight.remove(key)
-            mainHandler.post { onResult(bitmap) }
-        }
-        inFlight[key] = future
-        return {
-            inFlight.remove(key)
-            future.cancel(true)
-        }
+        return queue.request(key, {
+            (loadFromDisk(key) ?: decodeStillThumbnail(entry, targetPx)?.also { saveToDisk(key, it) })
+                ?.also { memoryCache.put(key, it) }
+        }) { onResult(it as? Bitmap) }
     }
 
     /**
@@ -118,7 +106,7 @@ class ThumbnailScheduler(private val context: Context) {
             return {}
         }
         val groupKey = "vidseq_${keys[0]}"
-        val future = executor.submit {
+        return queue.request(groupKey, {
             val frames = ArrayList<Bitmap>()
             val retriever = MediaMetadataRetriever()
             try {
@@ -129,7 +117,7 @@ class ThumbnailScheduler(private val context: Context) {
                     0.08 + (0.82 * idx / (frameCount - 1).toDouble())
                 }
                 fractions.forEachIndexed { index, frac ->
-                    if (Thread.currentThread().isInterrupted) return@submit
+                    if (Thread.currentThread().isInterrupted) return@forEachIndexed
                     val k = keys[index]
                     val existing = memoryCache.get(k) ?: loadFromDisk(k)
                     if (existing != null) {
@@ -159,17 +147,9 @@ class ThumbnailScheduler(private val context: Context) {
                 // Unsupported container/codec yields empty sequence -> UI keeps static fallback.
             } finally {
                 runCatching { retriever.release() }
-                inFlight.remove(groupKey)
             }
-            if (!Thread.currentThread().isInterrupted) {
-                mainHandler.post { onFrames(frames) }
-            }
-        }
-        inFlight[groupKey] = future
-        return {
-            inFlight.remove(groupKey)
-            future.cancel(true)
-        }
+            frames
+        }) { result -> onFrames((result as? List<*>)?.filterIsInstance<Bitmap>().orEmpty()) }
     }
 
     fun loadAudioArt(entry: FileEntry, targetPx: Int = 256, onResult: (Bitmap?) -> Unit): () -> Unit {
@@ -178,19 +158,10 @@ class ThumbnailScheduler(private val context: Context) {
             onResult(it)
             return {}
         }
-        val future = executor.submit {
-            val bitmap = runCatching {
-                loadFromDisk(key) ?: decodeEmbeddedAudioArt(entry.uri, targetPx)?.also { saveToDisk(key, it) }
-            }.getOrNull()
-            if (bitmap != null) memoryCache.put(key, bitmap)
-            inFlight.remove(key)
-            mainHandler.post { onResult(bitmap) }
-        }
-        inFlight[key] = future
-        return {
-            inFlight.remove(key)
-            future.cancel(true)
-        }
+        return queue.request(key, {
+            (loadFromDisk(key) ?: decodeEmbeddedAudioArt(entry.uri, targetPx)?.also { saveToDisk(key, it) })
+                ?.also { memoryCache.put(key, it) }
+        }) { onResult(it as? Bitmap) }
     }
 
     private fun decodeStillThumbnail(entry: FileEntry, targetPx: Int): Bitmap? {
@@ -198,8 +169,18 @@ class ThumbnailScheduler(private val context: Context) {
             MediaKind.IMAGE, MediaKind.ANIMATED_IMAGE -> decodeImageSampled(entry.uri, targetPx)
             MediaKind.VIDEO -> decodeSingleVideoFrame(entry.uri, targetPx)
             MediaKind.AUDIO -> decodeEmbeddedAudioArt(entry.uri, targetPx)
+            MediaKind.MODEL_3D -> renderModelThumbnail(entry, targetPx)
             else -> null
         }
+    }
+
+    /** Software-rendered, so no GL context is needed. Large or unreadable models keep the icon. */
+    private fun renderModelThumbnail(entry: FileEntry, targetPx: Int): Bitmap? {
+        if (entry.extension !in DecoderRegistry.NATIVE_CPP_MODEL_EXTENSIONS) return null
+        if (entry.sizeBytes !in 1L..MAX_MODEL_THUMBNAIL_BYTES || NativeRenderer.loadError != null) return null
+        val bytes = context.contentResolver.openInputStream(entry.uri)?.use { it.readBytes() } ?: return null
+        val pixels = NativeRenderer.nativeRenderThumbnail(entry.extension, bytes, targetPx) ?: return null
+        return Bitmap.createBitmap(pixels, targetPx, targetPx, Bitmap.Config.ARGB_8888)
     }
 
     private fun decodeImageSampled(uri: Uri, targetPx: Int): Bitmap? {
@@ -312,17 +293,24 @@ class ThumbnailScheduler(private val context: Context) {
     }
 
     private fun loadFromDisk(key: String): Bitmap? {
-        val file = File(cacheDir, "$key.jpg")
+        val file = File(cacheDir, "$key.img")
         if (!file.exists()) return null
+        file.setLastModified(System.currentTimeMillis()) // marks it as recently used
         return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
     }
 
     private fun saveToDisk(key: String, bitmap: Bitmap) {
-        val file = File(cacheDir, "$key.jpg")
+        val file = File(cacheDir, "$key.img")
         runCatching {
             FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 78, out)
+                // PNG keeps transparency; opaque pictures stay compact as JPEG.
+                val format = if (bitmap.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                bitmap.compress(format, 78, out)
             }
+        }
+        if (savesSinceTrim.incrementAndGet() >= 32) {
+            savesSinceTrim.set(0)
+            trimCacheDirectory(cacheDir, MAX_DISK_CACHE_BYTES)
         }
     }
 
@@ -340,18 +328,17 @@ class ThumbnailScheduler(private val context: Context) {
 
     fun clearCache() {
         memoryCache.evictAll()
-        inFlight.values.forEach { it.cancel(true) }
-        inFlight.clear()
+        queue.cancelAll()
         cacheDir.listFiles()?.forEach { runCatching { it.delete() } }
     }
 
     fun shutdown() {
-        inFlight.values.forEach { it.cancel(true) }
-        inFlight.clear()
-        executor.shutdownNow()
+        queue.shutdown()
     }
 
     companion object {
-        private const val DECODER_VERSION = 1
+        private const val DECODER_VERSION = 2
+        private const val MAX_DISK_CACHE_BYTES = 96L * 1024 * 1024
+        private const val MAX_MODEL_THUMBNAIL_BYTES = 24L * 1024 * 1024
     }
 }

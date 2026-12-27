@@ -210,3 +210,20 @@ https://github.com/dvs-studio/seamless-cam
 ### Explicitly scoped QME authorization — 2026-12-27
 
 The user expressly authorized development of Quick Model Editor in dvs-studio/replay/Others/, using dvs-studio/seamless-cam/PBR-HTML/index.html as the PBR source reference. This specific authorization covers the QME canonical source, QME standalone release and directly related QME documents. It does not authorize unrelated MotionBridge or PLY Converter edits and does not change the standing UMP Pro boundary: do not touch Others/ during ordinary UMP Pro work unless the user separately authorizes that task.
+
+## UMP Pro previewer and thumbnail upgrade — 2026-12-27
+
+Details: `Universal-Media-Player-Pro/docs/IMPLEMENTATION_REPORT.md`. Implemented in source; host tests pass; **not yet built with Gradle or run on a device**. First action for the next agent: run the `build-ump-pro-android` workflow and fix any compile or lint errors before adding features.
+
+### Asset requests for Google AI Studio (generate the file, then edit at the marker)
+
+Find each marker by searching the source for its ID. Paths are under `Universal-Media-Player-Pro/app/src/main/`. Keep touch targets of at least 48 dp and keep a text `contentDescription` on every icon.
+
+| ID | Generate | Put the files in | Then edit |
+| --- | --- | --- | --- |
+| ASSET-UMP-01 | Adaptive launcher icon (foreground, background, monochrome) | `res/mipmap-anydpi-v26/ic_launcher.xml`, `ic_launcher_round.xml`, plus their drawables | `AndroidManifest.xml` at the marker: add `android:icon` and `android:roundIcon` |
+| ASSET-UMP-02 | Small illustration, "browse your whole device", transparent background, up to 640×480 | `res/drawable-nodpi/ump_device_access.webp` | `java/com/victoryukpong/universalmediaplayerpro/ui/screens/DeviceFilesScreen.kt` at the marker |
+| ASSET-UMP-03 | Vector icons: 180°, top/bottom 3D, side-by-side 3D | `res/drawable/ic_pano_180.xml`, `ic_stereo_tb.xml`, `ic_stereo_sbs.xml` | `.../media/NativePanoramaViewer.kt` at the marker (`leadingIcon` of the chips) |
+| ASSET-UMP-04 | Vector icons: close, back, forward, reload, rotate device, multi-view, internet on/off | `res/drawable/ic_web_*.xml` | `.../media/WebViewerScreen.kt` at the marker |
+
+Do not replace working controls with mock-ups, and do not add new WebViews outside `media/WebViewerScreen.kt`.

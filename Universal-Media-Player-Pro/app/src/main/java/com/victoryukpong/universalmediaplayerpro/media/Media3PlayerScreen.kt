@@ -84,7 +84,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 fun NativeVideoPlayerScreen(
     entry: FileEntry,
     onBack: () -> Unit,
-    onOpenExternal: () -> Unit
+    onOpenExternal: () -> Unit,
+    onOpenPanorama: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -133,6 +134,9 @@ fun NativeVideoPlayerScreen(
                     IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
+                    if (onOpenPanorama != null) {
+                        androidx.compose.material3.TextButton(onClick = onOpenPanorama) { Text("360°") }
+                    }
                     IconButton(onClick = onOpenExternal) { Icon(Icons.Default.OpenInNew, contentDescription = "Open external") }
                 }
             )

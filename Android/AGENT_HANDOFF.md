@@ -190,3 +190,8 @@ SAF remains the default and least-privilege storage route. Android 11+ blocks SA
 - Desktop, standalone and Android all follow the same OBJ-first flow: display OBJ geometry, then expose independent MTL and texture file/folder actions in Model info.
 - Other model formats expose a separate external texture file/folder action. The selected files are indexed for relative/basename sidecar lookup; missing unembedded maps can also be paired to empty materials by name. Embedded textures remain untouched.
 - JavaScript syntax validation passed for the three application HTML files, and the standalone embedded MTLLoader script parses successfully. Real-browser and physical Android model/texture tests remain required.
+
+## Repairs — 2026-12-27
+- Before editing large parts of `site/index.html`, run `node --check` on each inline script; a text-replacement edit had removed about 110 lines and turned `$$(` into `$(`.
+- `MainActivity` runs bridge operations on `bridgeExecutor`; post replies only through `postReply`.
+- `WebViewerActivity`, `NativeImageActivity`, `NativeMediaActivity`, `HtmlAssetScanner`, `ReplayOriginHandler` and the `storage/` backends are compiled but not reachable: the manifest declares only `MainActivity`.
