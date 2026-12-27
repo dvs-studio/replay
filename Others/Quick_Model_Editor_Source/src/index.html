@@ -8926,9 +8926,12 @@ function applyPackPreview(mi){
  for(const mat of getMaterials(mi)){
   if(!mat.userData.qmeBaseFactors)mat.userData.qmeBaseFactors={metalness:mat.metalness,roughness:mat.roughness,aoMapIntensity:mat.aoMapIntensity};
   const base=mat.userData.qmeBaseFactors;
-  mat.metalness=(base.metalness??pbr.metallicFactor??1)*(setting.metal/100);
-  mat.roughness=(base.roughness??pbr.roughnessFactor??1)*(setting.rough/100);
-  mat.aoMapIntensity=(base.aoMapIntensity??def.occlusionTexture?.strength??1)*(setting.ao/100);
+  if(!Object.prototype.hasOwnProperty.call(mat.userData,'qmeOriginalAoMap'))mat.userData.qmeOriginalAoMap=mat.aoMap||null;
+  mat.aoMap=setting.mode==='mrs'?null:mat.userData.qmeOriginalAoMap;
+  const packed=setting.mode==='orm'||setting.mode==='mrs';
+  mat.metalness=(base.metalness??pbr.metallicFactor??1)*(packed?setting.metal/100:1);
+  mat.roughness=(base.roughness??pbr.roughnessFactor??1)*(packed?setting.rough/100:1);
+  mat.aoMapIntensity=(base.aoMapIntensity??def.occlusionTexture?.strength??1)*(setting.mode==='orm'?setting.ao/100:1);
   mat.needsUpdate=true;
  }
  renderer?.render(scene,camera);
@@ -8937,15 +8940,29 @@ function renderPackedControls(wrap){
  const materials=Array.from(new Map(state.slots.map(x=>[x.material,x.materialName])).entries());
  if(!materials.length)return;
  const section=document.createElement('section');section.className='pack-controls';
- section.innerHTML='<div class="pack-title">Packed map interpretation <small>Preview only · export does not bake these values</small></div>';
+ section.innerHTML='<div class="pack-title">Packed map interpretation <small>Influence sliders affect the live preview and are baked into packed image channels on GLB export.</small></div>';
  for(const [mi,name] of materials){
   const cfg=packSetting(mi),row=document.createElement('div');row.className='pack-material';
   row.innerHTML='<div class="pack-name">'+esc(name)+'</div><label class="pack-mode">Packing <select aria-label="Packing type"><option value="separate">Separate maps</option><option value="orm">ORM · R occlusion / G roughness / B metallic</option><option value="mrs">MRS · R metallic / G roughness / B specular</option></select></label><div class="pack-sliders"><label>Metallic <output>'+cfg.metal+'%</output><input data-k="metal" type="range" min="0" max="100" value="'+cfg.metal+'"></label><label>Roughness <output>'+cfg.rough+'%</output><input data-k="rough" type="range" min="0" max="100" value="'+cfg.rough+'"></label><label>Occlusion <output>'+cfg.ao+'%</output><input data-k="ao" type="range" min="0" max="100" value="'+cfg.ao+'"></label><label>Specular <output>'+cfg.specular+'%</output><input data-k="specular" type="range" min="0" max="100" value="'+cfg.specular+'"></label></div><div class="pack-note"></div>';
   const select=row.querySelector('select');select.value=cfg.mode;
   const note=row.querySelector('.pack-note');
-  const updateMode=()=>{cfg.mode=select.value;note.textContent=cfg.mode==='orm'?'ORM follows the glTF channel convention when the same packed image is assigned to occlusion and metallic/roughness slots.':cfg.mode==='mrs'?'MRS channel layout is recorded for this session; specular-channel shading is not supported by the current Three.js preview and is not written to the GLB.':'Independent material maps are used.';};
-  select.onchange=()=>{row.querySelector('[data-k=specular]').disabled=select.value==='mrs';updateMode();};
-  row.querySelectorAll('input').forEach(input=>{const key=input.dataset.k;if(cfg.mode==='mrs'&&key==='specular')input.disabled=true;input.oninput=()=>{cfg[key]=Number(input.value);input.previousElementSibling.textContent=input.value+'%';if(key!=='specular')applyPackPreview(mi);};});
+  const updateMode=()=>{
+   cfg.mode=select.value;
+   note.textContent=cfg.mode==='orm'?'ORM: R = occlusion, G = roughness, B = metallic. Values are baked only on export.':
+    cfg.mode==='mrs'?'MRS: R = metallic, G = roughness, B = specular. Specular is retained in the packed image but is not shaded by the standard GLB preview.':
+    'Separate material maps are used; packed influence controls are inactive.';
+  };
+  select.onchange=()=>{
+   updateMode();applyPackPreview(mi);
+   state.slots.filter(s=>s.material===mi&&(s.key==='metallicRoughnessTexture'||s.key==='occlusionTexture')).forEach(s=>{
+    const change=state.changes.get(s.imageIndex),bytes=change?.bytes||imageBytes(s);
+    if(bytes)void applyPreview(s,new Blob([bytes],{type:change?.mime||s.mime}));
+   });
+  };
+  row.querySelectorAll('input').forEach(input=>{const key=input.dataset.k;input.disabled=cfg.mode==='separate';input.oninput=()=>{
+   cfg[key]=Number(input.value);input.previousElementSibling.textContent=input.value+'%';
+   if(key!=='specular')applyPackPreview(mi);
+  };});
   updateMode();section.append(row);
  }
  wrap.append(section);
@@ -9026,12 +9043,72 @@ function pushHistory(index){state.history.push({index,old:state.changes.has(inde
 function undo(){const x=state.history.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);if(x.wasKept)state.keptImages.add(x.index);else state.keptImages.delete(x.index);state.future.push(x);void refreshImagePreview(x.index).then(()=>renderSlots());status('Undo complete.');}
 function redo(){const x=state.future.pop();if(!x)return;if(x.old)state.changes.set(x.index,x.old);else state.changes.delete(x.index);if(x.wasKept)state.keptImages.add(x.index);else state.keptImages.delete(x.index);state.history.push(x);void refreshImagePreview(x.index).then(()=>renderSlots());status('Redo complete.');}
 function align4(n){return(n+3)&~3;}
-function buildGLB(){
+function packedSettingsChanged(){
+ for(const [mi,cfg] of state.packSettings){
+  const saved=state.glb?.json?.materials?.[mi]?.extras?.qmePackedPbr||null,oldMode=saved?.type||'separate';
+  if(cfg.mode!==oldMode)return true;
+  if(cfg.mode!=='separate'&&(cfg.metal!==(saved.metallicInfluence??100)||cfg.rough!==(saved.roughnessInfluence??100)||cfg.ao!==(saved.occlusionInfluence??100)||cfg.specular!==(saved.specularInfluence??100)))return true;
+ }
+ return false;
+}
+async function bakePackedInfluenceImages(){
+ const mutations=new Map(),settingsByImage=new Map();
+ const add=(slot,cfg,channels)=>{
+  if(!slot)return;
+  const signature=JSON.stringify(cfg),idx=slot.imageIndex;
+  if(settingsByImage.has(idx)&&settingsByImage.get(idx)!==signature)throw Error('A packed image is shared by materials with different influence settings. Match their packing and sliders before export.');
+  settingsByImage.set(idx,signature);
+  if(!mutations.has(idx))mutations.set(idx,{slot,channels:{}});
+  Object.assign(mutations.get(idx).channels,channels);
+ };
+ for(const [mi,cfg] of state.packSettings){
+  if(cfg.mode==='separate')continue;
+  const slots=state.slots.filter(s=>s.material===mi),mr=slots.find(s=>s.key==='metallicRoughnessTexture'),ao=slots.find(s=>s.key==='occlusionTexture');
+  if(cfg.mode==='orm'){
+   add(mr,cfg,{g:{influence:cfg.rough,neutral:255},b:{influence:cfg.metal,neutral:0}});
+   add(ao,cfg,{r:{influence:cfg.ao,neutral:255}});
+  }else if(cfg.mode==='mrs'){
+   add(mr,cfg,{r:{influence:cfg.metal,neutral:0},g:{influence:cfg.rough,neutral:255},b:{influence:cfg.specular,neutral:0}});
+  }
+ }
+ const overrides=new Map();
+ for(const [idx,entry] of mutations){
+  if(Object.values(entry.channels).every(c=>c.influence===100))continue;
+  const slot=entry.slot,change=state.changes.get(idx),bytes=change?.bytes||imageBytes(slot),mime=change?.mime||slot.mime;
+  if(!bytes)throw Error('Packed image '+idx+' is unavailable.');
+  const image=await decodeTextureImage(bytes,mime),w=image.width||image.naturalWidth,h=image.height||image.naturalHeight;
+  if(!w||!h||w>16384||h>16384||w*h>67108864){closeTextureImage(image);throw Error('Packed image '+idx+' exceeds safe processing dimensions.');}
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);closeTextureImage(image);
+  const pixels=ctx.getImageData(0,0,w,h);
+  for(let i=0;i<pixels.data.length;i+=4)for(const [channel,rule] of Object.entries(entry.channels)){
+   const ch=channel==='r'?0:channel==='g'?1:2,amount=Math.max(0,Math.min(100,Number(rule.influence)));
+   pixels.data[i+ch]=Math.max(0,Math.min(255,Math.round(rule.neutral+(pixels.data[i+ch]-rule.neutral)*amount/100)));
+  }
+  ctx.putImageData(pixels,0,0);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('Packed image '+idx+' could not be encoded.');
+  overrides.set(idx,{bytes:new Uint8Array(await blob.arrayBuffer()),mime:'image/png',name:'packed_image_'+idx+'.png'});
+ }
+ return overrides;
+}
+function buildGLB(packedOverrides){
  if(!state.glb)throw Error('Open a GLB first.');
- if(!state.changes.size)return new Blob([state.bytes],{type:'model/gltf-binary'});
+ const staged=new Map(state.changes);if(packedOverrides)for(const [idx,c] of packedOverrides)staged.set(idx,c);
+ if(!staged.size&&!packedSettingsChanged())return new Blob([state.bytes],{type:'model/gltf-binary'});
  const j=JSON.parse(JSON.stringify(state.glb.json)),oldBin=state.glb.bin||new Uint8Array(0),replacements=new Map();
  j.bufferViews=j.bufferViews||[];
- for(const [imageIndex,change] of state.changes){const img=j.images[imageIndex];if(!img)throw Error('Replacement image '+imageIndex+' no longer exists.');const viewIndex=j.bufferViews.length;j.bufferViews.push({buffer:0,byteOffset:0,byteLength:change.bytes.length});img.bufferView=viewIndex;img.mimeType=change.mime;delete img.uri;replacements.set(viewIndex,change.bytes);}
+ (j.materials||[]).forEach((mat,mi)=>{
+  const cfg=state.packSettings.get(mi);if(!cfg)return;
+  mat.extras=mat.extras||{};
+  if(cfg.mode==='separate')delete mat.extras.qmePackedPbr;
+  else mat.extras.qmePackedPbr={type:cfg.mode,metallicInfluence:cfg.metal,roughnessInfluence:cfg.rough,occlusionInfluence:cfg.ao,specularInfluence:cfg.specular};
+  if(!Object.keys(mat.extras).length)delete mat.extras;
+ });
+ for(const [imageIndex,change] of staged){
+  const img=j.images[imageIndex];if(!img)throw Error('Replacement image '+imageIndex+' no longer exists.');
+  const viewIndex=j.bufferViews.length;j.bufferViews.push({buffer:0,byteOffset:0,byteLength:change.bytes.length});
+  img.bufferView=viewIndex;img.mimeType=change.mime;delete img.uri;replacements.set(viewIndex,change.bytes);
+ }
  const chunks=[],views=j.bufferViews||[];let offset=0;
  for(let i=0;i<views.length;i++){const v=views[i];const start=v.byteOffset||0,len=v.byteLength||0;let data=replacements.get(i);
   if(!data){if(v.buffer!==undefined&&v.buffer!==0)throw Error('Multiple external GLB buffers are not supported.');if(start+len>oldBin.length)throw Error('A bufferView exceeds the embedded BIN chunk.');data=oldBin.slice(start,start+len);}
@@ -9066,9 +9143,20 @@ async function openFile(file){
 function wire(){
  const pick=$('#pick'),input=$('#modelInput');pick.onclick=()=>input.click();input.onchange=()=>openFile(input.files[0]).catch(e=>status('Error: '+e.message));
 
- $('#export').onclick=async()=>{try{const blob=buildGLB(),parsed=parseGLB(await blob.arrayBuffer());for(const [imageIndex,change] of state.changes){const img=parsed.json.images?.[imageIndex],view=Number.isInteger(img?.bufferView)?parsed.json.bufferViews[img.bufferView]:null;if(!view)throw Error('Replacement image '+imageIndex+' is not embedded.');const start=view.byteOffset||0,actual=parsed.bin.slice(start,start+view.byteLength);if(actual.length!==change.bytes.length)throw Error('Replacement image length verification failed.');for(let i=0;i<actual.length;i++)if(actual[i]!==change.bytes[i])throw Error('Replacement image byte verification failed.');}download(blob,state.file.name.replace(/\.glb$/i,'_edited.glb'));status('Verified export · '+state.changes.size+' replacement image(s) embedded · '+formatBytes(blob.size)+'.');}catch(e){status('Export failed: '+e.message);}};
- $('#exportTextures').onclick=()=>{for(const [i,c] of state.changes){download(new Blob([c.bytes],{type:c.mime}),'image_'+i+'.'+(c.mime==='image/jpeg'?'jpg':'png'));}};
- $('#undo').onclick=undo;$('#redo').onclick=redo;
+ $('#export').onclick=async()=>{try{
+ status('Preparing packed PBR channels for export…');
+ const packed=await bakePackedInfluenceImages(),blob=buildGLB(packed),parsed=parseGLB(await blob.arrayBuffer()),verify=new Map(state.changes);
+ for(const [idx,c] of packed)verify.set(idx,c);
+ for(const [idx,c] of verify){const img=parsed.json.images?.[idx],view=Number.isInteger(img?.bufferView)?parsed.json.bufferViews[img.bufferView]:null;if(!view)throw Error('Replacement image '+idx+' is not embedded.');const start=view.byteOffset||0,actual=parsed.bin.slice(start,start+view.byteLength);if(actual.length!==c.bytes.length)throw Error('Replacement image length verification failed.');for(let i=0;i<actual.length;i++)if(actual[i]!==c.bytes[i])throw Error('Replacement image byte verification failed.');}
+ download(blob,state.file.name.replace(/\.glb$/i,'_edited.glb'));
+ status('Verified export · '+verify.size+' changed/packed image(s) embedded · '+formatBytes(blob.size)+'.');
+}catch(e){status('Export failed: '+e.message);}};
+$('#exportTextures').onclick=async()=>{try{
+ const packed=await bakePackedInfluenceImages(),all=new Map(state.changes);for(const [idx,c] of packed)all.set(idx,c);
+ for(const [idx,c] of all)download(new Blob([c.bytes],{type:c.mime}),'image_'+idx+'.'+(c.mime==='image/jpeg'?'jpg':'png'));
+ status('Exported '+all.size+' changed/packed texture image(s).');
+}catch(e){status('Texture export failed: '+e.message);}};
+$('#undo').onclick=undo;$('#redo').onclick=redo;
  $('#clear').onclick=()=>{if(!confirm('Clear the current model and all staged edits from memory?'))return;disposeRoot();state.file=state.bytes=state.glb=null;state.gltf=null;state.slots=[];state.slotUrls.forEach(URL.revokeObjectURL);state.slotUrls=[];state.changes.clear();state.keptImages.clear();state.history=[];state.future=[];state.packSettings.clear();$('#slots').innerHTML='';$('#fileName').textContent='No model loaded';status('Session cleared.');};
  $('#drop').ondragover=e=>{e.preventDefault();$('#drop').classList.add('over');};$('#drop').ondragleave=()=>$('#drop').classList.remove('over');
  $('#drop').ondrop=e=>{e.preventDefault();$('#drop').classList.remove('over');openFile(e.dataTransfer.files[0]).catch(err=>status('Error: '+err.message));};
