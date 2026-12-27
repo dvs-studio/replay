@@ -8823,7 +8823,7 @@ function renderPackedControls(wrap){
   const select=row.querySelector('select');select.value=cfg.mode;
   const note=row.querySelector('.pack-note');
   const updateMode=()=>{cfg.mode=select.value;note.textContent=cfg.mode==='orm'?'ORM follows the glTF channel convention when the same packed image is assigned to occlusion and metallic/roughness slots.':cfg.mode==='mrs'?'MRS channel layout is recorded for this session; specular-channel shading is not supported by the current Three.js preview and is not written to the GLB.':'Independent material maps are used.';};
-  select.onchange=()=>{updateMode();};
+  select.onchange=()=>{row.querySelector('[data-k=specular]').disabled=select.value==='mrs';updateMode();};
   row.querySelectorAll('input').forEach(input=>{const key=input.dataset.k;if(cfg.mode==='mrs'&&key==='specular')input.disabled=true;input.oninput=()=>{cfg[key]=Number(input.value);input.previousElementSibling.textContent=input.value+'%';if(key!=='specular')applyPackPreview(mi);};});
   updateMode();section.append(row);
  }
