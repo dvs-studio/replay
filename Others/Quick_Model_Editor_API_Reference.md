@@ -106,3 +106,71 @@ The standard Three.js glTF preview does not shade the MRS specular channel. QME 
 - Non-core glTF material extension slots are not exposed.
 - External image/buffer URI GLBs are blocked; images must be embedded.
 - JavaScript syntax parsing and static integration markers passed. Browser/GPU rendering, file:// desktop/mobile tests, real GLB byte-preservation fixtures, Khronos validation and Blender reopen tests remain unverified.
+
+
+## Seamless-Cam PBR plug-in API and source clone
+
+The original upstream repository is tracked inside the QME source project as a Git submodule:
+
+- Local clone path: `Others/Quick_Model_Editor_Source/Seamless-Cam-Source/`
+- Submodule declaration: repository-root `.gitmodules`
+- Upstream repository: https://github.com/dvs-studio/seamless-cam
+- Pinned upstream commit: `ebedb82624253acaebe335b155cb7d73509dabb2`
+- Upstream standalone PBR distribution: `PBR-HTML/index.html`
+- Upstream editable PBR implementation: `PBR-WEB/src/`
+
+The submodule is a source/provenance dependency. It is not loaded by the browser at runtime. QME remains a single-file, offline application and loads the adapted PBR payload from `PBR_STUDIO_B64` into the `QME_EMBEDDED` iframe using `srcdoc`. The embedded copy contains QME-specific bridge code; it is deliberately not represented as byte-identical to the untouched upstream source. The upstream `seamless-cam` repository is not changed by QME integration work.
+
+### Runtime descriptor
+
+The canonical QME HTML source and standalone release expose:
+
+```js
+window.QME_SEAMLESS_PBR_PLUGIN_API
+```
+
+The frozen descriptor currently reports:
+
+- `id`: `qme.seamless-cam-pbr`
+- `version`: `1.0.0`
+- `upstream.repository`, `upstream.ref`, `upstream.commit`
+- `upstream.sourceFile`, `upstream.editableSource`, `upstream.submodulePath`
+- `runtime.mode`: `iframe-srcdoc`
+- `runtime.offline`: `true`
+- `protocol.version`: `1`
+- `protocol.parentToPlugin` and `protocol.pluginToParent`
+- `getStatus()`: read-only session status for model, iframe and active material slot
+
+This descriptor is an introspection/version contract. Actual model, texture and generated-map exchange continues through the message protocol below.
+
+### Message protocol v1
+
+| Direction | Message | Payload / effect |
+|---|---|---|
+| QME → PBR | `qme-set-model` | `name`, Float32Array positions/normals/tangents/UVs, Uint16Array or Uint32Array indices, and `indexType`; preview-only mesh snapshot |
+| QME → PBR | `qme-clear-model` | Removes the external preview mesh and restores PBR primitive geometry |
+| QME → PBR | `qme-import-image` | Transferable `bytes` ArrayBuffer, `name`, `mime`, `targetWidth`, `targetHeight` |
+| QME → PBR | `qme-request-map` | Optional request for the active, current PBR channel |
+| PBR → QME | `qme-model-ready` | Accepted model name, vertex count and triangle count |
+| PBR → QME | `qme-imported` | Imported image name and target dimensions |
+| PBR → QME | `qme-map-ready` | Generated channel, name and transferable PNG `bytes` ArrayBuffer |
+| PBR → QME | `qme-error` | Human-readable bridge/import/generation error |
+
+The embedded receiver accepts messages only from its parent window while named `QME_EMBEDDED`. The QME parent accepts replies only from the configured PBR iframe window. The protocol uses transferable buffers for mesh and image data; it does not send the original GLB container to the PBR frame.
+
+### Data ownership and export boundary
+
+QME owns the opened GLB bytes, original JSON/BIN chunks, image slot table, staged replacements, undo/redo history and export. PBR Studio receives only a temporary mesh snapshot for display and the selected embedded image for channel processing. When a channel is returned, QME routes it to the matching supported texture slot on the same material, stages the replacement, and performs final export by patching the original GLB container. The PBR preview mesh is never used as export geometry.
+
+Height remains a separate image export because core glTF has no standard height/displacement material slot. Missing target slots are not silently created or replaced with unrelated textures.
+
+### Source synchronization
+
+1. Update the submodule pointer from the upstream `main` branch and record the new commit SHA.
+2. Review upstream changes from `PBR-WEB/src/`; regenerate its standalone distribution with `node PBR-WEB/tools/build-single-file.mjs` inside the submodule when required.
+3. Merge the required PBR changes into QME's embedded `PBR_STUDIO_B64` payload while retaining the QME bridge receiver and embedded-mode safeguards.
+4. Update the upstream commit in the QME runtime descriptor and this API document.
+5. Run `python3 build.py` from `Others/Quick_Model_Editor_Source/` and verify the source and `Others/Quick_Model_Editor.html` are byte-identical.
+6. Re-check the protocol and GLB export boundary. Do not modify the upstream repository as part of a QME sync.
+
+For a fresh checkout including the linked source, use `git clone --recurse-submodules https://github.com/dvs-studio/replay.git`, or run `git submodule update --init --recursive` after cloning.

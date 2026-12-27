@@ -63,3 +63,17 @@ Build from this directory:
 - Browser interaction, file:// offline operation in desktop/mobile browsers, WebGL2 rendering on representative GLBs, repeated picker tests, actual GLB byte comparisons on a multi-material fixture, Khronos glTF Validator and Blender reopen tests have not been performed in this run. Do not claim those gates have passed.
 
 No model or edit is persisted by QME to browser storage. The original opened model is never overwritten.
+
+
+## Seamless-Cam PBR source and plug-in relationship
+
+The original `dvs-studio/seamless-cam` repository is linked as a Git submodule in this source project:
+
+`Seamless-Cam-Source/`
+
+Submodule URL: `https://github.com/dvs-studio/seamless-cam.git`  
+Pinned upstream commit: `ebedb82624253acaebe335b155cb7d73509dabb2`.
+
+The authoritative editable PBR implementation is `Seamless-Cam-Source/PBR-WEB/src/`; `Seamless-Cam-Source/PBR-HTML/index.html` is its generated offline distribution. QME does not load that folder at runtime. It embeds an adapted copy in `PBR_STUDIO_B64` and loads it through the `QME_EMBEDDED` iframe's `srcdoc`, preserving the single-file/offline release. QME-specific bridge code is part of the embedded copy; the upstream source remains unchanged.
+
+See [SEAMLESS_CAM_PLUGIN_API.md](SEAMLESS_CAM_PLUGIN_API.md) for the frozen runtime descriptor, protocol v1 message schema, ownership boundaries, and source synchronization procedure.

@@ -1,0 +1,4 @@
+[submodule "Others/Quick_Model_Editor_Source/Seamless-Cam-Source"]
+	path = Others/Quick_Model_Editor_Source/Seamless-Cam-Source
+	url = https://github.com/dvs-studio/seamless-cam.git
+	branch = main

@@ -96,3 +96,18 @@ Not completed or not yet verified:
 For a live preview, prefix the regular GitHub blob URL with https://htmlpreview.github.io/? . Keep the complete URL plain/unformatted in handoffs so it can be copied directly. Do not use raw.githubusercontent.com as the preview target.
 
 https://htmlpreview.github.io/?https://github.com/dvs-studio/replay/blob/main/Others/Quick_Model_Editor.html
+
+
+## Seamless-Cam source dependency and QME PBR plug-in (2026-12-27)
+
+The upstream source is now linked as a Git submodule at:
+
+`Others/Quick_Model_Editor_Source/Seamless-Cam-Source/`
+
+The submodule URL is `https://github.com/dvs-studio/seamless-cam.git` and the checked-in pointer is pinned to `ebedb82624253acaebe335b155cb7d73509dabb2` (upstream `main` at the time of this update). Its editable PBR implementation is in `PBR-WEB/src/`; `PBR-HTML/index.html` is the generated single-file distribution. The original upstream repository is unchanged.
+
+QME retains an adapted, bridged PBR bundle embedded in `PBR_STUDIO_B64` and opens it with iframe `srcdoc`. This preserves QME's one-file/offline contract; the submodule is for source traceability, inspection and future synchronization, not a runtime network dependency. The embedded bundle intentionally differs from upstream through the QME receiver and embedded-mode controls.
+
+The canonical source and standalone release expose `window.QME_SEAMLESS_PBR_PLUGIN_API` (descriptor version `1.0.0`, protocol version `1`). It identifies the source repository, pinned commit, submodule/source paths, offline iframe runtime, supported message names, and a read-only `getStatus()` function. The message schemas and source-sync workflow are documented in `Quick_Model_Editor_API_Reference.md` and `Quick_Model_Editor_Source/SEAMLESS_CAM_PLUGIN_API.md`.
+
+To fetch the source with a fresh QME checkout, use `git clone --recurse-submodules https://github.com/dvs-studio/replay.git`. The new submodule pointer does not automatically update the embedded PBR bundle; upstream changes must be reviewed, bridged and rebuilt explicitly. Do not modify `dvs-studio/seamless-cam` as part of a QME-only update.

@@ -184,3 +184,12 @@ Update both after every block of work.
 6. Optional: seamless-cam PBR generation, bake, displacement depth slider.
 7. Optional: GLB and FBX conversion with reports.
 Then manual testing and debugging, and ship back for master finishing.
+
+
+## 3.4 Seamless-Cam source dependency and plug-in contract — 2026-12-27
+
+The original `dvs-studio/seamless-cam` repository is linked as a submodule at `Others/Quick_Model_Editor_Source/Seamless-Cam-Source/`, pinned to commit `ebedb82624253acaebe335b155cb7d73509dabb2`. This provides a reproducible local source reference without copying or forking a stale snapshot. The upstream editable PBR source is `PBR-WEB/src/`; its generated standalone is `PBR-HTML/index.html`.
+
+QME's runtime remains self-contained: it uses the adapted PBR payload embedded in `PBR_STUDIO_B64`, displayed in a named `QME_EMBEDDED` iframe through `srcdoc`. QME exposes `window.QME_SEAMLESS_PBR_PLUGIN_API` as a frozen versioned descriptor. Protocol v1 covers model snapshot, source-image import, optional map request, generated-map return and error events. The parent QME document remains authoritative for original GLB bytes, staging, history and export; the PBR editor is a processing/preview plug-in only.
+
+Do not turn this into a network-loaded script or an external server dependency. An upstream submodule update requires an explicit review/bridge merge into `PBR_STUDIO_B64`, updating the pinned SHA and descriptor, rebuilding the QME standalone, then verifying byte identity and GLB export invariants. The full message schema and sync steps are in `Quick_Model_Editor_Source/SEAMLESS_CAM_PLUGIN_API.md`.
