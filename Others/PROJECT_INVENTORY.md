@@ -34,7 +34,7 @@ Last updated: 2026-12-27.
 - External URI images/buffers are rejected; FBX is preview-only and has no binary material export.
 - Packed ORM/MRS influence sliders are preview-only and are not baked into GLB export.
 - Source and standalone are synchronized by the QME build contract.
-- Static/source review only. Full browser tests on desktop/mobile, actual PNG/JPEG replacement, visual viewport confirmation, saved-GLB reopen in a second viewer, and Blender/Khronos validation remain outstanding.
+- Validation performed on 2026-12-27: outer application script and embedded PBR Studio script passed syntax parsing; isolated GLB builder tests passed copy-on-write preservation of original accessor-shared geometry, replacement byte embedding, and no-existing-bufferViews handling. This is not a browser acceptance test. Full desktop/mobile PNG/JPEG picker tests, visible model-texture confirmation, exported-file reopen in a second viewer, and Blender/Khronos validation remain outstanding.
 
 ## Boundaries
 - MotionBridge and PLY remain independent applications.
