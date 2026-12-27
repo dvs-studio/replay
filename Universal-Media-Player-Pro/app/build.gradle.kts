@@ -4,11 +4,8 @@ plugins {
 }
 android {
     namespace = "com.victoryukpong.universalmediaplayerpro"
-    // Compose dependencies now require Android 17 QPR2 (API 37.2) at compile time.
-    // Keep targetSdk at 36 until runtime behavior changes are intentionally adopted.
-    compileSdk {
-        version = release(37) { minorApiLevel = 2 }
-    }
+    // Keep the build on stable Android API 36; the Compose BOM is pinned accordingly.
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.victoryukpong.universalmediaplayerpro"
         minSdk = 26
@@ -37,7 +34,7 @@ android {
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.04.01")
+    val composeBom = platform("androidx.compose:compose-bom:2025.12.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
     implementation("androidx.activity:activity-compose:1.13.0")
