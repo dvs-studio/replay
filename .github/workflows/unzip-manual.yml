@@ -1,0 +1,139 @@
+name: Unzip incoming archive (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_name:
+        description: ZIP filename located in incoming/ (for example replay-upgrade.zip)
+        required: true
+        type: string
+      target:
+        description: Destination folder in the repository
+        required: true
+        type: choice
+        options:
+          - .
+          - Android
+          - JS
+          - Universal-Media-Player-Pro
+          - docs
+          - tools
+      strip_top_folder:
+        description: Strip one shared top-level folder from archive paths
+        required: false
+        default: false
+        type: boolean
+      delete_zip_after:
+        description: Delete the uploaded ZIP after successful extraction
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: replay-unzip-commits
+  cancel-in-progress: false
+
+jobs:
+  unzip:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate inputs and safely extract
+        id: extract
+        env:
+          ZIP_NAME: ${{ inputs.zip_name }}
+          TARGET: ${{ inputs.target }}
+          STRIP: ${{ inputs.strip_top_folder }}
+          DELETE_ZIP: ${{ inputs.delete_zip_after }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, pathlib, stat, zipfile
+          root = pathlib.Path.cwd().resolve()
+          name = os.environ["ZIP_NAME"]
+          if not name or "/" in name or "\\" in name or not name.lower().endswith(".zip") or name in (".", ".."):
+              raise SystemExit("zip_name must be a ZIP filename only.")
+          archive = root / "incoming" / name
+          if not archive.is_file():
+              raise SystemExit(f"Archive not found: incoming/{name}")
+          target = os.environ["TARGET"].strip()
+          parts = [] if target in ("", ".") else target.split("/")
+          if any(p in ("", ".", "..") for p in parts) or target.startswith("/") or "\\" in target or ":" in target:
+              raise SystemExit("Unsafe destination.")
+          if parts and (parts[0].lower() in (".git", "incoming", "others") or [p.lower() for p in parts[:2]] == [".github", "workflows"]):
+              raise SystemExit("Destination is protected.")
+          with zipfile.ZipFile(archive) as z:
+              if z.testzip() is not None: raise SystemExit("Archive CRC validation failed.")
+              entries = []
+              for info in z.infolist():
+                  n = info.filename
+                  if n.endswith("/"): continue
+                  mode = (info.external_attr >> 16) & 0xFFFF
+                  if stat.S_ISLNK(mode) or info.flag_bits & 1: raise SystemExit(f"Symlink/encrypted entry rejected: {n}")
+                  if not n or n.startswith("/") or "\\" in n or ":" in n: raise SystemExit(f"Unsafe archive path: {n}")
+                  p = n.split("/")
+                  if any(x in ("", ".", "..") for x in p): raise SystemExit(f"Unsafe archive path: {n}")
+                  if n == "path.json": continue
+                  if info.file_size > 200 * 1024 * 1024: raise SystemExit(f"File too large: {n}")
+                  if info.compress_size and info.file_size / info.compress_size > 100: raise SystemExit(f"Suspicious compression ratio: {n}")
+                  entries.append((p, info))
+              if os.environ["STRIP"].lower() == "true" and entries:
+                  tops = {p[0] for p, _ in entries}
+                  if len(tops) == 1 and all(len(p) > 1 for p, _ in entries):
+                      entries = [(p[1:], i) for p, i in entries]
+              plan, seen = [], set()
+              for rel, info in entries:
+                  dest = parts + rel
+                  low = [p.lower() for p in dest]
+                  if low[0] in (".git", "incoming", "others") or low[:2] == [".github", "workflows"]:
+                      raise SystemExit(f"Protected destination rejected: {'/'.join(dest)}")
+                  key = "/".join(dest).lower()
+                  if key in seen: raise SystemExit(f"Duplicate destination: {key}")
+                  seen.add(key)
+                  out = root.joinpath(*dest)
+                  if any(p.is_symlink() for p in [root.joinpath(*dest[:i]) for i in range(1, len(dest)+1)]):
+                      raise SystemExit(f"Symlink destination rejected: {'/'.join(dest)}")
+                  if out.exists() and out.is_dir(): raise SystemExit(f"Destination is a directory: {'/'.join(dest)}")
+                  data = z.read(info)
+                  if not out.exists() or out.read_bytes() != data: plan.append((out, data))
+              for out, data in plan:
+                  out.parent.mkdir(parents=True, exist_ok=True)
+                  tmp = out.with_name(out.name + ".unzip-tmp")
+                  tmp.write_bytes(data)
+                  tmp.replace(out)
+          print(f"Extracted or updated {len(plan)} file(s). Others/ and workflow files were protected.")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"target={target or '.'}\n")
+              f.write(f"zip_path=incoming/{name}\n")
+              f.write(f"delete_zip={os.environ['DELETE_ZIP'].lower()}\n")
+          PY
+
+      - name: Commit extracted files
+        env:
+          TARGET: ${{ steps.extract.outputs.target }}
+          ZIP_PATH: ${{ steps.extract.outputs.zip_path }}
+          DELETE_ZIP: ${{ steps.extract.outputs.delete_zip }}
+        run: |
+          set -euo pipefail
+          if [[ "$DELETE_ZIP" == "true" ]]; then rm -- "$ZIP_PATH"; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [[ "$TARGET" == "." ]]; then
+            git add -A -- . ':!.github/workflows' ':!Others' ':!others' "$ZIP_PATH"
+          else
+            git add -A -- "$TARGET" "$ZIP_PATH"
+          fi
+          if git diff --cached --quiet; then
+            echo "No extracted file changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: manually extract incoming Replay archive"
+          git push origin HEAD:main
