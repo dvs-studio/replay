@@ -32,9 +32,9 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
-            CHANGED="$(git ls-tree -r --name-only "$AFTER" -- incoming)"
+            CHANGED="$(git ls-tree -r --name-only "$AFTER" -- Incoming)"
           else
-            CHANGED="$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- incoming)"
+            CHANGED="$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- Incoming)"
           fi
           mapfile -t ZIPS < <(printf '%s\n' "$CHANGED" | grep -E '^Incoming/.+\.zip$' || true)
           if (( ${#ZIPS[@]} == 0 )); then
