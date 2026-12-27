@@ -3,22 +3,22 @@
 This project builds the offline standalone application at `../Quick_Model_Editor.html`.
 
 ## Source of truth
-- `src/index.html` — complete source and distributable HTML. All runtime libraries and application code are embedded; no CDN, server, npm install or network connection is required.
+- `src/index.html` — complete source and distributable HTML. It embeds the Three.js runtime, loaders, PBR Studio and first-party application code.
 - `build.py` — copies the source file to the standalone release location.
 
-The single-file source is intentional: it keeps the shipped editor reproducible and usable from `file://`. The app embeds Three.js r128, FreeOrbit, fflate, NURBS helpers, TGALoader, GLTFLoader and FBXLoader from the repository's existing MotionBridge implementation. Their upstream notices are retained in the embedded code.
+The source and standalone are kept byte-for-byte synchronized. The application can run from `file://` without a CDN, server, npm install or network connection. Embedded third-party notices are retained.
 
-## Build
-Run from this directory:
+## Current capabilities
+- GLB 2.0: discover embedded glTF material maps, replace PNG/JPEG images, update live material previews, preserve per-slot texture transforms/sampler settings, undo/redo, keep a replacement, restore the original, and export a new GLB.
+- Export: changed images are written as new bufferViews (copy-on-write), then the generated GLB is reparsed and replacement image bytes are checked before download.
+- PBR Studio: embedded Seamless-Cam image editor with local image import, editable raster layers, generated material maps and a bridge that applies the selected generated channel to the selected GLB texture slot.
+- PBR bridge: importing a new source clears prior generated maps; a selected channel cannot be sent while it is stale or still generating.
+- AI-assisted replacement is a manual export/edit/import workflow; no AI service is called.
+- FBX: local preview only. Safe binary FBX material patching/export is not implemented and is deliberately disabled.
 
-```sh
-python3 build.py
-```
+## Known boundaries and validation
+- GLB image replacement currently accepts PNG and JPEG. External URI images/buffers and unsupported external assets are rejected rather than silently producing incomplete exports.
+- FBX material replacement/export, format conversion, and baking the packed-map influence controls into exported material values are not implemented.
+- Source-level validation has been performed for the repaired logic. Full browser interaction tests, mobile picker tests, Blender/Khronos round-trip validation and physical-device checks remain outstanding; do not claim these have passed until run.
 
-## Current feature boundary
-- GLB 2.0: parse material texture references, preview the model, stage replacement images, undo/redo, and patch the original GLB container on export.
-- AI-assisted replacement is a manual export/edit/import loop; no AI service is called.
-- FBX: local preview only. Safe binary FBX material patching/export is not yet implemented and is deliberately disabled rather than risking geometry, skinning or animation.
-- Packed ORM/MRS channel editing, generated PBR maps and format conversion remain future work.
-
-No model or edit is persisted to browser storage. The source model is never overwritten.
+No model or edit is persisted to browser storage. The original model is never overwritten.
