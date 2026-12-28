@@ -1,8 +1,20 @@
 package com.victoryukpong.universalmediaplayerpro.media
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.webkit.ValueCallback
+import android.view.View
+import android.view.MotionEvent
+import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.MimeTypeMap
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -36,6 +48,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -48,13 +61,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.victoryukpong.universalmediaplayerpro.graphics.ModelSidecars
 import com.victoryukpong.universalmediaplayerpro.model.FileEntry
+import com.victoryukpong.universalmediaplayerpro.server.PreviewSession
 import com.victoryukpong.universalmediaplayerpro.storage.DocumentTreeRepository
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -83,12 +96,13 @@ private val MULTI_VIEW = DEVICE_TEMPLATES.drop(1)
  * scripts, styles, images and sub-pages work. Local pages are offline unless the user allows
  * the internet. No JavaScript bridge into the app is ever added.
  */
-@SuppressLint("SetJavaScriptEnabled")
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun WebViewerScreen(
     entry: FileEntry?,
     documents: DocumentTreeRepository,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    hint: String? = null
 ) {
     val context = LocalContext.current
     val isArchive = entry?.extension == "mht" || entry?.extension == "mhtml"
@@ -99,7 +113,7 @@ fun WebViewerScreen(
     var request by remember(entry?.uri) { mutableStateOf<Pair<String, Int>?>(null) }
     var address by remember(entry?.uri) { mutableStateOf("") }
     var title by remember(entry?.uri) { mutableStateOf(entry?.displayName ?: "Web") }
-    var note by remember(entry?.uri) { mutableStateOf<String?>(null) }
+    var note by remember(entry?.uri) { mutableStateOf(hint) }
     var progress by remember { mutableIntStateOf(100) }
     var viewport by remember { mutableStateOf(DEVICE_TEMPLATES.first()) }
     var landscape by remember { mutableStateOf(false) }
@@ -111,11 +125,53 @@ fun WebViewerScreen(
     val pan = rememberScrollState()
     var allowInternet by remember(entry?.uri) { mutableStateOf(false) }
     var showSaved by remember { mutableStateOf(false) }
+    // Plain full-screen web view by default; the address bar and device templates are secondary.
+    var showTools by remember(entry?.uri) { mutableStateOf(entry == null) }
+    var showDevices by remember(entry?.uri) { mutableStateOf(false) }
+    var wantsInternet by remember(entry?.uri) { mutableStateOf(false) }
     var bookmarks by remember { mutableStateOf(saved.getStringSet("pages", emptySet()).orEmpty().sorted()) }
 
+    // <input type="file"> and full-screen video need the app's help inside a WebView.
+    var fileRequest by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        fileRequest?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+        fileRequest = null
+    }
+    var fullScreen by remember { mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback>?>(null) }
+    fullScreen?.let { (video, callback) ->
+        Dialog(
+            onDismissRequest = { callback.onCustomViewHidden(); fullScreen = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            AndroidView(factory = { video }, modifier = Modifier.fillMaxSize())
+        }
+    }
     val web = panes[0]
+    val sidecars = remember(entry?.uri) { entry?.let { ModelSidecars(documents, it) } }
     val scope = rememberCoroutineScope()
     BackHandler { if (web?.canGoBack() == true) web.goBack() else onBack() }
+
+    // Browser preview: lives exactly as long as this page is open (or until stopped).
+    DisposableEffect(entry?.uri) {
+        onDispose { PreviewSession.stop(context.applicationContext) }
+    }
+    fun openInBrowser() {
+        val page = entry ?: return
+        val started = runCatching {
+            PreviewSession.start(
+                context.applicationContext,
+                page.displayName,
+                { relative -> openPageFile(page, documents, sidecars, relative) },
+                ::mimeOf
+            )
+        }.getOrElse {
+            note = "The preview server could not start."
+            return
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(started)), "Open with"))
+        }.onFailure { note = "No browser could be opened. Copy the address instead." }
+    }
 
     var serial by remember { mutableIntStateOf(0) }
     fun go(url: String) {
@@ -151,8 +207,27 @@ fun WebViewerScreen(
                     TextButton(onClick = { panes.values.forEach { it.goBack() } }) { Text("‹") }
                     TextButton(onClick = { panes.values.forEach { it.goForward() } }) { Text("›") }
                     TextButton(onClick = { panes.values.forEach { it.reload() } }) { Text("Reload") }
+                    // Archives are not rendered by browsers over HTTP, so only plain pages get this.
+                    if (entry != null && !isArchive) {
+                        TextButton(onClick = { openInBrowser() }) { Text("Browser") }
+                    }
+                    TextButton(onClick = { showTools = !showTools }) { Text(if (showTools) "Hide" else "Tools") }
                 }
-                OutlinedTextField(
+                PreviewSession.url?.let { served ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            served.substringBefore('?'), maxLines = 1,
+                            modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall
+                        )
+                        // The copied address carries the session key, so it works in any browser here.
+                        TextButton(onClick = {
+                            context.getSystemService(ClipboardManager::class.java)
+                                .setPrimaryClip(ClipData.newPlainText("Preview address", served))
+                        }) { Text("Copy") }
+                        TextButton(onClick = { PreviewSession.stop(context.applicationContext) }) { Text("Stop") }
+                    }
+                }
+                if (showTools) OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
                     placeholder = { Text("Web address") },
@@ -164,14 +239,27 @@ fun WebViewerScreen(
                     }),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DEVICE_TEMPLATES.forEach { option ->
+                if (showTools) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = showDevices,
+                        onClick = {
+                            showDevices = !showDevices
+                            if (!showDevices) {
+                                viewport = DEVICE_TEMPLATES.first()
+                                multiView = false
+                                landscape = false
+                            }
+                        },
+                        label = { Text("Device templates") }
+                    )
+                    if (showDevices) DEVICE_TEMPLATES.forEach { option ->
                         FilterChip(
                             selected = !multiView && viewport == option,
                             onClick = { multiView = false; viewport = option },
                             label = { Text(option.label) }
                         )
                     }
+                    if (showDevices) {
                     FilterChip(
                         selected = !multiView && viewport.label == "Custom",
                         onClick = {
@@ -203,6 +291,7 @@ fun WebViewerScreen(
                                 })
                             }
                         }
+                    }
                     }
                     if (entry != null && !isArchive) {
                         FilterChip(
@@ -248,7 +337,7 @@ fun WebViewerScreen(
                         }
                     }
                 }
-                if (!multiView && viewport.label == "Custom") {
+                if (showTools && !multiView && viewport.label == "Custom") {
                     Text("${customWidth.toInt()} × ${customHeight.toInt()}", style = MaterialTheme.typography.labelSmall)
                     Slider(
                         value = customWidth, valueRange = 240f..1920f,
@@ -262,28 +351,38 @@ fun WebViewerScreen(
                     )
                 }
                 // Panning handle for previews wider than the screen (the page itself takes touch drags).
-                if (pan.maxValue > 0) {
+                if (showDevices && pan.maxValue > 0) {
                     Slider(
                         value = pan.value.toFloat(), valueRange = 0f..pan.maxValue.toFloat(),
                         onValueChange = { scope.launch { pan.scrollTo(it.toInt()) } }
                     )
                 }
                 note?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                if (wantsInternet && !allowInternet && entry != null && !isArchive) {
+                    TextButton(onClick = {
+                        allowInternet = true
+                        panes.values.forEach {
+                            (it.webViewClient as? LocalPageClient)?.allowInternet = true
+                            it.reload()
+                        }
+                    }) { Text("This page uses online files. Allow internet for it") }
+                }
                 if (progress < 100) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
             }
         }
     ) { padding ->
+        // Only a sized template scrolls sideways; a scrolling parent would steal the page's touch drags.
+        val framed = multiView || viewport.width != null
         Row(
-            Modifier.fillMaxSize().padding(padding).horizontalScroll(pan),
+            Modifier.fillMaxSize().padding(padding).then(if (framed) Modifier.horizontalScroll(pan) else Modifier),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val screenWidth = LocalConfiguration.current.screenWidthDp
             val shown = if (multiView) MULTI_VIEW else listOf(viewport)
             shown.forEachIndexed { index, pane ->
                 val width = if (landscape) pane.height else pane.width
                 val height = if (landscape) pane.width else pane.height
                 val size = if (width == null || height == null) {
-                    Modifier.width(screenWidth.dp).fillMaxHeight()
+                    Modifier.fillMaxSize()
                 } else {
                     Modifier.width(width.dp).height(height.dp)
                 }
@@ -293,6 +392,21 @@ fun WebViewerScreen(
                         modifier = size,
                         factory = { viewContext ->
                             WebView(viewContext).apply {
+                                // Without explicit size the page lays out at content height (100vh pages collapse).
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                isFocusableInTouchMode = true
+                                // The page owns its gestures: parents must not intercept drags or pinches.
+                                setOnTouchListener { view, event ->
+                                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                                    }
+                                    false
+                                }
+                                settings.setSupportZoom(true)
+                                settings.defaultTextEncodingName = "utf-8"
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.useWideViewPort = true
@@ -304,8 +418,37 @@ fun WebViewerScreen(
                                 settings.blockNetworkLoads = isArchive
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 webChromeClient = object : WebChromeClient() {
+                                    override fun onShowFileChooser(
+                                        view: WebView?,
+                                        callback: ValueCallback<Array<Uri>>,
+                                        params: FileChooserParams
+                                    ): Boolean {
+                                        fileRequest?.onReceiveValue(null)
+                                        fileRequest = callback
+                                        val chooser = params.createIntent()
+                                        if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                                            chooser.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                                        }
+                                        return runCatching { filePicker.launch(chooser); true }.getOrElse {
+                                            fileRequest = null
+                                            false
+                                        }
+                                    }
+                                    override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                                        fullScreen = view to callback
+                                    }
+                                    override fun onHideCustomView() {
+                                        fullScreen = null
+                                    }
                                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                         if (index == 0) progress = newProgress
+                                    }
+                                    override fun onConsoleMessage(message: ConsoleMessage?): Boolean {
+                                        val text = message?.message().orEmpty()
+                                        if ("Content Security Policy" in text &&
+                                            ("'http://" in text || "'https://" in text)
+                                        ) wantsInternet = true
+                                        return false
                                     }
                                     override fun onReceivedTitle(view: WebView?, pageTitle: String?) {
                                         if (index == 0 && !pageTitle.isNullOrBlank()) title = pageTitle
@@ -367,33 +510,42 @@ private class LocalPageClient(
         if (!onLocalPage) return missing()
         val page = entry ?: return missing()
         val relative = url.path.orEmpty().trimStart('/')
-        val stream: InputStream = runCatching {
-            if (relative == page.displayName) {
-                repository.openRead(page.uri)
-            } else if (page.uri.scheme == "file") {
-                val folder = requireNotNull(File(requireNotNull(page.uri.path)).parentFile)
-                requireNotNull(WebPaths.resolveInside(folder, relative)).inputStream()
-            } else {
-                require(".." !in relative.split('/'))
-                repository.openRead(requireNotNull(sidecars?.find(Uri.encode(relative, "/"))))
-            }
-        }.getOrNull() ?: return missing()
+        val stream = openPageFile(page, repository, sidecars, relative) ?: return missing()
         val headers = if (allowInternet) emptyMap() else mapOf("Content-Security-Policy" to OFFLINE_POLICY)
         return WebResourceResponse(mimeOf(relative), null, 200, "OK", headers, stream)
     }
 
     private fun missing() =
         WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-
-    private fun mimeOf(path: String): String =
-        when (val extension = path.substringAfterLast('.', "").lowercase()) {
-            "js", "mjs" -> "text/javascript"
-            "json" -> "application/json"
-            "wasm" -> "application/wasm"
-            "svg" -> "image/svg+xml"
-            "css" -> "text/css"
-            "htm", "html" -> "text/html"
-            "xhtml" -> "application/xhtml+xml"
-            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
-        }
 }
+
+/** Reads [relative] from the folder of [page]; null when missing or outside that folder. */
+private fun openPageFile(
+    page: FileEntry,
+    documents: DocumentTreeRepository,
+    sidecars: ModelSidecars?,
+    relative: String
+): InputStream? = runCatching {
+    if (relative == page.displayName) {
+        documents.openRead(page.uri)
+    } else if (page.uri.scheme == "file") {
+        val folder = requireNotNull(File(requireNotNull(page.uri.path)).parentFile)
+        requireNotNull(WebPaths.resolveInside(folder, relative)).inputStream()
+    } else {
+        require(".." !in relative.split('/'))
+        val found = sidecars?.let { synchronized(it) { it.find(Uri.encode(relative, "/")) } }
+        documents.openRead(requireNotNull(found))
+    }
+}.getOrNull()
+
+private fun mimeOf(path: String): String =
+    when (val extension = path.substringAfterLast('.', "").lowercase()) {
+        "js", "mjs" -> "text/javascript"
+        "json" -> "application/json"
+        "wasm" -> "application/wasm"
+        "svg" -> "image/svg+xml"
+        "css" -> "text/css"
+        "htm", "html" -> "text/html"
+        "xhtml" -> "application/xhtml+xml"
+        else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+    }

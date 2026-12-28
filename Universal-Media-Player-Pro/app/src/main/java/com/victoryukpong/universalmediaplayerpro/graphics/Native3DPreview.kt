@@ -150,6 +150,7 @@ fun Native3DViewerScreen(
     var customHdriLabel by remember { mutableStateOf<String?>(null) }
 
     var showInfo by remember { mutableStateOf(false) }
+    var fullPreview by remember(entry?.uri) { mutableStateOf(false) }
     var glView by remember { mutableStateOf<ReplayGlSurfaceView?>(null) }
     var contextGeneration by remember { mutableIntStateOf(0) }
     var loadSerial by remember(entry?.uri) { mutableIntStateOf(0) }
@@ -334,6 +335,7 @@ fun Native3DViewerScreen(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             if (onBack != null) {
@@ -465,6 +467,16 @@ fun Native3DViewerScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (activeUri != null) {
+                            if (activeExt.lowercase() in FULL_PREVIEW_EXTENSIONS) {
+                                FilledTonalButton(onClick = {
+                                    glView?.onPause()
+                                    fullPreview = true
+                                }) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Full preview")
+                                }
+                            }
                             FilledTonalButton(
                                 onClick = {
                                     val uri = activeUri ?: return@FilledTonalButton
@@ -474,7 +486,7 @@ fun Native3DViewerScreen(
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
-                                Text(if (currentLoadMode == NativeRenderer.LOAD_MODE_FULL) "Reload Full" else "Full Load")
+                                Text(if (currentLoadMode == NativeRenderer.LOAD_MODE_FULL) "Reload native" else "Native textures")
                             }
                         }
                         OutlinedButton(onClick = { gl { NativeRenderer.nativeFitCamera() } }) {
@@ -571,6 +583,22 @@ fun Native3DViewerScreen(
                 }
             } else null
         )
+    }
+
+    val previewUri = activeUri
+    if (fullPreview && previewUri != null) {
+        FullModelPreview(
+            uri = previewUri,
+            name = activeName ?: "model.$activeExt",
+            extension = activeExt.lowercase(),
+            entry = entry?.takeIf { it.uri == previewUri },
+            documents = documents,
+            onClose = {
+                fullPreview = false
+                glView?.onResume()
+            }
+        )
+    }
     }
 }
 

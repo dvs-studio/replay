@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
@@ -37,7 +36,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -67,7 +65,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.victoryukpong.universalmediaplayerpro.app.FolderView
 import com.victoryukpong.universalmediaplayerpro.app.UmpPreferences
+import com.victoryukpong.universalmediaplayerpro.ui.components.ViewControls
 import com.victoryukpong.universalmediaplayerpro.external.ExternalOpenRouter
 import com.victoryukpong.universalmediaplayerpro.media.DecoderRegistry
 import com.victoryukpong.universalmediaplayerpro.media.ThumbnailScheduler
@@ -75,8 +75,6 @@ import com.victoryukpong.universalmediaplayerpro.model.BreadcrumbItem
 import com.victoryukpong.universalmediaplayerpro.model.BrowserFilter
 import com.victoryukpong.universalmediaplayerpro.model.FileEntry
 import com.victoryukpong.universalmediaplayerpro.model.SavedTreeGrant
-import com.victoryukpong.universalmediaplayerpro.model.SortField
-import com.victoryukpong.universalmediaplayerpro.model.SortOrder
 import com.victoryukpong.universalmediaplayerpro.model.ViewMode
 import com.victoryukpong.universalmediaplayerpro.storage.DocumentTreeRepository
 import com.victoryukpong.universalmediaplayerpro.storage.FileManagerHelpers
@@ -111,10 +109,6 @@ fun FilesScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(BrowserFilter.ALL) }
-    var viewMode by remember { mutableStateOf(prefs.viewMode) }
-    var sortField by remember { mutableStateOf(prefs.sortField) }
-    var sortOrder by remember { mutableStateOf(prefs.sortOrder) }
-    var showSortMenu by remember { mutableStateOf(false) }
 
     var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var clipboardItems by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
@@ -124,7 +118,13 @@ fun FilesScreen(
     var menuTarget by remember { mutableStateOf<FileEntry?>(null) }
     var detailTarget by remember { mutableStateOf<FileEntry?>(null) }
     var renameTarget by remember { mutableStateOf<FileEntry?>(null) }
-    var deleteTarget by remember { mutableStateOf<FileEntry?>(null) }
+    // Remembered separately for every folder.
+    val folderKey = breadcrumbs.lastOrNull()?.uri?.toString().orEmpty()
+    var view by remember(folderKey) { mutableStateOf(prefs.folderView(folderKey)) }
+    fun changeView(next: FolderView) {
+        view = next
+        prefs.saveFolderView(folderKey, next)
+    }
     var showNewFolder by remember { mutableStateOf(false) }
     var textInput by remember { mutableStateOf("") }
 
@@ -173,8 +173,8 @@ fun FilesScreen(
         }
     }
 
-    val visibleEntries = remember(rawEntries, searchQuery, filter, sortField, sortOrder) {
-        FileManagerHelpers.filterAndSort(rawEntries, searchQuery, filter, sortField, sortOrder)
+    val visibleEntries = remember(rawEntries, searchQuery, filter, view) {
+        FileManagerHelpers.filterAndSort(rawEntries, searchQuery, filter, view.sortField, view.sortOrder)
     }
 
     val activeGrant: SavedTreeGrant? = grants.firstOrNull { it.uriString == activeTreeUri?.toString() }
@@ -259,38 +259,15 @@ fun FilesScreen(
                 Icon(Icons.Default.CreateNewFolder, contentDescription = "New folder")
             }
             IconButton(onClick = {
-                viewMode = if (viewMode == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID
-                prefs.viewMode = viewMode
+                changeView(view.copy(mode = if (view.mode == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID))
             }) {
                 Icon(
-                    if (viewMode == ViewMode.GRID) Icons.Default.ViewList else Icons.Default.GridView,
+                    if (view.mode == ViewMode.GRID) Icons.Default.ViewList else Icons.Default.GridView,
                     contentDescription = "Toggle grid/list"
                 )
             }
-            Box {
-                IconButton(onClick = { showSortMenu = true }) {
-                    Icon(Icons.Default.Sort, contentDescription = "Sort")
-                }
-                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                    SortField.entries.forEach { field ->
-                        DropdownMenuItem(
-                            text = { Text("${field.label}${if (sortField == field) " (${sortOrder.name})" else ""}") },
-                            onClick = {
-                                if (sortField == field) {
-                                    sortOrder = if (sortOrder == SortOrder.ASC) SortOrder.DESC else SortOrder.ASC
-                                } else {
-                                    sortField = field
-                                    sortOrder = SortOrder.ASC
-                                }
-                                prefs.sortField = sortField
-                                prefs.sortOrder = sortOrder
-                                showSortMenu = false
-                            }
-                        )
-                    }
-                }
-            }
         }
+        ViewControls(view, ::changeView)
 
         // Search box
         OutlinedTextField(
@@ -394,9 +371,9 @@ fun FilesScreen(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("No matching items in this folder.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        } else if (viewMode == ViewMode.GRID) {
+        } else if (view.mode == ViewMode.GRID) {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(138.dp),
+                columns = GridCells.Adaptive(view.tileSize.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
@@ -521,13 +498,6 @@ fun FilesScreen(
                         Icon(Icons.Default.Edit, contentDescription = null); Spacer(Modifier.width(8.dp))
                         Text(if (target.supportsRename) "Rename" else "Rename (read-only provider)")
                     }
-                    TextButton(
-                        enabled = target.supportsDelete,
-                        onClick = { deleteTarget = target; menuTarget = null }
-                    ) {
-                        Icon(Icons.Default.Delete, contentDescription = null); Spacer(Modifier.width(8.dp))
-                        Text(if (target.supportsDelete) "Delete" else "Delete (unsupported by provider)")
-                    }
                 }
             },
             confirmButton = { TextButton(onClick = { menuTarget = null }) { Text("Close") } }
@@ -547,7 +517,7 @@ fun FilesScreen(
                     Text("Note: ${DecoderRegistry.nativeSupportNote(target.displayName, target.kind)}", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Provider caps: rename=${target.supportsRename} · delete=${target.supportsDelete} · copy=${target.supportsCopy} · move=${target.supportsMove}",
+                        "Provider caps: rename=${target.supportsRename} · copy=${target.supportsCopy} · move=${target.supportsMove}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -605,28 +575,6 @@ fun FilesScreen(
                 }) { Text("Rename") }
             },
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } }
-        )
-    }
-
-    deleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete “${target.displayName}”?") },
-            text = { Text("This invokes DocumentsContract.deleteDocument on the selected storage provider.") },
-            confirmButton = {
-                Button(onClick = {
-                    deleteTarget = null
-                    scope.launch {
-                        val res = withContext(Dispatchers.IO) { documents.deleteDocument(target.uri) }
-                        statusMessage = res.fold(
-                            onSuccess = { if (it) "Deleted “${target.displayName}”" else "Provider did not delete item." },
-                            onFailure = { "Delete failed: ${it.message}" }
-                        )
-                        reloadTrigger++
-                    }
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
         )
     }
 }

@@ -37,6 +37,11 @@ class ThumbnailScheduler(private val context: Context) {
     private val maxWorkers = computeWorkerCount(context)
     private val queue = CoalescingQueue(maxWorkers) { block -> mainHandler.post(block) }
     private val savesSinceTrim = AtomicInteger()
+    // Clips take seconds to decode, so they get their own single worker and never block still tiles.
+    private val clipQueue = CoalescingQueue(1) { block -> mainHandler.post(block) }
+    private val clipCache = object : LruCache<String, List<Bitmap>>(computeMemoryBudgetBytes()) {
+        override fun sizeOf(key: String, value: List<Bitmap>): Int = value.sumOf { it.byteCount }
+    }
 
     private val memoryCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(computeMemoryBudgetBytes()) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
@@ -84,72 +89,56 @@ class ThumbnailScheduler(private val context: Context) {
     }
 
     /**
-     * Generates a short low-resolution keyframe sequence (default 4 frames) from a single
-     * MediaMetadataRetriever instance so visible video tiles animate silently without
-     * spawning per-tile players.
+     * Decodes a short continuous stretch of a video as small frames, described by [ClipPlan].
+     * Frames are cached on disk, so the slow decode happens once per file and setting.
      */
-    fun loadVideoPreviewFrames(
+    fun loadVideoClip(
         entry: FileEntry,
-        targetPx: Int = 192,
-        frameCount: Int = 4,
-        onFrames: (List<Bitmap>) -> Unit
+        seconds: Int,
+        fps: Int,
+        targetPx: Int = 176,
+        onClip: (List<Bitmap>, Long) -> Unit
     ): () -> Unit {
-        if (isUnderThermalPressure()) {
-            return loadThumbnail(entry, targetPx) { bmp ->
-                onFrames(if (bmp != null) listOf(bmp) else emptyList())
-            }
-        }
-        val keys = (0 until frameCount).map { cacheKey(entry, targetPx, it) }
-        val cached = keys.mapNotNull { memoryCache.get(it) }
-        if (cached.size == frameCount) {
-            onFrames(cached)
-            return {}
-        }
-        val groupKey = "vidseq_${keys[0]}"
-        return queue.request(groupKey, {
-            val frames = ArrayList<Bitmap>()
+        if (isUnderThermalPressure()) return {}
+        val key = "clip_${cacheKey(entry, targetPx, seconds * 100 + fps)}"
+        return clipQueue.request(key, decode@{
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, entry.uri)
-                val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                     ?.toLongOrNull() ?: 0L
-                val fractions = if (frameCount <= 1) listOf(0.1) else List(frameCount) { idx ->
-                    0.08 + (0.82 * idx / (frameCount - 1).toDouble())
+                val plan = ClipPlan.of(duration, seconds, fps)
+                clipCache.get(key)?.let { return@decode it to plan.frameDurationMs }
+                val frames = ArrayList<Bitmap>(plan.times.size)
+                for ((index, timeUs) in plan.times.withIndex()) {
+                    if (Thread.currentThread().isInterrupted) return@decode null
+                    val frameKey = "${key}_$index"
+                    val frame = loadFromDisk(frameKey) ?: clipFrame(retriever, timeUs, targetPx)
+                        ?.also { saveToDisk(frameKey, it) }
+                    // A frame the decoder cannot give repeats the one before, keeping the timing.
+                    (frame ?: frames.lastOrNull())?.let { frames.add(it) }
                 }
-                fractions.forEachIndexed { index, frac ->
-                    if (Thread.currentThread().isInterrupted) return@forEachIndexed
-                    val k = keys[index]
-                    val existing = memoryCache.get(k) ?: loadFromDisk(k)
-                    if (existing != null) {
-                        memoryCache.put(k, existing)
-                        frames.add(existing)
-                    } else {
-                        val timeUs = if (durationMs > 0L) (durationMs * 1000.0 * frac).toLong() else 0L
-                        val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                            retriever.getScaledFrameAtTime(
-                                timeUs,
-                                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                                targetPx,
-                                targetPx
-                            )
-                        } else {
-                            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                                ?.let { scaleDown(it, targetPx) }
-                        }
-                        if (raw != null) {
-                            memoryCache.put(k, raw)
-                            saveToDisk(k, raw)
-                            frames.add(raw)
-                        }
-                    }
-                }
-            } catch (_: Throwable) {
-                // Unsupported container/codec yields empty sequence -> UI keeps static fallback.
+                if (frames.isEmpty()) return@decode null
+                clipCache.put(key, frames)
+                frames to plan.frameDurationMs
             } finally {
                 runCatching { retriever.release() }
             }
-            frames
-        }) { result -> onFrames((result as? List<*>)?.filterIsInstance<Bitmap>().orEmpty()) }
+        }) { result ->
+            val pair = result as? Pair<*, *> ?: return@request
+            onClip((pair.first as List<*>).filterIsInstance<Bitmap>(), pair.second as Long)
+        }
+    }
+
+    private fun clipFrame(retriever: MediaMetadataRetriever, timeUs: Long, targetPx: Int): Bitmap? {
+        // OPTION_CLOSEST gives the frame at that instant; CLOSEST_SYNC would repeat keyframes.
+        val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, targetPx, targetPx)
+        } else {
+            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)?.let { scaleDown(it, targetPx) }
+        } ?: return null
+        // Half the memory of ARGB_8888; video frames have no transparency.
+        return raw.copy(Bitmap.Config.RGB_565, false) ?: raw
     }
 
     fun loadAudioArt(entry: FileEntry, targetPx: Int = 256, onResult: (Bitmap?) -> Unit): () -> Unit {
@@ -315,6 +304,7 @@ class ThumbnailScheduler(private val context: Context) {
     }
 
     fun onTrimMemory(level: Int) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) clipCache.evictAll()
         when {
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
                 level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> memoryCache.evictAll()
@@ -328,17 +318,20 @@ class ThumbnailScheduler(private val context: Context) {
 
     fun clearCache() {
         memoryCache.evictAll()
+        clipCache.evictAll()
         queue.cancelAll()
+        clipQueue.cancelAll()
         cacheDir.listFiles()?.forEach { runCatching { it.delete() } }
     }
 
     fun shutdown() {
         queue.shutdown()
+        clipQueue.shutdown()
     }
 
     companion object {
         private const val DECODER_VERSION = 2
-        private const val MAX_DISK_CACHE_BYTES = 96L * 1024 * 1024
+        private const val MAX_DISK_CACHE_BYTES = 192L * 1024 * 1024
         private const val MAX_MODEL_THUMBNAIL_BYTES = 24L * 1024 * 1024
     }
 }

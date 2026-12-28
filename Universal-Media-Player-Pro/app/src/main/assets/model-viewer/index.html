@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Full preview</title>
+<style>
+  html,body{margin:0;height:100%;background:#14171c;color:#e2e8f0;font:13px system-ui,sans-serif;overflow:hidden}
+  body{display:flex;flex-direction:column}
+  #stage{flex:1;position:relative;min-height:0}
+  #view{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  #info,#status{position:absolute;left:8px;right:8px;pointer-events:none;white-space:pre-wrap;text-shadow:0 1px 2px #000}
+  #info{top:6px;color:#94a3b8}
+  #status{top:45%;text-align:center}
+  .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;background:#1c2129}
+  [hidden]{display:none!important}
+  button,select{background:#2b3340;color:#e2e8f0;border:0;border-radius:8px;padding:8px 11px;font:inherit;max-width:100%}
+  input[type=range]{flex:1;min-width:110px;accent-color:#7dd3fc}
+  label{display:flex;gap:6px;align-items:center}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="view"></canvas><div id="info"></div><div id="status">Loading…</div></div>
+<div class="bar" id="animation" hidden>
+  <select id="clip" aria-label="Animation clip"></select>
+  <button id="play">Play</button>
+  <select id="speed" aria-label="Speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+  <input id="time" type="range" min="0" max="1000" value="0" aria-label="Time">
+</div>
+<div class="bar">
+  <select id="shading" aria-label="Shading"><option value="textured">Textured</option><option value="clay">Clay</option><option value="normals">Normals</option><option value="wire">Wireframe</option></select>
+  <button id="fit">Fit</button><button id="grid">Grid</button><button id="bones" hidden>Bones</button>
+  <label>Light<input id="exposure" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
+</div>
+<script src="viewer.js"></script>
+</body>
+</html>

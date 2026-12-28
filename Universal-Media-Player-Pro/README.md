@@ -37,3 +37,23 @@ No arbitrary small file-size or model-vertex cap. Use streaming I/O, SAF descrip
 
 
 This is a native starter and specification kit, not a feature-complete universal player. It includes a Compose preview shell, SAF folder grant starter, external-open router, native animated-image preview starter, waveform drawing component, codec capability probe, GLSurfaceView/JNI/OpenGL ES bootstrap, and a fail-closed Apache integration placeholder. Full media importers, PBR rendering, APNG, complete waveform extraction, full transcode, and Apache's Android port remain roadmap work. Do not mark planned features complete without implementation and test evidence.
+
+## Viewers
+
+- **3D:** models open in the native C++ fast preview. **Full preview** runs the bundled offline
+  Three.js engine (`tools/model-viewer`) for animation clips (skinned and morph-target), textures
+  including specular-glossiness materials, and FBX. Draco and KTX2 compressed glTF are not decoded.
+- **HTML / MHTML:** opens as a plain full-screen web view. **Tools** shows the address bar, saved
+  pages and the optional device templates. Local pages stay offline until you allow the internet.
+  **Browser** serves the open page to another browser on the same device at
+  `http://localhost:8080/...` (Android does not allow port 80) until you close the page or tap Stop.
+  That browser uses its own internet access.
+
+## File tools
+- Sort, grid/list and tile size are remembered per folder.
+- Batch rename (prefix, midfix, suffix, eraser, numbering) with preview and undo; trial extensions with Keep/Undo.
+- Move selected items into a new folder; compress to ZIP with presets and progress; look inside ZIPs.
+- No delete and no unzip, by design.
+- Other apps can "Open with" or Share media, 3D, HTML/MHTML and ZIP files into the app.
+- Video tiles play a short clip; length and frame rate are in Settings.
+

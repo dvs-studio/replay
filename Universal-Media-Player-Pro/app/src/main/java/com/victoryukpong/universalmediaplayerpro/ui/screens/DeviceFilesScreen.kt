@@ -48,7 +48,11 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.victoryukpong.universalmediaplayerpro.app.FolderView
 import com.victoryukpong.universalmediaplayerpro.app.UmpPreferences
+import com.victoryukpong.universalmediaplayerpro.storage.RenameEngine
+import com.victoryukpong.universalmediaplayerpro.storage.ZipTools
+import com.victoryukpong.universalmediaplayerpro.ui.components.ViewControls
 import com.victoryukpong.universalmediaplayerpro.external.ExternalOpenRouter
 import com.victoryukpong.universalmediaplayerpro.media.ThumbnailScheduler
 import com.victoryukpong.universalmediaplayerpro.model.BrowserFilter
@@ -101,7 +105,7 @@ fun DeviceFilesScreen(
                 // ASSET-UMP-02 (illustration): Image(painterResource(R.drawable.ump_device_access)) goes here.
                 Text("Browse the whole device", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Allow “All files access” to open, copy, move, rename and delete files anywhere Android permits. " +
+                    "Allow “All files access” to open, copy, move, rename and compress files anywhere Android permits. " +
                         "You can turn it off again in system settings.",
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -124,12 +128,25 @@ fun DeviceFilesScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(BrowserFilter.ALL) }
     var showHidden by rememberSaveable { mutableStateOf(false) }
-    var viewMode by remember { mutableStateOf(prefs.viewMode) }
+    // Remembered separately for every folder.
+    var view by remember(path) { mutableStateOf(prefs.folderView(path)) }
+    fun changeView(next: FolderView) {
+        view = next
+        prefs.saveFolderView(path, next)
+    }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var menuFor by remember { mutableStateOf<FileEntry?>(null) }
     var renameFor by remember { mutableStateOf<FileEntry?>(null) }
     var detailsFor by remember { mutableStateOf<FileEntry?>(null) }
-    var pendingDelete by remember { mutableStateOf<List<String>>(emptyList()) }
+    var batchRename by remember { mutableStateOf<List<FileEntry>>(emptyList()) }
+    var zipFor by remember { mutableStateOf<List<String>>(emptyList()) }
+    var groupFor by remember { mutableStateOf<List<String>>(emptyList()) }
+    var extensionFor by remember { mutableStateOf<FileEntry?>(null) }
+    var trials by remember { mutableStateOf(prefs.extensionTrials) }
+    fun saveTrials(next: Set<String>) {
+        trials = next
+        prefs.extensionTrials = next
+    }
     var newFolder by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
 
@@ -140,7 +157,7 @@ fun DeviceFilesScreen(
         BrowserMemory.message = null
     }
 
-    fun runOperation(done: String, block: (isCancelled: () -> Boolean) -> Unit) {
+    fun runOperation(done: String, block: (isCancelled: () -> Boolean) -> Any?) {
         selected = emptySet()
         BrowserMemory.run(done, block)
     }
@@ -158,8 +175,8 @@ fun DeviceFilesScreen(
         loading = false
     }
 
-    val visible = remember(entries, query, filter) {
-        FileManagerHelpers.filterAndSort(entries, query, filter, prefs.sortField, prefs.sortOrder, hideMaterialSidecars = false)
+    val visible = remember(entries, query, filter, view) {
+        FileManagerHelpers.filterAndSort(entries, query, filter, view.sortField, view.sortOrder, hideMaterialSidecars = false)
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -195,22 +212,48 @@ fun DeviceFilesScreen(
             }
             FilterChip(selected = showHidden, onClick = { showHidden = !showHidden }, label = { Text("Hidden") })
             FilterChip(
-                selected = viewMode == ViewMode.GRID,
-                onClick = {
-                    viewMode = if (viewMode == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID
-                    prefs.viewMode = viewMode
-                },
+                selected = view.mode == ViewMode.GRID,
+                onClick = { changeView(view.copy(mode = if (view.mode == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID)) },
                 label = { Text("Grid") }
             )
         }
+        ViewControls(view, ::changeView)
         if (selected.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 Text("${selected.size} selected", style = MaterialTheme.typography.labelMedium)
                 TextButton(onClick = { selected = visible.mapNotNull { it.documentId }.toSet() }) { Text("All") }
                 TextButton(onClick = { BrowserMemory.clipboard = selected.toList(); BrowserMemory.clipboardMoves = false; selected = emptySet() }) { Text("Copy") }
                 TextButton(onClick = { BrowserMemory.clipboard = selected.toList(); BrowserMemory.clipboardMoves = true; selected = emptySet() }) { Text("Move") }
-                TextButton(onClick = { pendingDelete = selected.toList() }) { Text("Delete") }
+                TextButton(onClick = { batchRename = visible.filter { it.documentId in selected } }) { Text("Rename…") }
+                TextButton(onClick = { input = ""; groupFor = selected.toList() }) { Text("Into new folder") }
+                TextButton(onClick = { zipFor = selected.toList() }) { Text("ZIP") }
                 TextButton(onClick = { selected = emptySet() }) { Text("Clear") }
+            }
+        }
+        // Extensions on trial in this folder wait here until kept or undone.
+        trials.filter { File(it.substringBeforeLast('|')).parent == path }.forEach { trial ->
+            val file = File(trial.substringBeforeLast('|'))
+            val original = trial.substringAfterLast('|')
+            if (file.exists()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Trying .${file.extension} on “$original”", maxLines = 1, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { onOpenFile(repository.entryFor(file)) }) { Text("Test") }
+                    TextButton(onClick = { saveTrials(trials - trial) }) { Text("Keep") }
+                    TextButton(onClick = {
+                        saveTrials(trials - trial)
+                        runOperation("Extension removed.") { FileOps.rename(file, original) }
+                    }) { Text("Undo") }
+                }
+            }
+        }
+        BrowserMemory.renameUndo?.takeIf { it.first == path }?.let { (folder, steps) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${steps.size} renamed", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                TextButton(enabled = !BrowserMemory.busy, onClick = {
+                    BrowserMemory.renameUndo = null
+                    runOperation("Names restored.") { RenameEngine.apply(File(folder), steps) }
+                }) { Text("Undo rename") }
+                TextButton(onClick = { BrowserMemory.renameUndo = null }) { Text("Keep") }
             }
         }
         val clipboard = BrowserMemory.clipboard
@@ -232,7 +275,9 @@ fun DeviceFilesScreen(
                 }) { Text("Paste here") }
             }
         }
-        if (loading || BrowserMemory.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        val progress = BrowserMemory.progress
+        if (progress != null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        else if (loading || BrowserMemory.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         BrowserMemory.message?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -282,16 +327,23 @@ fun DeviceFilesScreen(
                 DropdownMenuItem(text = { Text("Select") }, onClick = { menuFor = null; longClick(entry) })
                 DropdownMenuItem(text = { Text("Rename") }, onClick = { menuFor = null; input = entry.displayName; renameFor = entry })
                 DropdownMenuItem(text = { Text("Details") }, onClick = { menuFor = null; detailsFor = entry })
-                DropdownMenuItem(text = { Text("Delete") }, onClick = {
+                DropdownMenuItem(text = { Text("Compress to ZIP") }, onClick = {
                     menuFor = null
-                    pendingDelete = listOfNotNull(entry.documentId)
+                    zipFor = listOfNotNull(entry.documentId)
                 })
+                if (!entry.isDirectory && entry.extension.isEmpty()) {
+                    DropdownMenuItem(text = { Text("Try an extension…") }, onClick = {
+                        menuFor = null
+                        input = ""
+                        extensionFor = entry
+                    })
+                }
             }
         }
 
-        if (viewMode == ViewMode.GRID) {
+        if (view.mode == ViewMode.GRID) {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(132.dp),
+                columns = GridCells.Adaptive(view.tileSize.dp),
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -328,25 +380,89 @@ fun DeviceFilesScreen(
         }
     }
 
-    if (pendingDelete.isNotEmpty()) {
+    if (batchRename.isNotEmpty()) {
+        BatchRenameDialog(
+            targets = batchRename,
+            existing = remember(batchRename) { current.list()?.toList().orEmpty() },
+            onDismiss = { batchRename = emptyList() },
+            onApply = { steps ->
+                val folder = current
+                batchRename = emptyList()
+                runOperation("Renamed.") {
+                    val undo = RenameEngine.apply(folder, steps)
+                    BrowserMemory.renameUndo = folder.absolutePath to undo
+                    "Renamed ${undo.size} item(s)."
+                }
+            }
+        )
+    }
+
+    if (zipFor.isNotEmpty()) {
+        ZipDialog(
+            sources = zipFor.map(::File),
+            onDismiss = { zipFor = emptyList() },
+            onStart = { name, preset ->
+                val sources = zipFor.map(::File)
+                val folder = current
+                zipFor = emptyList()
+                runOperation("Compressed.") { cancelled ->
+                    BrowserMemory.progress = 0f
+                    val target = FileOps.freeName(folder, "$name.zip")
+                    val report = ZipTools.compress(sources, target, preset, { BrowserMemory.progress = it }, cancelled)
+                    "Created ${target.name}: ${FileManagerHelpers.formatBytes(report.inputBytes)} → " +
+                        FileManagerHelpers.formatBytes(report.outputBytes)
+                }
+            }
+        )
+    }
+
+    if (groupFor.isNotEmpty()) {
         AlertDialog(
-            onDismissRequest = { pendingDelete = emptyList() },
-            title = { Text("Delete permanently?") },
+            onDismissRequest = { groupFor = emptyList() },
+            title = { Text("Move ${groupFor.size} item(s) into a new folder") },
+            text = { OutlinedTextField(value = input, onValueChange = { input = it }, singleLine = true, label = { Text("Folder name") }) },
+            confirmButton = {
+                TextButton(enabled = FileManagerHelpers.isSafeFileName(input), onClick = {
+                    val name = input
+                    val parent = current
+                    val sources = groupFor.map(::File)
+                    groupFor = emptyList()
+                    runOperation("Moved into “$name”.") { cancelled ->
+                        val folder = FileOps.createFolder(parent, name)
+                        sources.forEach { FileOps.move(it, folder, cancelled) }
+                    }
+                }) { Text("Move") }
+            },
+            dismissButton = { TextButton(onClick = { groupFor = emptyList() }) { Text("Cancel") } }
+        )
+    }
+
+    extensionFor?.let { entry ->
+        val extension = input.trim().trimStart('.')
+        AlertDialog(
+            onDismissRequest = { extensionFor = null },
+            title = { Text("Try an extension") },
             text = {
-                Text(
-                    pendingDelete.take(5).joinToString("\n") { File(it).name } +
-                        (if (pendingDelete.size > 5) "\n…and ${pendingDelete.size - 5} more" else "") +
-                        "\n\nFolders are deleted with everything inside them. This cannot be undone."
-                )
+                Column {
+                    Text("The file is renamed for now. Test it, then choose Keep or Undo.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(value = input, onValueChange = { input = it }, singleLine = true, label = { Text("Extension") })
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("jpg", "png", "mp4", "mp3", "pdf", "txt", "html", "glb", "zip").forEach {
+                            FilterChip(selected = extension == it, onClick = { input = it }, label = { Text(it) })
+                        }
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    val targets = pendingDelete
-                    pendingDelete = emptyList()
-                    runOperation("Deleted.") { cancelled -> targets.forEach { FileOps.delete(File(it), cancelled) } }
-                }) { Text("Delete") }
+                TextButton(enabled = extension.isNotEmpty() && FileManagerHelpers.isSafeFileName(extension), onClick = {
+                    val file = File(requireNotNull(entry.documentId))
+                    val target = File(file.parentFile, "${file.name}.$extension")
+                    extensionFor = null
+                    saveTrials(trials + "${target.absolutePath}|${file.name}")
+                    runOperation("Renamed for testing.") { FileOps.rename(file, target.name) }
+                }) { Text("Apply") }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = emptyList() }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { extensionFor = null }) { Text("Cancel") } }
         )
     }
 

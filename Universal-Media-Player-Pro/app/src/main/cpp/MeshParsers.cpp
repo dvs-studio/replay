@@ -357,6 +357,12 @@ void applyGltfTextures(const JsonVal& root, const uint8_t* bin, size_t binLen, s
         materials[i].alphaCutoff = static_cast<float>(jm->a[i].numOr("alphaCutoff", 0.5));
         const auto* pbr = jm->a[i].get("pbrMetallicRoughness");
         const auto* base = pbr ? pbr->get("baseColorTexture") : nullptr;
+        if (!base) {
+            // Older exports keep the colour map in the specular-glossiness extension.
+            const auto* ext = jm->a[i].get("extensions");
+            const auto* sg = ext ? ext->get("KHR_materials_pbrSpecularGlossiness") : nullptr;
+            base = sg ? sg->get("diffuseTexture") : nullptr;
+        }
         if (!base || !textures || !textures->isArr() || !images || !images->isArr()) continue;
         const int ti = base->intOr("index", -1);
         if (ti < 0 || static_cast<size_t>(ti) >= textures->a.size()) continue;

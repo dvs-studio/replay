@@ -1,0 +1,9 @@
+{
+  "name": "ump-pro-model-viewer",
+  "private": true,
+  "scripts": {
+    "build": "esbuild viewer.js --bundle --minify --format=iife --target=chrome90 --legal-comments=eof --outfile=../../app/src/main/assets/model-viewer/viewer.js"
+  },
+  "dependencies": { "three": "0.185.1" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

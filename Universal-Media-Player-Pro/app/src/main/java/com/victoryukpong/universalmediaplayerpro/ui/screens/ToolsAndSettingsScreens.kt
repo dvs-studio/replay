@@ -33,7 +33,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import com.victoryukpong.universalmediaplayerpro.ui.components.ClipSettings
+import kotlin.math.roundToInt
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -261,7 +264,9 @@ fun SettingsScreen(
     animatedThumbnails: Boolean,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
-    onAnimatedThumbnailsChange: (Boolean) -> Unit
+    onAnimatedThumbnailsChange: (Boolean) -> Unit,
+    clip: ClipSettings,
+    onClipChange: (ClipSettings) -> Unit
 ) {
     val context = LocalContext.current
     var cacheBytes by remember { mutableStateOf(thumbnails.diskCacheSizeBytes()) }
@@ -295,9 +300,25 @@ fun SettingsScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Text("Animated thumbnails", style = MaterialTheme.typography.bodyMedium)
-                        Text("GIF, animated WebP & muted video keyframes (pauses off-screen / thermal pressure)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("GIF, animated WebP & short video previews (pauses off-screen / thermal pressure)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = animatedThumbnails, onCheckedChange = onAnimatedThumbnailsChange)
+                }
+                if (animatedThumbnails) {
+                    Text("Video preview length: ${clip.seconds} s", style = MaterialTheme.typography.labelSmall)
+                    Slider(
+                        value = clip.seconds.toFloat(), valueRange = 1f..6f, steps = 4,
+                        onValueChange = { onClipChange(clip.copy(seconds = it.roundToInt())) }
+                    )
+                    Text("Smoothness: ${clip.fps} frames a second", style = MaterialTheme.typography.labelSmall)
+                    Slider(
+                        value = clip.fps.toFloat(), valueRange = 4f..12f, steps = 7,
+                        onValueChange = { onClipChange(clip.copy(fps = it.roundToInt())) }
+                    )
+                    Text(
+                        "Longer and smoother previews take more time to prepare the first time.",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

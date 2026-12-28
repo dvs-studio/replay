@@ -48,6 +48,7 @@ object DecoderRegistry {
 
     fun routeFor(displayName: String, mimeType: String?, kind: MediaKind): DecoderRoute {
         val ext = extensionOf(displayName)
+        if (ext == "zip" && kind != MediaKind.FOLDER) return DecoderRoute.ARCHIVE
         return when (kind) {
             MediaKind.FOLDER -> DecoderRoute.EXTERNAL_FALLBACK
             MediaKind.MATERIAL_SIDECAR -> DecoderRoute.NATIVE_TEXT

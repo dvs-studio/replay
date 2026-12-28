@@ -42,6 +42,8 @@ object FileManagerHelpers {
             val raw = when (sortField) {
                 SortField.NAME -> a.displayName.lowercase(Locale.ROOT).compareTo(b.displayName.lowercase(Locale.ROOT))
                 SortField.DATE -> a.lastModifiedMs.compareTo(b.lastModifiedMs)
+                SortField.CREATED -> a.createdMs.takeIf { it > 0 }.let { it ?: a.lastModifiedMs }
+                    .compareTo(b.createdMs.takeIf { it > 0 } ?: b.lastModifiedMs)
                 SortField.SIZE -> a.sizeBytes.compareTo(b.sizeBytes)
                 SortField.TYPE -> a.extension.compareTo(b.extension).takeIf { it != 0 }
                     ?: a.displayName.lowercase(Locale.ROOT).compareTo(b.displayName.lowercase(Locale.ROOT))

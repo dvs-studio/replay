@@ -2,6 +2,15 @@ package com.victoryukpong.universalmediaplayerpro
 
 import android.content.ComponentCallbacks2
 import android.os.Bundle
+import com.victoryukpong.universalmediaplayerpro.ui.screens.ArchiveScreen
+import com.victoryukpong.universalmediaplayerpro.ui.components.LocalClipSettings
+import com.victoryukpong.universalmediaplayerpro.ui.components.ClipSettings
+import com.victoryukpong.universalmediaplayerpro.external.IncomingFile
+import com.victoryukpong.universalmediaplayerpro.external.Incoming
+import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -62,20 +71,36 @@ class MainActivity : ComponentActivity(), ComponentCallbacks2 {
     private lateinit var prefs: UmpPreferences
     private lateinit var thumbnails: ThumbnailScheduler
 
+    private var incoming by mutableStateOf<Incoming?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        IncomingFile.from(this, intent)?.let { incoming = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         documents = DocumentTreeRepository(this)
         mediaStore = MediaStoreRepository(this)
         prefs = UmpPreferences(this)
         thumbnails = ThumbnailScheduler(this)
+        // A recreated activity has already handled its launch intent.
+        if (savedInstanceState == null) incoming = IncomingFile.from(this, intent)
 
         setContent {
             var themeMode by remember { mutableStateOf(prefs.themeMode) }
             var dynamicColor by remember { mutableStateOf(prefs.dynamicColor) }
             var animatedThumbnails by remember { mutableStateOf(prefs.animatedThumbnails) }
 
+            var clip by remember { mutableStateOf(ClipSettings(prefs.previewSeconds, prefs.previewFps)) }
+
             UmpProTheme(themeMode = themeMode, dynamicColor = dynamicColor) {
+              CompositionLocalProvider(LocalClipSettings provides clip) {
                 UmpProApp(
+                    incoming = incoming,
+                    clip = clip,
+                    onClipChange = { clip = it; prefs.previewSeconds = it.seconds; prefs.previewFps = it.fps },
                     documents = documents,
                     mediaStore = mediaStore,
                     prefs = prefs,
@@ -87,6 +112,7 @@ class MainActivity : ComponentActivity(), ComponentCallbacks2 {
                     onDynamicColorChange = { dynamicColor = it; prefs.dynamicColor = it },
                     onAnimatedThumbnailsChange = { animatedThumbnails = it; prefs.animatedThumbnails = it }
                 )
+              }
             }
         }
     }
@@ -115,6 +141,9 @@ private fun iconFor(dest: Destination) = when (dest) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UmpProApp(
+    incoming: Incoming?,
+    clip: ClipSettings,
+    onClipChange: (ClipSettings) -> Unit,
     documents: DocumentTreeRepository,
     mediaStore: MediaStoreRepository,
     prefs: UmpPreferences,
@@ -134,6 +163,7 @@ private fun UmpProApp(
     var panoramaEntry by remember { mutableStateOf<FileEntry?>(null) }
     var fallbackMessage by remember { mutableStateOf<String?>(null) }
     var browsing by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf<String?>(null) }
 
     val openEntry: (FileEntry) -> Unit = { entry ->
         val route = DecoderRegistry.routeFor(entry.displayName, entry.mimeType, entry.kind)
@@ -144,11 +174,23 @@ private fun UmpProApp(
             DecoderRoute.MEDIA3_AUDIO,
             DecoderRoute.NATIVE_3D_GLES,
             DecoderRoute.NATIVE_TEXT,
-            DecoderRoute.NATIVE_WEB -> activeEntry = entry
+            DecoderRoute.NATIVE_WEB,
+            DecoderRoute.ARCHIVE -> activeEntry = entry
             DecoderRoute.EXTERNAL_FALLBACK -> {
                 ExternalOpenRouter.open(context, entry.uri, entry.mimeType)
                     .onFailure { fallbackMessage = it.message }
             }
+        }
+    }
+
+    // A file from "Open with" or Share replaces whatever is on screen.
+    LaunchedEffect(incoming) {
+        incoming?.let {
+            browsing = false
+            panoramaEntry = null
+            activeEntry = null
+            hint = it.hint
+            openEntry(it.entry)
         }
     }
 
@@ -177,33 +219,31 @@ private fun UmpProApp(
                 .onFailure { fallbackMessage = it.message }
             Unit
         }
-        when (route) {
+        key(entry.uri) { when (route) {
             DecoderRoute.NATIVE_IMAGE, DecoderRoute.NATIVE_ANIMATED_IMAGE -> {
                 NativeImageViewerScreen(entry = entry, onBack = { activeEntry = null }, onOpenExternal = openExt, onOpenPanorama = { panoramaEntry = entry })
-                return
             }
             DecoderRoute.MEDIA3_VIDEO -> {
                 NativeVideoPlayerScreen(entry = entry, onBack = { activeEntry = null }, onOpenExternal = openExt, onOpenPanorama = { panoramaEntry = entry })
-                return
             }
             DecoderRoute.MEDIA3_AUDIO -> {
                 NativeAudioPlayerScreen(entry = entry, thumbnails = thumbnails, onBack = { activeEntry = null }, onOpenExternal = openExt)
-                return
             }
             DecoderRoute.NATIVE_3D_GLES -> {
                 Native3DViewerScreen(entry = entry, documents = documents, onBack = { activeEntry = null }, onOpenExternal = openExt)
-                return
             }
             DecoderRoute.NATIVE_TEXT -> {
                 NativeTextViewerScreen(entry = entry, documents = documents, onBack = { activeEntry = null }, onOpenExternal = openExt)
-                return
             }
             DecoderRoute.NATIVE_WEB -> {
-                com.victoryukpong.universalmediaplayerpro.media.WebViewerScreen(entry = entry, documents = documents, onBack = { activeEntry = null })
-                return
+                com.victoryukpong.universalmediaplayerpro.media.WebViewerScreen(entry = entry, documents = documents, onBack = { activeEntry = null }, hint = hint.takeIf { incoming?.entry?.uri == entry.uri })
+            }
+            DecoderRoute.ARCHIVE -> {
+                ArchiveScreen(entry = entry, onBack = { activeEntry = null }, onOpenExternal = openExt)
             }
             else -> activeEntry = null
-        }
+        } }
+        if (route != DecoderRoute.EXTERNAL_FALLBACK) return
     }
 
     val primaryTabs = listOf(
@@ -283,7 +323,8 @@ private fun UmpProApp(
                         thumbnails = thumbnails,
                         animatedEnabled = animatedThumbnails,
                         onOpenFile = openEntry,
-                        onOpenFilesTab = { destination = Destination.FILES }
+                        onOpenFilesTab = { destination = Destination.FILES },
+                        tileSize = prefs.tileSize
                     )
                     Destination.VIDEO -> MediaCollectionScreen(
                         collection = MediaCollection.VIDEO,
@@ -292,7 +333,8 @@ private fun UmpProApp(
                         thumbnails = thumbnails,
                         animatedEnabled = animatedThumbnails,
                         onOpenFile = openEntry,
-                        onOpenFilesTab = { destination = Destination.FILES }
+                        onOpenFilesTab = { destination = Destination.FILES },
+                        tileSize = prefs.tileSize
                     )
                     Destination.AUDIO -> MediaCollectionScreen(
                         collection = MediaCollection.AUDIO,
@@ -301,7 +343,8 @@ private fun UmpProApp(
                         thumbnails = thumbnails,
                         animatedEnabled = animatedThumbnails,
                         onOpenFile = openEntry,
-                        onOpenFilesTab = { destination = Destination.FILES }
+                        onOpenFilesTab = { destination = Destination.FILES },
+                        tileSize = prefs.tileSize
                     )
                     Destination.THREE_D -> Native3DViewerScreen(documents = documents)
                     Destination.TOOLS -> ToolsScreen(documents = documents)
@@ -314,7 +357,9 @@ private fun UmpProApp(
                         animatedThumbnails = animatedThumbnails,
                         onThemeModeChange = onThemeModeChange,
                         onDynamicColorChange = onDynamicColorChange,
-                        onAnimatedThumbnailsChange = onAnimatedThumbnailsChange
+                        onAnimatedThumbnailsChange = onAnimatedThumbnailsChange,
+                        clip = clip,
+                        onClipChange = onClipChange
                     )
                 }
             }

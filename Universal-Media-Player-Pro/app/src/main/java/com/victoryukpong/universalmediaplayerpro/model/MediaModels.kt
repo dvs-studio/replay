@@ -33,6 +33,7 @@ enum class DecoderRoute(val label: String) {
     NATIVE_3D_GLES("Native OpenGL ES (C++/NDK)"),
     NATIVE_TEXT("Native Text Viewer"),
     NATIVE_WEB("Built-in web previewer"),
+    ARCHIVE("ZIP preview"),
     EXTERNAL_FALLBACK("External App (ACTION_VIEW)")
 }
 
@@ -46,7 +47,8 @@ enum class SortField(val label: String) {
     NAME("Name"),
     DATE("Date modified"),
     SIZE("Size"),
-    TYPE("Type")
+    TYPE("Type"),
+    CREATED("Date created")
 }
 
 enum class SortOrder(val label: String) {
@@ -92,7 +94,9 @@ data class FileEntry(
     val supportsCopy: Boolean = false,
     val supportsWrite: Boolean = false,
     val supportsThumbnail: Boolean = false,
-    val providerFlags: Int = 0
+    val providerFlags: Int = 0,
+    /** Best known creation time; 0 when the source does not report one. */
+    val createdMs: Long = 0
 ) {
     val extension: String
         get() = displayName.substringAfterLast('.', "").lowercase()

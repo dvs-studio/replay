@@ -13,6 +13,8 @@ import com.victoryukpong.universalmediaplayerpro.media.DecoderRegistry
 import com.victoryukpong.universalmediaplayerpro.model.FileEntry
 import com.victoryukpong.universalmediaplayerpro.model.SourceType
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 
 /**
  * Direct file-system access used once the user has granted "All files access".
@@ -63,6 +65,11 @@ class LocalFileRepository(private val context: Context) {
             ?.filter { showHidden || !it.name.startsWith(".") }
             ?.map(::entryFor)
 
+    /** Many Android file systems do not keep a creation time and report the modified time. */
+    private fun createdTime(file: File): Long = runCatching {
+        Files.readAttributes(file.toPath(), BasicFileAttributes::class.java).creationTime().toMillis()
+    }.getOrDefault(0L)
+
     fun entryFor(file: File): FileEntry {
         val isDirectory = file.isDirectory
         val extension = file.name.substringAfterLast('.', "").lowercase()
@@ -84,7 +91,8 @@ class LocalFileRepository(private val context: Context) {
             supportsDelete = writable,
             supportsMove = writable,
             supportsCopy = file.canRead(),
-            supportsWrite = writable
+            supportsWrite = writable,
+            createdMs = createdTime(file)
         )
     }
 }

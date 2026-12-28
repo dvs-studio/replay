@@ -37,6 +37,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +61,6 @@ import com.victoryukpong.universalmediaplayerpro.media.WaveformExtractor
 import com.victoryukpong.universalmediaplayerpro.model.FileEntry
 import com.victoryukpong.universalmediaplayerpro.model.MediaKind
 import com.victoryukpong.universalmediaplayerpro.storage.FileManagerHelpers
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -286,38 +287,49 @@ private fun StaticBitmapThumb(
     }
 }
 
+/** How long and how smooth moving video tiles are; set from Settings. */
+data class ClipSettings(val seconds: Int = 3, val fps: Int = 8)
+
+val LocalClipSettings = compositionLocalOf { ClipSettings() }
+
 @Composable
 private fun VideoAnimatedThumb(
     entry: FileEntry,
     thumbnails: ThumbnailScheduler,
     modifier: Modifier = Modifier
 ) {
-    var frames by remember(entry.uri) { mutableStateOf<List<Bitmap>>(emptyList()) }
-    var frameIndex by remember(entry.uri) { mutableIntStateOf(0) }
+    val settings = LocalClipSettings.current
+    var clip by remember(entry.uri, settings) { mutableStateOf<Pair<List<Bitmap>, Long>?>(null) }
+    var frameIndex by remember(entry.uri, settings) { mutableIntStateOf(0) }
 
-    DisposableEffect(entry.uri) {
-        val cancel = thumbnails.loadVideoPreviewFrames(entry, targetPx = 192, frameCount = 4) { frames = it }
+    DisposableEffect(entry.uri, settings) {
+        val cancel = thumbnails.loadVideoClip(entry, settings.seconds, settings.fps) { frames, duration ->
+            clip = frames to duration
+        }
         onDispose { cancel() }
     }
 
-    LaunchedEffect(frames.size) {
-        if (frames.size > 1) {
-            while (true) {
-                delay(700L)
-                frameIndex = (frameIndex + 1) % frames.size
+    val current = clip
+    if (current == null) {
+        // A still picture shows at once while the moving preview is prepared.
+        StaticBitmapThumb(entry, thumbnails, Icons.Default.PlayCircle, modifier)
+        return
+    }
+    val (frames, frameDuration) = current
+    LaunchedEffect(current) {
+        var start = -1L
+        while (true) {
+            // Timed by the display clock, so late redraws skip frames instead of slowing down.
+            withFrameMillis { now ->
+                if (start < 0) start = now
+                frameIndex = ((now - start) / frameDuration % frames.size).toInt()
             }
         }
     }
-
-    if (frames.isNotEmpty()) {
-        val current = frames[frameIndex.coerceIn(0, frames.lastIndex)]
-        Image(
-            bitmap = current.asImageBitmap(),
-            contentDescription = entry.displayName,
-            contentScale = ContentScale.Crop,
-            modifier = modifier
-        )
-    } else {
-        Icon(Icons.Default.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
-    }
+    Image(
+        bitmap = frames[frameIndex.coerceIn(0, frames.lastIndex)].asImageBitmap(),
+        contentDescription = entry.displayName,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+    )
 }

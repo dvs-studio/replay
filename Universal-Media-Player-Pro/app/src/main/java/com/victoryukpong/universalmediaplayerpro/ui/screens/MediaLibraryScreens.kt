@@ -53,7 +53,8 @@ fun MediaCollectionScreen(
     thumbnails: ThumbnailScheduler,
     animatedEnabled: Boolean,
     onOpenFile: (FileEntry) -> Unit,
-    onOpenFilesTab: () -> Unit
+    onOpenFilesTab: () -> Unit,
+    tileSize: Int = 138
 ) {
     var accessLevel by remember(collection) { mutableStateOf(mediaStore.accessLevel(collection)) }
     var items by remember(collection) { mutableStateOf<List<FileEntry>>(emptyList()) }
@@ -150,7 +151,7 @@ fun MediaCollectionScreen(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(138.dp),
+                columns = GridCells.Adaptive(tileSize.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
