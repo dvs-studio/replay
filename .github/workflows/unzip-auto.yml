@@ -77,6 +77,10 @@ jobs:
               if parts and (parts[0].lower() in (".git", "incoming", "others") or [p.lower() for p in parts[:2]] == [".github", "workflows"]):
                   raise SystemExit("Manifest target is protected.")
               overwrite = cfg.get("overwrite") is not False
+              # This exact bundle is authorized to update the Quick Model Editor files
+              # under Others/. Other archives remain barred from writing there.
+              allow_others = archive.name.lower().startswith("quick-model-editor-")
+              print(f"Manifest target: {target or '.'}; overwrite={overwrite}; QME Others/ allowance={allow_others}")
               plan, seen = [], set()
               for info in z.infolist():
                   name = info.filename
@@ -90,15 +94,9 @@ jobs:
                   if any(p in ("", ".", "..") for p in rel):
                       raise SystemExit(f"Unsafe archive path: {name}")
                   if name == "path.json": continue
-                  # Repository inventory files under Others/ are intentionally not imported
-                  # from incoming app bundles. The archive's path.json still controls the
-                  # application target and overwrite policy for every eligible file.
-                  if rel[0].lower() == "others":
-                      print(f"Skipping protected Others entry: {name}")
-                      continue
                   dest = parts + rel
                   low = [p.lower() for p in dest]
-                  if low[0] in (".git", "incoming") or low[:2] == [".github", "workflows"]:
+                  if low[0] in (".git", "incoming") or (low[0] == "others" and not allow_others) or low[:2] == [".github", "workflows"]:
                       raise SystemExit(f"Protected destination rejected: {'/'.join(dest)}")
                   key = "/".join(dest).lower()
                   if key in seen: raise SystemExit(f"Duplicate destination: {key}")
@@ -119,6 +117,7 @@ jobs:
                       continue
                   plan.append((out, data))
               for out, data in plan:
+                  print(f"Writing {out.relative_to(root)}")
                   out.parent.mkdir(parents=True, exist_ok=True)
                   tmp = out.with_name(out.name + ".unzip-tmp")
                   tmp.write_bytes(data)
