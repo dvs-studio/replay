@@ -90,9 +90,15 @@ jobs:
                   if any(p in ("", ".", "..") for p in rel):
                       raise SystemExit(f"Unsafe archive path: {name}")
                   if name == "path.json": continue
+                  # Repository inventory files under Others/ are intentionally not imported
+                  # from incoming app bundles. The archive's path.json still controls the
+                  # application target and overwrite policy for every eligible file.
+                  if rel[0].lower() == "others":
+                      print(f"Skipping protected Others entry: {name}")
+                      continue
                   dest = parts + rel
                   low = [p.lower() for p in dest]
-                  if low[0] in (".git", "incoming", "others") or low[:2] == [".github", "workflows"]:
+                  if low[0] in (".git", "incoming") or low[:2] == [".github", "workflows"]:
                       raise SystemExit(f"Protected destination rejected: {'/'.join(dest)}")
                   key = "/".join(dest).lower()
                   if key in seen: raise SystemExit(f"Duplicate destination: {key}")
