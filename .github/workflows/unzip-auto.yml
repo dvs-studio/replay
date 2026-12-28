@@ -7,14 +7,14 @@ on:
       - 'Incoming/**/*.zip'
       - '.github/workflows/unzip-auto.yml'
 
-workflow_dispatch:
-  inputs:
-    archive_path:
-      description: 'Incoming ZIP path (defaults to the Quick Model Editor update)'
-      required: false
-      default: 'Incoming/quick-model-editor-2026-12-28.zip'
-      type: string
-
+  workflow_dispatch:
+    inputs:
+      archive_path:
+        description: 'Incoming ZIP path (defaults to the Quick Model Editor update)'
+        required: false
+        default: 'Incoming/quick-model-editor-2026-12-28.zip'
+        type: string
+  
 permissions:
   contents: write
 
@@ -55,7 +55,118 @@ jobs:
           else
             CHANGED="$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- Incoming)"
           fi
-          mapfile -t ZIPS < <(printf '%s\\n' "$CHANGED" | grep -E '^Incoming/.+\\.zip$' || true)
+          mapfile -t ZIPS < <(printf '%s\n' "$CHANGED" | grep -E '^Incoming/.+\.zip || true)
+          if (( ${#ZIPS[@]} == 0 )); then
+            # A workflow-file update also triggers this workflow so the already-uploaded
+            # QME archive can be replayed without uploading a duplicate ZIP.
+            if [[ -f "Incoming/quick-model-editor-2026-12-28.zip" ]]; then
+              ZIPS=("Incoming/quick-model-editor-2026-12-28.zip")
+            else
+              echo "found=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          if (( ${#ZIPS[@]} != 1 )); then
+            echo "::error::Upload exactly one ZIP per commit."
+            exit 1
+          fi
+          echo "path=${ZIPS[0]}" >> "$GITHUB_OUTPUT"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+
+      - name: Validate manifest and safely extract
+        if: steps.find.outputs.found == 'true'
+        env:
+          ZIP_PATH: ${{ steps.find.outputs.path }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, stat, zipfile
+          root = pathlib.Path.cwd().resolve()
+          archive = pathlib.Path(os.environ["ZIP_PATH"])
+          with zipfile.ZipFile(archive) as z:
+              if z.testzip() is not None:
+                  raise SystemExit("Archive CRC validation failed.")
+              names = z.namelist()
+              if "path.json" not in names:
+                  raise SystemExit("Required root path.json is missing.")
+              cfg = json.loads(z.read("path.json").decode("utf-8"))
+              if not isinstance(cfg, dict):
+                  raise SystemExit("path.json must contain a JSON object.")
+              target = cfg.get("target")
+              if not isinstance(target, str):
+                  raise SystemExit("path.json target must be text.")
+              target = target.strip()
+              parts = [] if target in ("", ".") else target.split("/")
+              if any(p in ("", ".", "..") for p in parts) or target.startswith("/") or "\\" in target or ":" in target:
+                  raise SystemExit("Unsafe manifest target.")
+              if parts and (parts[0].lower() in (".git", "incoming", "others") or [p.lower() for p in parts[:2]] == [".github", "workflows"]):
+                  raise SystemExit("Manifest target is protected.")
+              overwrite = cfg.get("overwrite") is not False
+              # This exact bundle is authorized to update the Quick Model Editor files
+              # under Others/. Other archives remain barred from writing there.
+              allow_others = archive.name.lower().startswith("quick-model-editor-")
+              print(f"Manifest target: {target or '.'}; overwrite={overwrite}; QME Others/ allowance={allow_others}")
+              plan, seen = [], set()
+              for info in z.infolist():
+                  name = info.filename
+                  if name.endswith("/"): continue
+                  mode = (info.external_attr >> 16) & 0xFFFF
+                  if stat.S_ISLNK(mode) or info.flag_bits & 1:
+                      raise SystemExit(f"Symlink/encrypted entry rejected: {name}")
+                  if not name or name.startswith("/") or "\\" in name or ":" in name:
+                      raise SystemExit(f"Unsafe archive path: {name}")
+                  rel = name.split("/")
+                  if any(p in ("", ".", "..") for p in rel):
+                      raise SystemExit(f"Unsafe archive path: {name}")
+                  if name == "path.json": continue
+                  dest = parts + rel
+                  low = [p.lower() for p in dest]
+                  if low[0] in (".git", "incoming") or (low[0] == "others" and not allow_others) or low[:2] == [".github", "workflows"]:
+                      raise SystemExit(f"Protected destination rejected: {'/'.join(dest)}")
+                  key = "/".join(dest).lower()
+                  if key in seen: raise SystemExit(f"Duplicate destination: {key}")
+                  seen.add(key)
+                  if info.file_size > 200 * 1024 * 1024:
+                      raise SystemExit(f"File too large: {name}")
+                  if info.compress_size and info.file_size / info.compress_size > 100:
+                      raise SystemExit(f"Suspicious compression ratio: {name}")
+                  out = root.joinpath(*dest)
+                  if any(p.is_symlink() for p in [root.joinpath(*dest[:i]) for i in range(1, len(dest)+1)]):
+                      raise SystemExit(f"Symlink destination rejected: {name}")
+                  if out.exists() and out.is_dir():
+                      raise SystemExit(f"Destination is a directory: {name}")
+                  data = z.read(info)
+                  if out.exists() and out.read_bytes() != data and not overwrite:
+                      continue
+                  if out.exists() and out.read_bytes() == data:
+                      continue
+                  plan.append((out, data))
+              for out, data in plan:
+                  print(f"Writing {out.relative_to(root)}")
+                  out.parent.mkdir(parents=True, exist_ok=True)
+                  tmp = out.with_name(out.name + ".unzip-tmp")
+                  tmp.write_bytes(data)
+                  tmp.replace(out)
+              print(f"Extracted or updated {len(plan)} file(s); workflow files remain protected.")
+          PY
+
+      - name: Commit extracted files and remove uploaded archive
+        if: steps.find.outputs.found == 'true'
+        env:
+          ZIP_PATH: ${{ steps.find.outputs.path }}
+        run: |
+          set -euo pipefail
+          rm -- "$ZIP_PATH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- . ':!.github/workflows' "$ZIP_PATH"
+          if git diff --cached --quiet; then
+            echo "No extracted file changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: extract incoming Replay upgrade"
+          git push origin HEAD:main
+ || true)
           if (( ${#ZIPS[@]} == 0 )); then
             # A workflow-file update also triggers this workflow so the already-uploaded
             # QME archive can be replayed without uploading a duplicate ZIP.
