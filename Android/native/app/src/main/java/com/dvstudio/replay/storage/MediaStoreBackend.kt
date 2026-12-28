@@ -92,7 +92,7 @@ class MediaStoreBackend(private val context: Context) : StorageBackend {
                         count++
                     }
                 } ?: return@withContext OperationResult.failure("MEDIA_SCAN_FAILED", "Could not query device media library.")
-                OperationResult.success(items)
+                OperationResult.success(items.toList())
             }.getOrElse {
                 OperationResult.failure("MEDIA_SCAN_FAILED", it.message ?: "Media library query failed.")
             }

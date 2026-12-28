@@ -26,4 +26,7 @@ dependencies {
     // used by styles.xml (kept compatible with compileSdk 35).
     implementation("com.google.android.material:material:1.13.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
+    // NativeMediaActivity uses Media3 ExoPlayer and its Android View-based PlayerView.
+    implementation("androidx.media3:media3-exoplayer:1.11.2")
+    implementation("androidx.media3:media3-ui:1.11.2")
 }
