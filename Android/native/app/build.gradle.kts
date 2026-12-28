@@ -22,7 +22,8 @@ android {
 }
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
-    // Supplies the Material Components XML themes referenced by styles.xml.
+    // Supplies the stable Theme.MaterialComponents XML theme and BottomSheet overlay
+    // used by styles.xml (kept compatible with compileSdk 35).
     implementation("com.google.android.material:material:1.13.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
 }
