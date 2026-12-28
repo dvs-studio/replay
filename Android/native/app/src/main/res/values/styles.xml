@@ -1,5 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="AppTheme" parent="Theme.MaterialComponents.NoActionBar">
         <item name="colorPrimary">@color/replay_accent</item>
         <item name="colorOnPrimary">@color/replay_bg</item>
         <item name="colorSecondary">@color/replay_accent</item>
@@ -13,7 +13,7 @@
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
     </style>
 
-    <style name="ReplayBottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+    <style name="ReplayBottomSheet" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
         <item name="android:backgroundDimEnabled">true</item>
     </style>
 </resources>
