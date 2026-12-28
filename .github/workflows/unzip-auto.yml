@@ -55,7 +55,7 @@ jobs:
           else
             CHANGED="$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- Incoming)"
           fi
-          mapfile -t ZIPS < <(printf '%s\n' "$CHANGED" | grep -E '^Incoming/.+\.zip || true)
+          mapfile -t ZIPS < <(printf '%s\n' "$CHANGED" | grep -E '^Incoming/.+\.zip$' || true)
           if (( ${#ZIPS[@]} == 0 )); then
             # A workflow-file update also triggers this workflow so the already-uploaded
             # QME archive can be replayed without uploading a duplicate ZIP.
