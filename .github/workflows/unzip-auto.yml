@@ -5,6 +5,15 @@ on:
     paths:
       - 'Incoming/*.zip'
       - 'Incoming/**/*.zip'
+      - '.github/workflows/unzip-auto.yml'
+
+workflow_dispatch:
+  inputs:
+    archive_path:
+      description: 'Incoming ZIP path (defaults to the Quick Model Editor update)'
+      required: false
+      default: 'Incoming/quick-model-editor-2026-12-28.zip'
+      type: string
 
 permissions:
   contents: write
@@ -23,23 +32,39 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Find the newly uploaded archive
+      - name: Find the archive to extract
         id: find
         env:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ARCHIVE: ${{ inputs.archive_path }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            SELECTED="$INPUT_ARCHIVE"
+            [[ -n "$SELECTED" ]] || SELECTED="Incoming/quick-model-editor-2026-12-28.zip"
+            [[ "$SELECTED" == Incoming/*.zip && -f "$SELECTED" ]] || { echo "::error::Requested Incoming ZIP does not exist."; exit 1; }
+            echo "path=$SELECTED" >> "$GITHUB_OUTPUT"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
             CHANGED="$(git ls-tree -r --name-only "$AFTER" -- Incoming)"
           else
             CHANGED="$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- Incoming)"
           fi
-          mapfile -t ZIPS < <(printf '%s\n' "$CHANGED" | grep -E '^Incoming/.+\.zip$' || true)
+          mapfile -t ZIPS < <(printf '%s\\n' "$CHANGED" | grep -E '^Incoming/.+\\.zip$' || true)
           if (( ${#ZIPS[@]} == 0 )); then
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            # A workflow-file update also triggers this workflow so the already-uploaded
+            # QME archive can be replayed without uploading a duplicate ZIP.
+            if [[ -f "Incoming/quick-model-editor-2026-12-28.zip" ]]; then
+              ZIPS=("Incoming/quick-model-editor-2026-12-28.zip")
+            else
+              echo "found=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
           if (( ${#ZIPS[@]} != 1 )); then
             echo "::error::Upload exactly one ZIP per commit."
@@ -122,7 +147,7 @@ jobs:
                   tmp = out.with_name(out.name + ".unzip-tmp")
                   tmp.write_bytes(data)
                   tmp.replace(out)
-              print(f"Extracted or updated {len(plan)} file(s); Others/ and workflow files were protected.")
+              print(f"Extracted or updated {len(plan)} file(s); workflow files remain protected.")
           PY
 
       - name: Commit extracted files and remove uploaded archive
@@ -134,7 +159,7 @@ jobs:
           rm -- "$ZIP_PATH"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A -- . ':!.github/workflows' ':!Others' ':!others' "$ZIP_PATH"
+          git add -A -- . ':!.github/workflows' "$ZIP_PATH"
           if git diff --cached --quiet; then
             echo "No extracted file changes to commit."
             exit 0
