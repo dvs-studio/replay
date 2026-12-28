@@ -33,6 +33,8 @@ No arbitrary small file-size or model-vertex cap. Use streaming I/O, SAF descrip
 
 ## Current status
 
+**Incoming source refresh (28 December 2026):** The Quick Model Editor bundle was applied first, followed by the UMP Pro bundle. The UMP Pro archive's `path.json` specified repository-root target and overwrite enabled; 54 mapped files under `Universal-Media-Player-Pro/` were added or updated. A new Android CI run is required to verify this refreshed source; the earlier passing run does not verify this revision.
+
 **CI verification (22 December 2026):** UMP Pro Android workflow run [#15](https://github.com/dvs-studio/replay/actions/runs/50956029949) passed validation, tests, lint, Release signing and signature verification; its random-signed APK artifact is available from the run page until 5 January 2027. This verifies the current Android source builds, but does not make the product feature-complete or replace emulator/device acceptance.
 
 
