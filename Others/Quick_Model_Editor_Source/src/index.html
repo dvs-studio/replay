@@ -8834,7 +8834,9 @@ async function rowData(mi,row){
  return current(mi,row);
 }
 async function setRow(mi,row,data){
- state.made.delete(mi+':'+row);
+ const sharedSlot=row==='roughness'||row==='metallic'?'mr':row;
+ const affectedMaterials=row==='height'?[mi]:[...new Set([mi,...sharers(mi,sharedSlot).map(x=>x[0])])];
+ for(const m of affectedMaterials)state.made.delete(m+':'+row);
  if(row==='height'){if(data)state.height.set(mi,data);else state.height.delete(mi);return;}
  if(row==='roughness'||row==='metallic'){
   if(data){await writeChannel(mi,row,drawn(await decode(data)));return;}
