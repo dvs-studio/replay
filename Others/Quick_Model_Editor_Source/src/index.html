@@ -30,7 +30,7 @@ main{position:relative;min-width:0;min-height:0}#canvas{position:absolute;inset:
 </style></head>
 <body><header><div class="brand">QUICK <em>MODEL</em> EDITOR</div><div class="right">Victory Ukpong · Material &amp; PBR Studio</div></header>
 <aside>
-<section class="panel"><h2>Model</h2><div id="drop">Drop a GLB or FBX here, or tap to open</div><input id="modelInput" type="file" accept=".glb,.fbx" hidden><div class="row"><button id="otherFiles">Inspect other mesh files</button><input id="otherInput" type="file" multiple accept=".obj,.mtl,.stl,.ply,.dae,.3ds,.gltf,.blend" hidden></div><div id="fileMeta" class="note">No model loaded. The original file is never overwritten.</div><div id="fbxNotice" class="note warn" hidden>FBX editing is performed in QME and converted to GLB for delivery. FBX export is intentionally unavailable.</div><div id="assetGallery" class="note"></div></section>
+<section class="panel"><h2>Model</h2><div id="drop">Drop a GLB or FBX here, or tap to open</div><input id="modelInput" type="file" accept=".glb,.fbx" hidden><div class="row"><button id="otherFiles">Inspect other mesh files</button><input id="otherInput" type="file" webkitdirectory multiple accept=".obj,.mtl,.stl,.ply,.dae,.3ds,.gltf,.blend" hidden></div><div id="fileMeta" class="note">No model loaded. The original file is never overwritten.</div><div id="fbxNotice" class="note warn" hidden>FBX editing is performed in QME and converted to GLB for delivery. FBX export is intentionally unavailable.</div><div id="assetGallery" class="note"></div></section>
 <div id="studio" hidden>
 <section class="panel"><h2>PBR Studio</h2><select id="material" class="wide" aria-label="Material"></select>
 <div class="row"><button id="genAll" class="primary">Generate missing maps</button></div>
@@ -9223,8 +9223,8 @@ function regenerate(changedKey){
   if(rows.length)task("Updating generated maps…",async()=>{commit();for(const r of rows)await generate(mi,r);await refresh();status("Updated "+rows.join(", ")+" maps for "+matName(mi)+".");});
  }
 function clearSession(){
- disposeRoot();Object.assign(state,{file:null,bytes:null,glb:null,fbx:false,material:0,undo:[],redo:[]});for(const m of [state.over,state.height,state.made,state.pack,state.orig,state.genProfiles,state.invertProfiles])m.clear();
- drawToken++;$('#maps').replaceChildren();$('#studio').hidden=true;$('#fbxNotice').hidden=true;$('#fileMeta').textContent='No model loaded. The original file is never overwritten.';
+ disposeRoot();Object.assign(state,{file:null,bytes:null,glb:null,fbx:false,fbxMaterials:[],fbxTextureNames:[],fbxReplacements:new Map(),material:0,undo:[],redo:[]});for(const m of [state.over,state.height,state.made,state.pack,state.orig,state.genProfiles,state.invertProfiles])m.clear();
+ drawToken++;$('#maps').replaceChildren();$('#studio').hidden=true;$('#fbxTools').hidden=true;$('#fbxNotice').hidden=true;$('#fbxMaterialRows').replaceChildren();$('#assetGallery').replaceChildren();$('#fileMeta').textContent='No model loaded. The original file is never overwritten.';
 }
 const unsaved=()=>!!state.glb&&(state.over.size>0||state.height.size>0||packedChanged());
 async function openFile(file){
@@ -9238,7 +9238,7 @@ async function openFile(file){
  materials().forEach((m,i)=>{const s=m.extras?.qmePackedPbr;if(s)state.pack.set(i,{mode:s.type==='orm'||s.type==='mrs'?s.type:'separate',metal:s.metallicInfluence??100,rough:s.roughnessInfluence??100,ao:s.occlusionInfluence??100,specular:s.specularInfluence??100});});
  status('Loading model…');await loadPreview();
  $('#fileMeta').textContent=file.name+' · '+formatBytes(file.size);$('#fbxNotice').hidden=!isFbx;$('#fbxTools').hidden=!isFbx;
- if(isFbx){state.fbxTextureNames=scanFbxTextureNames(bytes);$('#studio').hidden=true;status('FBX loaded · '+state.fbxMaterials.length+' material slots. Replace missing textures or bake a UV rebuild guide, then convert to GLB.');return;}
+ if(isFbx){state.fbxTextureNames=scanFbxTextureNames(bytes);$('#studio').hidden=true;renderFbxMaterials();status('FBX loaded · '+state.fbxMaterials.length+' material slots. Replace missing textures or bake a UV rebuild guide, then convert to GLB.');return;}
  if(!materials().length){status('This GLB has no materials to edit.');return;}
  $('#material').replaceChildren(...materials().map((_,i)=>new Option(matName(i),i)));
  $('#studio').hidden=false;await refresh();status('GLB loaded. Geometry, skins and animation stay untouched.');
@@ -9263,8 +9263,8 @@ function renderFbxMaterials(){
   const x=thumb.getContext('2d');x.drawImage(fbxChecker(i),0,0,64,64);
   const body=document.createElement('div'),name=document.createElement('b'),small=document.createElement('small'),btn=document.createElement('button');
   name.textContent=rec.name;small.textContent=(rec.material.userData.qmeFallback?'Missing texture · checkerboard fallback':'Texture assigned')+' · '+(rec.material.map?.name||'texture slot');
-  btn.textContent='Replace texture';btn.onclick=()=>{window.qmeFbxSwap=i;$('#fbxTextureInput').click();};
-  body.append(name,small,btn);row.append(thumb,body);box.append(row);
+  const select=document.createElement('select');select.innerHTML='<option value="map">Albedo / Base colour</option><option value="normalMap">Normal</option><option value="bumpMap">Bump</option><option value="displacementMap">Displacement</option><option value="roughnessMap">Roughness</option><option value="metalnessMap">Metallic</option>';select.value=rec.slot||'map';select.onchange=()=>{rec.slot=select.value;};btn.textContent='Replace selected slot';btn.onclick=()=>{window.qmeFbxSwap=i;$('#fbxTextureInput').click();};
+  body.append(name,small,select,btn);row.append(thumb,body);box.append(row);
  });
  if(state.fbxTextureNames.length){const p=document.createElement('p');p.textContent='Texture names referenced in FBX: '+state.fbxTextureNames.join(' · ');box.append(p);}
 }
@@ -9283,10 +9283,10 @@ function bakeFbxUvGuide(){
  x.fillStyle='#fff';x.font='24px sans-serif';x.fillText('QME FBX UV REBUILD GUIDE · shaded regions identify material slots',24,34);return c;
 }
 function buildFbxGlb(){
- const binParts=[],views=[],accessors=[],meshes=[],nodes=[],materialsOut=[],matIndex=new Map();let offset=0;
+ const binParts=[],views=[],accessors=[],meshes=[],nodes=[],materialsOut=[],images=[],textures=[],matIndex=new Map();let offset=0;
  const add=(typed,target)=>{const bytes=new Uint8Array(typed.buffer,typed.byteOffset,typed.byteLength),pad=(4-offset%4)%4;if(pad){binParts.push(new Uint8Array(pad));offset+=pad;}const at=offset;binParts.push(bytes.slice());offset+=bytes.length;const vi=views.length;views.push({buffer:0,byteOffset:at,byteLength:bytes.length,...(target?{target}:{})});return vi;};
  const accessor=(arr,type,component,min,max,target)=>{const vi=add(arr,target),count=arr.length/({SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[type]);const ai=accessors.length;accessors.push({bufferView:vi,componentType:component,count,type,...(min?{min}:{}),...(max?{max}:{})});return ai;};
- const materialFor=m=>{if(matIndex.has(m))return matIndex.get(m);const i=materialsOut.length;materialsOut.push({name:m?.name||'FBX Material '+(i+1),pbrMetallicRoughness:{baseColorFactor:[m?.color?.r??1,m?.color?.g??1,m?.color?.b??1,m?.opacity??1],metallicFactor:m?.metalness??0,roughnessFactor:m?.roughness??1},doubleSided:!!m?.side});matIndex.set(m,i);return i;};
+ const materialFor=m=>{if(matIndex.has(m))return matIndex.get(m);const i=materialsOut.length,pbr={baseColorFactor:[m?.color?.r??1,m?.color?.g??1,m?.color?.b??1,m?.opacity??1],metallicFactor:m?.metalness??0,roughnessFactor:m?.roughness??1};const image=m?.map?.image;if(image){try{const c=document.createElement('canvas');c.width=image.naturalWidth||image.videoWidth||image.width;c.height=image.naturalHeight||image.videoHeight||image.height;const x=c.getContext('2d');x.drawImage(image,0,0,c.width,c.height);const b64=c.toDataURL('image/png').split(',')[1],raw=atob(b64),data=new Uint8Array(raw.length);for(let z=0;z<raw.length;z++)data[z]=raw.charCodeAt(z);const vi=add(data);const ii=images.length;images.push({bufferView:vi,mimeType:'image/png',name:(m.name||'FBX')+'_baseColor'});const ti=textures.length;textures.push({sampler:0,source:ii});pbr.baseColorTexture={index:ti};}catch(e){console.warn('Texture skipped during FBX conversion',e);}}materialsOut.push({name:m?.name||'FBX Material '+(i+1),pbrMetallicRoughness:pbr,doubleSided:!!m?.side,extras:{qmeFbxBumpScale:m?.bumpScale??null,qmeFbxDisplacementScale:m?.displacementScale??null,qmeFbxHasBump:!!m?.bumpMap,qmeFbxHasDisplacement:!!m?.displacementMap}});matIndex.set(m,i);return i;};
  root.updateMatrixWorld(true);
  root.traverse(o=>{if(!o.isMesh||!o.geometry?.attributes?.position)return;const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);const pos=g.attributes.position,norm=g.attributes.normal,uv=g.attributes.uv;if(!uv)throw Error('FBX-to-GLB conversion stopped: a mesh has no UV coordinates. Bake or unwrap UVs before conversion.');const p=new Float32Array(pos.array),n=norm?new Float32Array(norm.array):null,u=new Float32Array(uv.array);let pmin=[Infinity,Infinity,Infinity],pmax=[-Infinity,-Infinity,-Infinity];for(let i=0;i<p.length;i+=3)for(let k=0;k<3;k++){pmin[k]=Math.min(pmin[k],p[i+k]);pmax[k]=Math.max(pmax[k],p[i+k]);}
   const attrs={POSITION:accessor(p,'VEC3',5126,pmin,pmax,34962),TEXCOORD_0:accessor(u,'VEC2',5126,null,null,34962)};if(n)attrs.NORMAL=accessor(n,'VEC3',5126,null,null,34962);
@@ -9297,7 +9297,7 @@ function buildFbxGlb(){
  });
  if(!meshes.length)throw Error('No exportable FBX meshes were found.');
  const total=offset,bin=new Uint8Array(total);let at=0;for(const b of binParts){bin.set(b,at);at+=b.length;}
- const json={asset:{version:'2.0',generator:'Quick Model Editor FBX converter'},scene:0,scenes:[{nodes:nodes.map((_,i)=>i)}],nodes,meshes,materials:materialsOut,buffers:[{byteLength:bin.length}],bufferViews:views,accessors};
+ const json={asset:{version:'2.0',generator:'Quick Model Editor FBX converter'},scene:0,scenes:[{nodes:nodes.map((_,i)=>i)}],nodes,meshes,materials:materialsOut,buffers:[{byteLength:bin.length}],bufferViews:views,accessors,...(images.length?{images,textures,samplers:[{magFilter:9729,minFilter:9987,wrapS:10497,wrapT:10497}]}:{})};
  return writeGLB(json,bin,[]);
 }
 async function inspectOtherFiles(files){
@@ -9350,7 +9350,7 @@ function wire(){
  $('#clear').onclick=()=>{if(confirm('Clear the current model and all edits from memory?')){clearSession();status('Session cleared.');}};
  $('#otherFiles').onclick=()=>$('#otherInput').click();
  $('#otherInput').onchange=async e=>{const files=[...e.target.files];e.target.value='';await inspectOtherFiles(files);};
- $('#fbxTextureInput').onchange=async e=>{const f=e.target.files[0];e.target.value='';const mi=window.qmeFbxSwap;if(!f||mi==null)return;const rec=state.fbxMaterials[mi];const img=await createImageBitmap(f);const tex=new THREE.Texture(img);tex.flipY=false;tex.encoding=THREE.sRGBEncoding;tex.needsUpdate=true;rec.material.map=tex;rec.material.needsUpdate=true;rec.material.userData.qmeFallback=false;state.fbxReplacements.set(mi,{file:f,texture:tex});renderFbxMaterials();status('External texture assigned to '+rec.name+'.');};
+ $('#fbxTextureInput').onchange=async e=>{const f=e.target.files[0];e.target.value='';const mi=window.qmeFbxSwap;if(!f||mi==null)return;const rec=state.fbxMaterials[mi];const img=await createImageBitmap(f);const tex=new THREE.Texture(img);tex.flipY=false;tex.encoding=rec.slot==='map'?THREE.sRGBEncoding:THREE.LinearEncoding;tex.needsUpdate=true;rec.material[rec.slot]=tex;if(rec.slot==='bumpMap')rec.material.bumpScale=.04;if(rec.slot==='displacementMap')rec.material.displacementScale=.02;rec.material.needsUpdate=true;if(rec.slot==='map')rec.material.userData.qmeFallback=false;state.fbxReplacements.set(mi+':'+rec.slot,{file:f,texture:tex});renderFbxMaterials();status('External texture assigned to '+rec.name+'.');};
  $('#fbxUvBake').onclick=()=>task('Baking FBX UV rebuild guide…',async()=>{const c=bakeFbxUvGuide();const blob=await new Promise(r=>c.toBlob(r,'image/png'));download(blob,state.file.name.replace(/\.fbx$/i,'_UV_AI_rebuild_guide.png'));status('UV rebuild guide baked. Feed this atlas to your image-generation workflow as the UV layout/base.');});
  $('#fbxToGlb').onclick=()=>task('Converting FBX to GLB…',async()=>{const bytes=buildFbxGlb();download(new Blob([bytes],{type:'model/gltf-binary'}),state.file.name.replace(/\.fbx$/i,'_converted.glb'));status('FBX converted to GLB. Static geometry, UVs and supported base-colour materials were packaged; inspect the conversion report before production use.');});
  $("#viewMode").onchange=()=>{renderGeneratorControls();applyView().catch(fail);const mapRow=({base:"base",normal:"normal",rough:"roughness",metal:"metallic",occlusion:"occlusion",height:"height"})[$("#viewMode").value];if(mapRow){const prefix=mapRow==="base"?"base colour":mapRow;const card=[...$("#maps").children].find(c=>c.querySelector("b")?.textContent.toLowerCase().startsWith(prefix));card?.scrollIntoView({block:"nearest",behavior:"smooth"});}};$("#lightAngle").oninput=setLight;
