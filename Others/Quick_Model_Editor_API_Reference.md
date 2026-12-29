@@ -46,3 +46,14 @@ Edit Tile workspace, `.ssmat` projects, perspective pins, layer painting and clo
 ## Verification (2026-12-28)
 
 Headless Chromium with software WebGL and the Khronos glTF Validator, on generated test GLBs and Trees.glb: unchanged export identical, accessors and meshes unchanged after edits, generate, swap, slot exchange, undo/redo, reopen, ORM merge, shared atlas, phone width. Not tested: FBX, Blender re-import, real phone or GPU.
+
+
+## FBX workflows and metadata-only mesh gallery (2026-12-30)
+
+- FBX is loaded for direct in-app preview and material texture replacement. QME does not offer FBX export/save.
+- Missing/unresolved FBX texture references receive material-slot-specific grayscale checkerboards so adjacent slots remain visually distinguishable. Texture names found in the FBX byte stream are listed as hints; they are not guaranteed to be a complete dependency inventory.
+- Each FBX material has a replacement slot selector for Albedo/Base colour, Normal, Bump, Displacement, Roughness and Metallic. Bump and displacement are applied to the live Three.js FBX material preview; displacement depends on the mesh's tessellation and may not resemble a final offline render.
+- The FBX UV rebuild guide is a 2048×2048 UV-island atlas with material-slot brightness separation. It is a reconstruction template for an external AI texture-generation workflow, not an automatic AI generation or texture rebake.
+- FBX → GLB creates a separate GLB file. The current converter writes static mesh geometry, normals, UV0, material groups, base colour factors and available base-colour images. It does not claim to preserve animation, skinning, morph targets or FBX-specific bump/displacement semantics. Those require downstream validation; bump/displacement are retained as QME metadata hints, not standard glTF channels.
+- Other mesh formats are inspected only. The gallery reports file names, relative paths when a folder is selected, and texture-reference names extracted from readable format content. It does not render those formats or preview their textures.
+- Verification in this update: JavaScript syntax parsing passed using new Function on the final inline application script. No browser/WebGL FBX fixture, external texture resolution, UV-guide visual acceptance, or converted-GLB validator round trip was run.
