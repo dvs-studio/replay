@@ -8897,7 +8897,7 @@ function pad(rgba,mask,w,h,steps){
   front=next;
  }
 }
-function profileFor(mi){if(!state.genProfiles.has(mi))state.genProfiles.set(mi,{...gen});return state.genProfiles.get(mi);}
+function profileFor(mi){if(!state.genProfiles.has(mi))state.genProfiles.set(mi,Object.fromEntries(GEN.map(g=>[g[0],g[4]])));return state.genProfiles.get(mi);}
 function saveGenProfile(mi){state.genProfiles.set(mi,{...gen});state.invertProfiles.set(mi,$("#invertHeight").checked);}
 function loadGenProfile(mi){Object.assign(gen,profileFor(mi));$("#invertHeight").checked=state.invertProfiles.get(mi)??false;}
 let genCache=null;
