@@ -1,6 +1,6 @@
 # Others/ — Project Inventory and Development Status
 
-Last updated: 2026-12-27.
+Last updated: 2026-12-29.
 
 ## Active independent projects
 
@@ -31,6 +31,10 @@ Last updated: 2026-12-27.
 - Native PBR Studio: per-material slots, swap from file or between slots, generate missing maps along the UV layout, packed ORM/MRS, specular-glossiness colour textures, verified GLB export.
 - FBX is preview only. Height is a PNG export, not a GLB slot. FBX patching and format conversion are not implemented.
 - See Quick_Model_Editor_API_Reference.md for tests run and not run.
+
+## QME Pro compulsory requirement
+
+QME Pro is not complete unless users can inspect and preview the textures embedded in a model, replace a built-in/generated texture, see that replacement on the model, and preserve it in the exported/reopened GLB. The unique procedural PBR generation algorithm must remain available: a swapped image is detached from automatic regeneration, while its generator recipe/settings remain available for an explicit Generate action. Generator controls must be material-specific and focused on the selected PBR preview mode. The 2026-12-29 source-level implementation is committed; runtime acceptance testing is still outstanding.
 
 ## Boundaries
 - MotionBridge and PLY remain independent applications.
