@@ -1,3 +1,5 @@
+> 2026-12-28: PBR Studio is now native; see ../Quick_Model_Editor_API_Reference.md. Text below that mentions an embedded PBR document is out of date.
+
 # Quick Model Editor — source project
 
 This project builds the offline standalone application at ../Quick_Model_Editor.html.

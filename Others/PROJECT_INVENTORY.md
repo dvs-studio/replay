@@ -27,15 +27,13 @@ Last updated: 2026-12-27.
 
 ## Quick Model Editor
 
-- Canonical source: Quick_Model_Editor_Source/src/index.html.
-- Standalone release: Quick_Model_Editor.html.
-- Source and standalone were synchronized on main after the 2026-12-27 PBR/packed-map updates.
-- Implemented: GLB core material-slot discovery; PNG/JPEG replacement; live preview; Keep/Restore; undo/redo; verified image-byte export; PBR Studio source texture transfer; transient imported-model preview in PBR Studio; matching-slot Base Color/Normal/Metallic/Roughness routing; packed ORM/MRS channel merge; export-time channel influence baking and qmePackedPbr metadata restore.
-- FBX is preview-only. External URI images/buffers are blocked. Height/displacement attachment, automatic missing-slot creation, MRS specular shading, binary FBX patching/export, ASCII FBX conversion and GLB/FBX conversion remain unimplemented.
-- Validation on 2026-12-27: QME and embedded PBR JavaScript syntax parsing and static bridge-marker audit passed. Browser/GPU interaction, representative GLB byte-preservation fixtures, Khronos Validator and Blender reopen acceptance remain outstanding.
+- Source: Quick_Model_Editor_Source/src/index.html. Release: Quick_Model_Editor.html (identical).
+- Native PBR Studio: per-material slots, swap from file or between slots, generate missing maps along the UV layout, packed ORM/MRS, specular-glossiness colour textures, verified GLB export.
+- FBX is preview only. Height is a PNG export, not a GLB slot. FBX patching and format conversion are not implemented.
+- See Quick_Model_Editor_API_Reference.md for tests run and not run.
 
 ## Boundaries
 - MotionBridge and PLY remain independent applications.
-- Quick Model Editor is independent and must not modify Seamless-Cam's standalone source or the PLY Converter, except for its deliberately embedded PBR Studio bridge payload.
+- Quick Model Editor is independent and must not modify Seamless-Cam's standalone source or the PLY Converter.
 - Universal Media Player Pro remains exclusively assigned to Claude and is out of scope.
 - Work directly on `main`; no persistent feature branches.

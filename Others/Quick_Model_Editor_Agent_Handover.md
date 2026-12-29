@@ -22,6 +22,10 @@ Use the full github.com links above when referring to these files. Do not substi
 
 The current task explicitly authorizes QME work in the two QME HTML files and their directly related QME documentation under Others/, plus the root agentic handover's generic HTML preview convention. This is not blanket authorization to edit MotionBridge, the PLY Converter, UMP Pro, or unrelated files under Others/.
 
+## Rebuild — 2026-12-28 (current; supersedes the sections below about the embedded PBR iframe and its bridge)
+
+The embedded Seamless Studio never received the model or texture: it checked `window.name`, which setting `iframe.name` after creation does not change. It was removed and replaced by a native PBR Studio panel. Details and test evidence: `Quick_Model_Editor_API_Reference.md`.
+
 ## Implementation update — 2026-12-27
 
 - Replaced the stale embedded PBR payload with a copy sourced from the current Seamless-Cam PBR standalone HTML. The Seamless-Cam repository itself was not modified; QME maintains its own embedded bridged copy.
