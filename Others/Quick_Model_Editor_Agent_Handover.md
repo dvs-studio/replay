@@ -50,6 +50,11 @@ This is compulsory for QME Pro and must remain in the acceptance criteria. QME P
 - Generator slider changes now regenerate only the still-generated maps that depend on that slider, not every generated map.
 - The existing Swap operation replaces the actual embedded GLB material map. `setRow()` removes the generated-state marker, so the imported replacement is no longer overwritten by subsequent slider changes. The generator recipe and that material's settings remain available; Generate explicitly reruns the algorithm.
 - Source and standalone were synchronized and verified byte-identical after the change.
+Latest main commits for this change:
+- Standalone: `66e613ad4613eb9d6ebf45553d525ad6b7de46f1`
+- Canonical source sync: `80f1ebe1b0bfa21f53a56b4d46d4d03998ad32be`
+- Both files have identical Git blob SHA: `a3a0ca24da4337e676813037b926e69bdf1788cf`.
+
 - Runtime browser, picker, visual preview, GLB export/reopen and mobile acceptance tests remain outstanding; do not describe them as passed.
 
 ## Main-branch commits
