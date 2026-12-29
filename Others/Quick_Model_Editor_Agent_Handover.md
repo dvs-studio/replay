@@ -134,3 +134,17 @@ QME retains an adapted, bridged PBR bundle embedded in `PBR_STUDIO_B64` and open
 The canonical source and standalone release expose `window.QME_SEAMLESS_PBR_PLUGIN_API` (descriptor version `1.0.0`, protocol version `1`). It identifies the source repository, pinned commit, submodule/source paths, offline iframe runtime, supported message names, and a read-only `getStatus()` function. The message schemas and source-sync workflow are documented in `Quick_Model_Editor_API_Reference.md` and `Quick_Model_Editor_Source/SEAMLESS_CAM_PLUGIN_API.md`.
 
 To fetch the source with a fresh QME checkout, use `git clone --recurse-submodules https://github.com/dvs-studio/replay.git`. The new submodule pointer does not automatically update the embedded PBR bundle; upstream changes must be reviewed, bridged and rebuilt explicitly. Do not modify `dvs-studio/seamless-cam` as part of a QME-only update.
+
+
+## FBX direct editing, UV reconstruction and GLB conversion (2026-12-30)
+
+Current source-level implementation in Others/Quick_Model_Editor_Source/src/index.html, mirrored byte-for-byte to Others/Quick_Model_Editor.html:
+
+1. Direct FBX preview remains available. FBX editing is in-app only; there is deliberately no FBX save/export control.
+2. Missing/unresolved FBX base-colour texture slots receive grayscale checkerboard fallbacks whose brightness varies by material slot. The FBX byte stream is scanned for common image filename extensions and discovered names are displayed as recovery hints.
+3. Per-material texture replacement offers Base colour, Normal, Bump, Displacement, Roughness and Metallic destinations. Bump/displacement are attached to the live Three.js FBX material for preview.
+4. The FBX UV rebuild guide exports a 2048px UV-island atlas, with material-slot brightness separation, for use as a base/reference in an external AI texture reconstruction workflow.
+5. FBX → GLB creates a separate GLB. The present converter handles static geometry, normals, UV0, material groups, base-colour factors and available base-colour images. It does not yet guarantee preservation of animation, skinning, morph targets, FBX bump/displacement semantics or all FBX material properties. QME does not write back to FBX.
+6. Other mesh formats are metadata-only: a folder/file gallery lists names, relative paths where available, and texture names extracted from readable format data. No 3D preview is generated for these formats.
+
+Validation: final inline application JavaScript passed syntax parsing. Runtime FBX fixture testing, external texture replacement, UV guide inspection, GLB conversion validation and browser/WebGL testing remain outstanding. Do not report those runtime checks as passed.
