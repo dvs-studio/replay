@@ -1,6 +1,6 @@
 # Quick Model Editor — Agent Handover
 
-Last updated: 2026-12-27.
+Last updated: 2026-12-29.
 
 ## Repository ownership, authority and direct locations
 
@@ -37,6 +37,20 @@ The embedded Seamless Studio never received the model or texture: it checked `wi
 - Packed influence sliders affect live preview material factors and are baked into the packed image during GLB or texture export. Neutral values are ORM AO=255, roughness=255, metallic=0; MRS metallic=0, roughness=255, specular=0. Settings are written into material extras as qmePackedPbr and restored when the edited GLB is reopened. If one packed image is shared by materials with conflicting influence settings, export is blocked with an explanatory error rather than baking ambiguous values.
 - The PBR frame remains memory-only in embedded mode; it does not read or write its independent localStorage/IndexedDB recovery drafts.
 - The original QME UI layout was retained; no redesign pass was included.
+
+## Mandatory QME Pro product requirement — embedded texture visibility and replacement
+
+This is compulsory for QME Pro and must remain in the acceptance criteria. QME Pro must expose the textures embedded in the loaded model, let users preview and replace them, and preserve the original procedural PBR generator. Replacing a generated texture must detach the replacement from automatic regeneration without deleting or changing the generator algorithm; the user can explicitly run Generate again to recreate the procedural map. Generator settings must be material-specific, and the visible slider group must follow the active material and selected PBR preview map. The exported/reopened GLB must contain the replacement. Do not mark QME Pro complete if any of these behaviors are missing.
+
+## Implementation update — 2026-12-29: generated texture replacement and focused PBR controls
+
+- Kept the native UV-aware generation algorithms intact.
+- Added material-specific generator profiles, including invert-height state.
+- Selecting a PBR preview map (Normal, Roughness, Metallic, Occlusion, Height) focuses its relevant sliders; Material view shows the complete generator controls. The relevant map card is brought into view.
+- Generator slider changes now regenerate only the still-generated maps that depend on that slider, not every generated map.
+- The existing Swap operation replaces the actual embedded GLB material map. `setRow()` removes the generated-state marker, so the imported replacement is no longer overwritten by subsequent slider changes. The generator recipe and that material's settings remain available; Generate explicitly reruns the algorithm.
+- Source and standalone were synchronized and verified byte-identical after the change.
+- Runtime browser, picker, visual preview, GLB export/reopen and mobile acceptance tests remain outstanding; do not describe them as passed.
 
 ## Main-branch commits
 
