@@ -18,6 +18,23 @@ PBR Studio is a panel of the editor itself and works on the loaded model. There 
 - Roughness is channel G and metallic channel B of the packed image (R when the material is marked MRS). Occlusion writes only R when it shares that image.
 - Generator: UV-island mask, mask-weighted blurs, broad brightness discarded as lighting, glTF (+Y) normals, 12 px edge padding, working size up to 2048.
 
+## Mandatory QME Pro requirement
+
+QME Pro must provide direct visibility of the model's embedded material textures and the ability to replace any supported embedded texture without losing QME's procedural generator. This is a release-blocking requirement, not an optional enhancement:
+
+- Users must be able to inspect each material's embedded texture slots and preview the selected map on the model.
+- Users must be able to replace a generated or original embedded map from an image file or another compatible slot, then see the replacement on the model and in the exported GLB.
+- Replacing a generated map must detach that map from automatic regeneration while preserving the generator algorithm and the material's generator settings. The replacement remains intact when other generator sliders move; pressing Generate explicitly runs the original algorithm again.
+- Generator values (including invert-height) are stored per material. Switching material restores that material's values.
+- Selecting Normal, Roughness, Metallic, Occlusion or Height preview focuses the relevant generator sliders; returning to Material view restores the complete generator control set. The visible controls must follow the currently selected material and map preview.
+- Acceptance test: generate a map, replace it with a different image, change an unrelated generator slider, switch materials and preview modes, export and reopen the GLB. The replacement must remain embedded and unchanged; explicitly selecting Generate must then recreate it with the preserved algorithm/settings.
+
+## Generator and replacement behavior (2026-12-29)
+
+The standalone and canonical source now implement per-material generator profiles and preview-mode-focused controls. A generated map replacement clears the generated-state marker through `setRow()` while leaving the procedural functions and per-material parameter profile intact. Only maps still marked as generated are regenerated when their controlling slider changes. Slider-to-map dependencies are scoped: detail/shape affect height, normal and occlusion; normal strength affects normal; AO strength affects occlusion; roughness controls affect roughness; metallic controls affect metallic. The selected preview mode scrolls the corresponding map card into view.
+
+This is source-level implementation. Browser/WebGL interaction, actual texture-picker replacement, GLB export/reopen and visual mobile testing still need independent runtime acceptance testing.
+
 ## Plug-in descriptor
 
 `window.QME_SEAMLESS_PBR_PLUGIN_API` (version 2.0.0, runtime mode `native`) exposes `getStatus()`: model, format, material, changedSlots, busy. Seamless-Cam is reference only; no code is loaded from it.
