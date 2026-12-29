@@ -36,7 +36,7 @@ main{position:relative;min-width:0;min-height:0}#canvas{position:absolute;inset:
 <div class="row"><button id="genAll" class="primary">Generate missing maps</button></div>
 <div class="row"><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button></div>
 <div id="uvNote" class="note"></div><div id="maps"></div><input id="mapInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></section>
-<details class="panel"><summary>Generator settings</summary><div id="genControls"></div><label class="check"><input type="checkbox" id="invertHeight"> Invert depth (dark areas stick out)</label><div class="note">Sliders update maps you generated. Swapped and original maps are left alone.</div></details>
+<details class="panel"><summary>Generator settings</summary><div id="genControls"></div><label class="check"><input type="checkbox" id="invertHeight"> Invert depth (dark areas stick out)</label><div id="genModeNote" class="note">Generator controls follow the selected material and preview map. Swapping a generated map replaces the embedded image while preserving the generator recipe; the replacement stays locked until you explicitly Generate again.</div></details>
 <details class="panel"><summary>Base colour adjust</summary><div id="adjControls"></div><div class="row"><button id="adjApply">Apply to base colour</button></div></details>
 <details class="panel"><summary>Packed map type</summary><select id="packMode" class="wide"><option value="separate">Separate maps</option><option value="orm">ORM · R occlusion / G roughness / B metallic</option><option value="mrs">MRS · R metallic / G roughness / B specular</option></select><div id="packControls"></div><div class="note">Influence sliders preview live and are baked into the image on export. MRS specular is kept but not shaded.</div></details>
 <section class="panel"><h2>Export</h2><button id="export" class="primary wide">⇩ Export edited GLB</button><div class="row"><button id="exportTextures">Export changed textures</button><button id="clear" class="danger">Clear session</button></div></section>
@@ -8729,7 +8729,7 @@ const rowApplies=(mi,row)=>isSG(state.glb.json,mi)?!['roughness','metallic','mr'
 const GEN=[['detail','Fine detail',0,2,1],['shape','Large shapes',0,2,1],['normalStrength','Normal strength',0,10,3],['aoStrength','Occlusion strength',0,2,1],['roughBase','Roughness level',0,1,.65],['roughVar','Roughness variation',-2,2,.6],['metalAmount','Metallic amount',0,1,0],['metalBright','Metal brightness threshold',0,1,.55]];
 const ADJ=[['brightness','Brightness',-1,1,0],['contrast','Contrast',0,2,1],['saturation','Saturation',0,2,1]];
 const GENERATABLE=['normal','roughness','metallic','occlusion','height'];
-const state={file:null,bytes:null,glb:null,fbx:false,over:new Map(),height:new Map(),made:new Map(),undo:[],redo:[],pack:new Map(),material:0,orig:new Map()};
+const state={file:null,bytes:null,glb:null,fbx:false,over:new Map(),height:new Map(),made:new Map(),undo:[],redo:[],pack:new Map(),material:0,orig:new Map(),genProfiles:new Map(),invertProfiles:new Map()};
 const gen=Object.fromEntries(GEN.map(g=>[g[0],g[4]])),adj=Object.fromEntries(ADJ.map(g=>[g[0],g[4]]));
 let renderer,scene,camera,controls,root=null,keyLight,busy=false,swapRow=null,drawToken=0;
 const previewMats=new Map(),texCache=new Map();
@@ -8792,9 +8792,9 @@ const channelOf=(mi,row)=>row==='roughness'?1:row==='occlusion'?0:(packSetting(m
 const sharesORM=mi=>!!current(mi,'mr')&&current(mi,'mr')===current(mi,'occlusion');
 const pbrOf=mi=>materials()[mi].pbrMetallicRoughness||{};
 
-function snapshot(){return {over:new Map(state.over),height:new Map(state.height),made:new Map(state.made)};}
+function snapshot(){return {over:new Map(state.over),height:new Map(state.height),made:new Map(state.made),genProfiles:new Map([...state.genProfiles].map(([k,v])=>[k,{...v}])),invertProfiles:new Map(state.invertProfiles)};}
 function commit(){state.undo.push(snapshot());if(state.undo.length>40)state.undo.shift();state.redo=[];}
-function restoreSnapshot(s){state.over=s.over;state.height=s.height;state.made=s.made;}
+function restoreSnapshot(s){state.over=s.over;state.height=s.height;state.made=s.made;if(s.genProfiles)state.genProfiles=s.genProfiles;if(s.invertProfiles)state.invertProfiles=s.invertProfiles;loadGenProfile(state.material);}
 function history(from,to,label){const s=from.pop();if(!s)return;to.push(snapshot());restoreSnapshot(s);refresh().then(()=>status(label+' complete.'),fail);}
 
 /* ---------- images ---------- */
@@ -8897,6 +8897,9 @@ function pad(rgba,mask,w,h,steps){
   front=next;
  }
 }
+function profileFor(mi){if(!state.genProfiles.has(mi))state.genProfiles.set(mi,{...gen});return state.genProfiles.get(mi);}
+function saveGenProfile(mi){state.genProfiles.set(mi,{...gen});state.invertProfiles.set(mi,$("#invertHeight").checked);}
+function loadGenProfile(mi){Object.assign(gen,profileFor(mi));$("#invertHeight").checked=state.invertProfiles.get(mi)??false;}
 let genCache=null;
 async function analyse(mi){
  const base=current(mi,'base');if(!base)throw Error('This material has no base colour texture to generate from. Swap one in first.');
@@ -9189,8 +9192,14 @@ function sliders(box,defs,values,onchange,disabled){
   const out=l.querySelector('output'),i=l.querySelector('input');i.min=min;i.max=max;i.step=max<=10?.05:1;i.value=values[key];i.disabled=!!disabled;i.dataset.key=key;out.textContent=values[key];
   i.oninput=()=>{values[key]=+i.value;out.textContent=i.value;};i.onchange=()=>onchange(key);return l;}));
 }
+function renderGeneratorControls(){
+  const mode=$("#viewMode").value,focus=({normal:["normalStrength","detail","shape"],rough:["roughBase","roughVar"],metal:["metalAmount","metalBright"],occlusion:["aoStrength","detail","shape"],height:["detail","shape"]})[mode];
+  const defs=focus?GEN.filter(g=>focus.includes(g[0])):GEN;
+  sliders($("#genControls"),defs,gen,(key)=>regenerate(key));
+  $("#genModeNote").textContent=focus?"Focused controls for "+mode+" preview · "+matName(state.material)+". Values are stored per material. Swapped images remain independent until Generate is pressed.":"All generator controls · "+matName(state.material)+". Values are stored per material; swapped images are not regenerated automatically.";
+}
 async function refresh(){
- const mi=state.material;
+  const mi=state.material;loadGenProfile(mi);renderGeneratorControls();
  for(const m of previewMats.keys())await applyMaterial(m);
  await applyView();await renderRows();renderPack();
  let uv=false;root.traverse(o=>{if(o.isMesh&&o.userData.qmeMaterial===mi&&o.geometry.attributes.uv)uv=true;});
@@ -9205,12 +9214,14 @@ async function task(label,fn){
  busy=true;status(label);document.body.style.cursor='progress';
  try{await frameWait();await fn();}catch(e){fail(e);}finally{busy=false;document.body.style.cursor='';}
 }
-function regenerate(){
- const mi=state.material,rows=GENERATABLE.filter(r=>state.made.has(mi+':'+r));
- if(rows.length)task('Updating generated maps…',async()=>{commit();for(const r of rows)await generate(mi,r);await refresh();status('Generated maps updated.');});
-}
+function regenerate(changedKey){
+  const mi=state.material;saveGenProfile(mi);
+  const affected=({detail:["height","normal","occlusion"],shape:["height","normal","occlusion"],normalStrength:["normal"],aoStrength:["occlusion"],roughBase:["roughness"],roughVar:["roughness"],metalAmount:["metallic"],metalBright:["metallic"]})[changedKey]||GENERATABLE;
+  const rows=affected.filter(r=>state.made.has(mi+":"+r));
+  if(rows.length)task("Updating generated maps…",async()=>{commit();for(const r of rows)await generate(mi,r);await refresh();status("Updated "+rows.join(", ")+" maps for "+matName(mi)+".");});
+ }
 function clearSession(){
- disposeRoot();Object.assign(state,{file:null,bytes:null,glb:null,fbx:false,material:0,undo:[],redo:[]});for(const m of [state.over,state.height,state.made,state.pack,state.orig])m.clear();
+ disposeRoot();Object.assign(state,{file:null,bytes:null,glb:null,fbx:false,material:0,undo:[],redo:[]});for(const m of [state.over,state.height,state.made,state.pack,state.orig,state.genProfiles,state.invertProfiles])m.clear();
  drawToken++;$('#maps').replaceChildren();$('#studio').hidden=true;$('#fbxNotice').hidden=true;$('#fileMeta').textContent='No model loaded. The original file is never overwritten.';
 }
 const unsaved=()=>!!state.glb&&(state.over.size>0||state.height.size>0||packedChanged());
@@ -9235,7 +9246,7 @@ function wire(){
  drop.onclick=()=>input.click();input.onchange=()=>{const f=input.files[0];input.value='';openFile(f).catch(fail);};
  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over');};drop.ondragleave=()=>drop.classList.remove('over');
  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');openFile(e.dataTransfer.files[0]).catch(fail);};
- $('#material').onchange=e=>{state.material=+e.target.value;refresh().catch(fail);};
+ $("#material").onchange=e=>{saveGenProfile(state.material);state.material=+e.target.value;refresh().catch(fail);};
  $('#mapInput').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f||!swapRow)return;const {mi,row}=swapRow;
   task('Importing image…',async()=>{
    if(f.size>64*1024*1024)throw Error('Choose an image smaller than 64 MB.');
@@ -9260,14 +9271,14 @@ function wire(){
   await refresh();status('Added '+want.join(', ')+'. They are on the model now and will be in the exported GLB (height stays a PNG).');
  });
  $('#undo').onclick=()=>history(state.undo,state.redo,'Undo');$('#redo').onclick=()=>history(state.redo,state.undo,'Redo');
- sliders($('#genControls'),GEN,gen,regenerate);$('#invertHeight').onchange=regenerate;
+ $("#invertHeight").onchange=()=>{saveGenProfile(state.material);regenerate("detail");};
  sliders($('#adjControls'),ADJ,adj,()=>{});
  $('#adjApply').onclick=()=>task('Adjusting base colour…',async()=>{commit();await adjustBase(state.material);await refresh();status('Base colour adjusted.');});
  $('#packMode').onchange=e=>task('Changing packed type…',async()=>{packSetting(state.material).mode=e.target.value;await refresh();status('Packed type set.');});
  $('#export').onclick=()=>task('Preparing export…',exportGLB);
  $('#exportTextures').onclick=()=>task('Exporting textures…',exportChanged);
  $('#clear').onclick=()=>{if(confirm('Clear the current model and all edits from memory?')){clearSession();status('Session cleared.');}};
- $('#viewMode').onchange=()=>applyView().catch(fail);$('#lightAngle').oninput=setLight;
+ $("#viewMode").onchange=()=>{renderGeneratorControls();applyView().catch(fail);const mapRow=({base:"base",normal:"normal",rough:"roughness",metal:"metallic",occlusion:"occlusion",height:"height"})[$("#viewMode").value];if(mapRow){const prefix=mapRow==="base"?"base colour":mapRow;const card=[...$("#maps").children].find(c=>c.querySelector("b")?.textContent.toLowerCase().startsWith(prefix));card?.scrollIntoView({block:"nearest",behavior:"smooth"});}};$("#lightAngle").oninput=setLight;
  addEventListener('beforeunload',e=>{if(unsaved()){e.preventDefault();e.returnValue='';}});
 }
 /* Read-only descriptor of the PBR module, kept for tools that looked for the earlier plug-in object. */
