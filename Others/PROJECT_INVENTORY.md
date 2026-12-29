@@ -30,7 +30,7 @@ Last updated: 2026-12-29.
 - Source: Quick_Model_Editor_Source/src/index.html. Release: Quick_Model_Editor.html (identical).
 - Native PBR Studio: per-material slots, swap from file or between slots, generate missing maps along the UV layout, packed ORM/MRS, specular-glossiness colour textures, verified GLB export.
 - FBX supports direct in-app material texture replacement (including bump and displacement preview), per-material checkerboard fallbacks for unresolved base-colour textures, an AI-oriented UV rebuild guide, and FBX → GLB conversion. FBX export/save is intentionally not offered. Conversion currently targets static geometry, UV0, normals, material groups and base-colour images; animation/skin/morph and FBX-specific bump/displacement preservation are not guaranteed.
-- Other mesh formats are metadata-only in the asset gallery: filenames, paths and extracted texture-reference names; no 3D preview.
+- Other mesh formats are metadata-only in the asset gallery: filenames, paths and extracted texture-reference names from readable OBJ/MTL, DAE, glTF JSON and PLY metadata (best-effort binary scan otherwise); no 3D preview.
 - See Quick_Model_Editor_API_Reference.md and Quick_Model_Editor_Agent_Handover.md for current FBX scope and tests run/not run.
 
 ## QME Pro compulsory requirement
