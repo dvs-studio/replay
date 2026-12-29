@@ -30,7 +30,7 @@ main{position:relative;min-width:0;min-height:0}#canvas{position:absolute;inset:
 </style></head>
 <body><header><div class="brand">QUICK <em>MODEL</em> EDITOR</div><div class="right">Victory Ukpong · Material &amp; PBR Studio</div></header>
 <aside>
-<section class="panel"><h2>Model</h2><div id="drop">Drop a GLB or FBX here, or tap to open</div><input id="modelInput" type="file" accept=".glb,.fbx" hidden><div id="fileMeta" class="note">No model loaded. The original file is never overwritten.</div><div id="fbxNotice" class="note warn" hidden>FBX is preview only. Open a GLB to edit and export maps.</div></section>
+<section class="panel"><h2>Model</h2><div id="drop">Drop a GLB or FBX here, or tap to open</div><input id="modelInput" type="file" accept=".glb,.fbx" hidden><div class="row"><button id="otherFiles">Inspect other mesh files</button><input id="otherInput" type="file" multiple accept=".obj,.mtl,.stl,.ply,.dae,.3ds,.gltf,.blend" hidden></div><div id="fileMeta" class="note">No model loaded. The original file is never overwritten.</div><div id="fbxNotice" class="note warn" hidden>FBX editing is performed in QME and converted to GLB for delivery. FBX export is intentionally unavailable.</div><div id="assetGallery" class="note"></div></section>
 <div id="studio" hidden>
 <section class="panel"><h2>PBR Studio</h2><select id="material" class="wide" aria-label="Material"></select>
 <div class="row"><button id="genAll" class="primary">Generate missing maps</button></div>
@@ -39,10 +39,10 @@ main{position:relative;min-width:0;min-height:0}#canvas{position:absolute;inset:
 <details class="panel"><summary>Generator settings</summary><div id="genControls"></div><label class="check"><input type="checkbox" id="invertHeight"> Invert depth (dark areas stick out)</label><div id="genModeNote" class="note">Generator controls follow the selected material and preview map. Swapping a generated map replaces the embedded image while preserving the generator recipe; the replacement stays locked until you explicitly Generate again.</div></details>
 <details class="panel"><summary>Base colour adjust</summary><div id="adjControls"></div><div class="row"><button id="adjApply">Apply to base colour</button></div></details>
 <details class="panel"><summary>Packed map type</summary><select id="packMode" class="wide"><option value="separate">Separate maps</option><option value="orm">ORM · R occlusion / G roughness / B metallic</option><option value="mrs">MRS · R metallic / G roughness / B specular</option></select><div id="packControls"></div><div class="note">Influence sliders preview live and are baked into the image on export. MRS specular is kept but not shaded.</div></details>
-<section class="panel"><h2>Export</h2><button id="export" class="primary wide">⇩ Export edited GLB</button><div class="row"><button id="exportTextures">Export changed textures</button><button id="clear" class="danger">Clear session</button></div></section>
+<section class="panel" id="fbxTools" hidden><h2>FBX Material &amp; UV Tools</h2><div id="fbxMaterialRows"></div><div class="row"><button id="fbxUvBake" class="primary">Bake UV rebuild guide</button><button id="fbxToGlb">Convert FBX → GLB</button></div><div class="note">Missing maps receive per-material checkerboards with different brightness. Replace them with external images before conversion. UV guide is a base atlas for AI-assisted texture reconstruction. FBX is never exported.</div><input id="fbxTextureInput" type="file" accept="image/png,image/jpeg,image/webp" hidden></section><section class="panel"><h2>Export</h2><button id="export" class="primary wide">⇩ Export edited GLB</button><div class="row"><button id="exportTextures">Export changed textures</button><button id="clear" class="danger">Clear session</button></div></section>
 </div>
 </aside>
-<main><canvas id="canvas"></canvas><div class="viewbar"><label>Show <select id="viewMode"><option value="lit">Material</option><option value="base">Base colour</option><option value="normal">Normal</option><option value="rough">Roughness</option><option value="metal">Metallic</option><option value="occlusion">Occlusion</option><option value="height">Height</option></select></label><label>Light <input id="lightAngle" type="range" min="-180" max="180" value="35" style="width:110px"></label></div></main>
+<main><canvas id="canvas"></canvas><div class="viewbar"><label>Show <select id="viewMode"><option value="lit">PBR / Default</option><option value="base">Base colour</option><option value="normal">Normal</option><option value="rough">Roughness</option><option value="metal">Metallic</option><option value="occlusion">Occlusion</option><option value="height">Height</option></select></label><label>Light <input id="lightAngle" type="range" min="-180" max="180" value="35" style="width:110px"></label></div></main>
 <div id="status">Starting…</div>
 <script>/* three.min.js */
 /**
@@ -8729,7 +8729,7 @@ const rowApplies=(mi,row)=>isSG(state.glb.json,mi)?!['roughness','metallic','mr'
 const GEN=[['detail','Fine detail',0,2,1],['shape','Large shapes',0,2,1],['normalStrength','Normal strength',0,10,3],['aoStrength','Occlusion strength',0,2,1],['roughBase','Roughness level',0,1,.65],['roughVar','Roughness variation',-2,2,.6],['metalAmount','Metallic amount',0,1,0],['metalBright','Metal brightness threshold',0,1,.55]];
 const ADJ=[['brightness','Brightness',-1,1,0],['contrast','Contrast',0,2,1],['saturation','Saturation',0,2,1]];
 const GENERATABLE=['normal','roughness','metallic','occlusion','height'];
-const state={file:null,bytes:null,glb:null,fbx:false,over:new Map(),height:new Map(),made:new Map(),undo:[],redo:[],pack:new Map(),material:0,orig:new Map(),genProfiles:new Map(),invertProfiles:new Map()};
+const state={file:null,bytes:null,glb:null,fbx:false,fbxMaterials:[],fbxTextureNames:[],fbxReplacements:new Map(),over:new Map(),height:new Map(),made:new Map(),undo:[],redo:[],pack:new Map(),material:0,orig:new Map(),genProfiles:new Map(),invertProfiles:new Map()};
 const gen=Object.fromEntries(GEN.map(g=>[g[0],g[4]])),adj=Object.fromEntries(ADJ.map(g=>[g[0],g[4]]));
 let renderer,scene,camera,controls,root=null,keyLight,busy=false,swapRow=null,drawToken=0;
 const previewMats=new Map(),texCache=new Map();
@@ -9086,7 +9086,7 @@ function disposeRoot(){
 }
 async function loadPreview(){
  disposeRoot();
- if(state.fbx){const manager=new THREE.LoadingManager();manager.setURLModifier(()=>'data:image/gif;base64,R0lGODlhAQABAAAAACw=');root=new THREE.FBXLoader(manager).parse(state.bytes.slice(0),'');scene.add(root);frameView();return;}
+ if(state.fbx){const manager=new THREE.LoadingManager();manager.setURLModifier(url=>url);root=new THREE.FBXLoader(manager).parse(state.bytes.slice(0),'');state.fbxMaterials=[];let slot=0;root.traverse(o=>{if(!o.isMesh)return;const list=Array.isArray(o.material)?o.material:[o.material];list.forEach(m=>{if(!m)return;let rec=state.fbxMaterials.find(x=>x.material===m);if(!rec){rec={material:m,index:state.fbxMaterials.length,name:m.name||'FBX Material '+(state.fbxMaterials.length+1),mesh:o};state.fbxMaterials.push(rec);}if(!m.map){const c=fbxChecker(rec.index);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;m.map=t;m.needsUpdate=true;m.userData.qmeFallback=true;} });});scene.add(root);frameView();renderFbxMaterials();return;}
  /* The preview copy carries the material index in extras so three.js materials can be matched exactly. */
  const j=JSON.parse(JSON.stringify(state.glb.json));(j.materials||[]).forEach((m,i)=>{m.extras={...(typeof m.extras==='object'?m.extras:{}),qmeIndex:i};});
  const copy=writeGLB(j,state.glb.bin,state.glb.other).buffer;
@@ -9237,12 +9237,80 @@ async function openFile(file){
  clearSession();Object.assign(state,{file,bytes,glb,fbx:isFbx});
  materials().forEach((m,i)=>{const s=m.extras?.qmePackedPbr;if(s)state.pack.set(i,{mode:s.type==='orm'||s.type==='mrs'?s.type:'separate',metal:s.metallicInfluence??100,rough:s.roughnessInfluence??100,ao:s.occlusionInfluence??100,specular:s.specularInfluence??100});});
  status('Loading model…');await loadPreview();
- $('#fileMeta').textContent=file.name+' · '+formatBytes(file.size);$('#fbxNotice').hidden=!isFbx;
- if(isFbx){status('FBX preview loaded.');return;}
+ $('#fileMeta').textContent=file.name+' · '+formatBytes(file.size);$('#fbxNotice').hidden=!isFbx;$('#fbxTools').hidden=!isFbx;
+ if(isFbx){state.fbxTextureNames=scanFbxTextureNames(bytes);$('#studio').hidden=true;status('FBX loaded · '+state.fbxMaterials.length+' material slots. Replace missing textures or bake a UV rebuild guide, then convert to GLB.');return;}
  if(!materials().length){status('This GLB has no materials to edit.');return;}
  $('#material').replaceChildren(...materials().map((_,i)=>new Option(matName(i),i)));
  $('#studio').hidden=false;await refresh();status('GLB loaded. Geometry, skins and animation stay untouched.');
 }
+
+/* ---------- FBX texture recovery, UV rebuild guide and GLB conversion ---------- */
+function fbxChecker(slot){
+ const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),v=slot%5;
+ const lo=38+v*13,hi=Math.min(235,lo+65),cell=16;
+ for(let y=0;y<128;y+=cell)for(let z=0;z<128;z+=cell){const q=((z/cell+y/cell)&1)?hi:lo;x.fillStyle='rgb('+q+','+q+','+q+')';x.fillRect(z,y,cell,cell);}
+ x.strokeStyle='rgba(255,255,255,.55)';x.lineWidth=2;x.strokeRect(1,1,126,126);return c;
+}
+function scanFbxTextureNames(bytes){
+ const raw=new TextDecoder('latin1').decode(bytes),matches=raw.match(/[A-Za-z0-9_ .()\-]+\.(?:png|jpe?g|tga|bmp|tif|tiff|dds|webp)/gi)||[];
+ return [...new Set(matches.map(x=>x.trim()).filter(Boolean))];
+}
+function renderFbxMaterials(){
+ const box=$('#fbxMaterialRows');if(!box)return;box.replaceChildren();
+ state.fbxMaterials.forEach((rec,i)=>{
+  const row=document.createElement('div');row.className='map';
+  const thumb=document.createElement('canvas');thumb.className='thumb';thumb.width=thumb.height=64;
+  const x=thumb.getContext('2d');x.drawImage(fbxChecker(i),0,0,64,64);
+  const body=document.createElement('div'),name=document.createElement('b'),small=document.createElement('small'),btn=document.createElement('button');
+  name.textContent=rec.name;small.textContent=(rec.material.userData.qmeFallback?'Missing texture · checkerboard fallback':'Texture assigned')+' · '+(rec.material.map?.name||'texture slot');
+  btn.textContent='Replace texture';btn.onclick=()=>{window.qmeFbxSwap=i;$('#fbxTextureInput').click();};
+  body.append(name,small,btn);row.append(thumb,body);box.append(row);
+ });
+ if(state.fbxTextureNames.length){const p=document.createElement('p');p.textContent='Texture names referenced in FBX: '+state.fbxTextureNames.join(' · ');box.append(p);}
+}
+function bakeFbxUvGuide(){
+ const c=document.createElement('canvas');c.width=c.height=2048;const x=c.getContext('2d');x.fillStyle='#777';x.fillRect(0,0,c.width,c.height);
+ let slot=0;
+ root.traverse(o=>{if(!o.isMesh||!o.geometry.attributes.uv)return;const uv=o.geometry.attributes.uv,idx=o.geometry.index,n=idx?idx.count:uv.count,list=Array.isArray(o.material)?o.material:[o.material];
+  for(let g=0;g<list.length;g++){const mat=list[g],group=o.geometry.groups.find(q=>q.materialIndex===g),start=group?.start||0,count=group?.count||n;
+   const shade=70+(Math.max(0,state.fbxMaterials.findIndex(r=>r.material===mat))%6)*24;x.fillStyle='rgb('+shade+','+shade+','+shade+')';x.strokeStyle='#fff';x.lineWidth=2;
+   for(let i=start;i+2<Math.min(n,start+count);i+=3){const a=idx?idx.getX(i):i,b=idx?idx.getX(i+1):i+1,d=idx?idx.getX(i+2):i+2;
+    const pts=[a,b,d].map(k=>[(uv.getX(k)-Math.floor(uv.getX(k)))*c.width,(1-(uv.getY(k)-Math.floor(uv.getY(k))))*c.height]);
+    x.beginPath();x.moveTo(...pts[0]);x.lineTo(...pts[1]);x.lineTo(...pts[2]);x.closePath();x.fill();x.stroke();}
+   slot++;
+  }
+ });
+ x.fillStyle='#fff';x.font='24px sans-serif';x.fillText('QME FBX UV REBUILD GUIDE · shaded regions identify material slots',24,34);return c;
+}
+function buildFbxGlb(){
+ const binParts=[],views=[],accessors=[],meshes=[],nodes=[],materialsOut=[],matIndex=new Map();let offset=0;
+ const add=(typed,target)=>{const bytes=new Uint8Array(typed.buffer,typed.byteOffset,typed.byteLength),pad=(4-offset%4)%4;if(pad){binParts.push(new Uint8Array(pad));offset+=pad;}const at=offset;binParts.push(bytes.slice());offset+=bytes.length;const vi=views.length;views.push({buffer:0,byteOffset:at,byteLength:bytes.length,...(target?{target}:{})});return vi;};
+ const accessor=(arr,type,component,min,max,target)=>{const vi=add(arr,target),count=arr.length/({SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[type]);const ai=accessors.length;accessors.push({bufferView:vi,componentType:component,count,type,...(min?{min}:{}),...(max?{max}:{})});return ai;};
+ const materialFor=m=>{if(matIndex.has(m))return matIndex.get(m);const i=materialsOut.length;materialsOut.push({name:m?.name||'FBX Material '+(i+1),pbrMetallicRoughness:{baseColorFactor:[m?.color?.r??1,m?.color?.g??1,m?.color?.b??1,m?.opacity??1],metallicFactor:m?.metalness??0,roughnessFactor:m?.roughness??1},doubleSided:!!m?.side});matIndex.set(m,i);return i;};
+ root.updateMatrixWorld(true);
+ root.traverse(o=>{if(!o.isMesh||!o.geometry?.attributes?.position)return;const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);const pos=g.attributes.position,norm=g.attributes.normal,uv=g.attributes.uv;if(!uv)throw Error('FBX-to-GLB conversion stopped: a mesh has no UV coordinates. Bake or unwrap UVs before conversion.');const p=new Float32Array(pos.array),n=norm?new Float32Array(norm.array):null,u=new Float32Array(uv.array);let pmin=[Infinity,Infinity,Infinity],pmax=[-Infinity,-Infinity,-Infinity];for(let i=0;i<p.length;i+=3)for(let k=0;k<3;k++){pmin[k]=Math.min(pmin[k],p[i+k]);pmax[k]=Math.max(pmax[k],p[i+k]);}
+  const attrs={POSITION:accessor(p,'VEC3',5126,pmin,pmax,34962),TEXCOORD_0:accessor(u,'VEC2',5126,null,null,34962)};if(n)attrs.NORMAL=accessor(n,'VEC3',5126,null,null,34962);
+  const idx=g.index?new Uint32Array(g.index.array):Uint32Array.from({length:pos.count},(_,i)=>i),prims=[],ml=Array.isArray(o.material)?o.material:[o.material];
+  if(g.groups.length){for(const gr of g.groups){const sub=idx.slice(gr.start,gr.start+gr.count),ia=accessor(sub,'SCALAR',5125,null,null,34963);prims.push({attributes:attrs,indices:ia,material:materialFor(ml[gr.materialIndex]||ml[0]),mode:4});}}
+  else prims.push({attributes:attrs,indices:accessor(idx,'SCALAR',5125,null,null,34963),material:materialFor(ml[0]),mode:4});
+  const mi=meshes.length;meshes.push({name:o.name||'FBX Mesh '+(mi+1),primitives:prims});nodes.push({name:o.name||'Mesh '+(mi+1),mesh:mi});g.dispose();
+ });
+ if(!meshes.length)throw Error('No exportable FBX meshes were found.');
+ const total=offset,bin=new Uint8Array(total);let at=0;for(const b of binParts){bin.set(b,at);at+=b.length;}
+ const json={asset:{version:'2.0',generator:'Quick Model Editor FBX converter'},scene:0,scenes:[{nodes:nodes.map((_,i)=>i)}],nodes,meshes,materials:materialsOut,buffers:[{byteLength:bin.length}],bufferViews:views,accessors};
+ return writeGLB(json,bin,[]);
+}
+async function inspectOtherFiles(files){
+ const entries=[];
+ for(const f of files){let names=[];if(/\.(?:obj|mtl|dae|gltf)$/i.test(f.name)){const txt=await f.text();const rx=/(?:map_[A-Za-z0-9_]+|map_Kd|map_Ka|map_Ks|map_Bump|bump|normal|baseColorTexture|diffuseTexture)\s+([^\r\n]+)/gi;let m;while((m=rx.exec(txt)))names.push(m[1].trim().replace(/^.*[\\/]/,''));}
+  else{const b=new Uint8Array(await f.arrayBuffer()),raw=new TextDecoder('latin1').decode(b);names=(raw.match(/[A-Za-z0-9_ .()\-]+\.(?:png|jpe?g|tga|bmp|tif|tiff|dds|webp)/gi)||[]).map(x=>x.trim());}
+  entries.push({name:f.name,path:f.webkitRelativePath||f.name,names:[...new Set(names)]});
+ }
+ const box=$('#assetGallery');box.replaceChildren();const h=document.createElement('b');h.textContent='Metadata-only asset gallery (no 3D preview)';box.append(h);
+ entries.forEach(e=>{const d=document.createElement('div');d.style.cssText='padding:7px 0;border-top:1px solid #2c405c';const title=document.createElement('b'),path=document.createElement('small'),refs=document.createElement('small');title.textContent=e.name;path.textContent='Path: '+e.path;refs.textContent=e.names.length?'Texture references: '+e.names.join(', '):'No readable texture-name references found in this format/file.';path.style.display=refs.style.display='block';d.append(title,path,refs);box.append(d);});
+ status('Inspected '+entries.length+' file(s). Metadata only; no preview was created.');
+}
+
 function wire(){
  const drop=$('#drop'),input=$('#modelInput');
  drop.onclick=()=>input.click();input.onchange=()=>{const f=input.files[0];input.value='';openFile(f).catch(fail);};
@@ -9280,6 +9348,11 @@ function wire(){
  $('#export').onclick=()=>task('Preparing export…',exportGLB);
  $('#exportTextures').onclick=()=>task('Exporting textures…',exportChanged);
  $('#clear').onclick=()=>{if(confirm('Clear the current model and all edits from memory?')){clearSession();status('Session cleared.');}};
+ $('#otherFiles').onclick=()=>$('#otherInput').click();
+ $('#otherInput').onchange=async e=>{const files=[...e.target.files];e.target.value='';await inspectOtherFiles(files);};
+ $('#fbxTextureInput').onchange=async e=>{const f=e.target.files[0];e.target.value='';const mi=window.qmeFbxSwap;if(!f||mi==null)return;const rec=state.fbxMaterials[mi];const img=await createImageBitmap(f);const tex=new THREE.Texture(img);tex.flipY=false;tex.encoding=THREE.sRGBEncoding;tex.needsUpdate=true;rec.material.map=tex;rec.material.needsUpdate=true;rec.material.userData.qmeFallback=false;state.fbxReplacements.set(mi,{file:f,texture:tex});renderFbxMaterials();status('External texture assigned to '+rec.name+'.');};
+ $('#fbxUvBake').onclick=()=>task('Baking FBX UV rebuild guide…',async()=>{const c=bakeFbxUvGuide();const blob=await new Promise(r=>c.toBlob(r,'image/png'));download(blob,state.file.name.replace(/\.fbx$/i,'_UV_AI_rebuild_guide.png'));status('UV rebuild guide baked. Feed this atlas to your image-generation workflow as the UV layout/base.');});
+ $('#fbxToGlb').onclick=()=>task('Converting FBX to GLB…',async()=>{const bytes=buildFbxGlb();download(new Blob([bytes],{type:'model/gltf-binary'}),state.file.name.replace(/\.fbx$/i,'_converted.glb'));status('FBX converted to GLB. Static geometry, UVs and supported base-colour materials were packaged; inspect the conversion report before production use.');});
  $("#viewMode").onchange=()=>{renderGeneratorControls();applyView().catch(fail);const mapRow=({base:"base",normal:"normal",rough:"roughness",metal:"metallic",occlusion:"occlusion",height:"height"})[$("#viewMode").value];if(mapRow){const prefix=mapRow==="base"?"base colour":mapRow;const card=[...$("#maps").children].find(c=>c.querySelector("b")?.textContent.toLowerCase().startsWith(prefix));card?.scrollIntoView({block:"nearest",behavior:"smooth"});}};$("#lightAngle").oninput=setLight;
  addEventListener('beforeunload',e=>{if(unsaved()){e.preventDefault();e.returnValue='';}});
 }
