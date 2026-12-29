@@ -9302,7 +9302,7 @@ function buildFbxGlb(){
 }
 async function inspectOtherFiles(files){
  const entries=[];
- for(const f of files){let names=[];if(/\.(?:obj|mtl|dae|gltf)$/i.test(f.name)){const txt=await f.text();const rx=/(?:map_[A-Za-z0-9_]+|map_Kd|map_Ka|map_Ks|map_Bump|bump|normal|baseColorTexture|diffuseTexture)\s+([^\r\n]+)/gi;let m;while((m=rx.exec(txt)))names.push(m[1].trim().replace(/^.*[\\/]/,''));}
+ for(const f of files){let names=[];if(/\.(?:obj|mtl|dae|gltf|ply)$/i.test(f.name)){const txt=await f.text();if(/\.gltf$/i.test(f.name)){try{const j=JSON.parse(txt);names=(j.images||[]).map(x=>x.uri||x.name||'').filter(Boolean);}catch(e){}}else if(/\.dae$/i.test(f.name)){names=[...txt.matchAll(/<init_from[^>]*>\s*([^<]+)\s*<\/init_from>/gi)].map(m=>m[1].trim());}else if(/\.ply$/i.test(f.name)){names=[...txt.matchAll(/^comment\s+(?:TextureFile|Texture)\s+(.+)$/gim)].map(m=>m[1].trim());}else{const rx=/(?:map_[A-Za-z0-9_]+|map_Kd|map_Ka|map_Ks|map_Bump|bump|normal|mtllib|baseColorTexture|diffuseTexture)\s+([^\r\n]+)/gi;let m;while((m=rx.exec(txt)))names.push(m[1].trim().replace(/^.*[\\/]/,''));}}
   else{const b=new Uint8Array(await f.arrayBuffer()),raw=new TextDecoder('latin1').decode(b);names=(raw.match(/[A-Za-z0-9_ .()\-]+\.(?:png|jpe?g|tga|bmp|tif|tiff|dds|webp)/gi)||[]).map(x=>x.trim());}
   entries.push({name:f.name,path:f.webkitRelativePath||f.name,names:[...new Set(names)]});
  }
