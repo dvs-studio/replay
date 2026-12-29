@@ -145,6 +145,6 @@ Current source-level implementation in Others/Quick_Model_Editor_Source/src/inde
 3. Per-material texture replacement offers Base colour, Normal, Bump, Displacement, Roughness and Metallic destinations. Bump/displacement are attached to the live Three.js FBX material for preview.
 4. The FBX UV rebuild guide exports a 2048px UV-island atlas, with material-slot brightness separation, for use as a base/reference in an external AI texture reconstruction workflow.
 5. FBX → GLB creates a separate GLB. The present converter handles static geometry, normals, UV0, material groups, base-colour factors and available base-colour images. It does not yet guarantee preservation of animation, skinning, morph targets, FBX bump/displacement semantics or all FBX material properties. QME does not write back to FBX.
-6. Other mesh formats are metadata-only: a folder/file gallery lists names, relative paths where available, and texture names extracted from readable format data. No 3D preview is generated for these formats.
+6. Other mesh formats are metadata-only: a folder/file gallery lists names, relative paths where available, and texture names extracted from readable OBJ/MTL, DAE, glTF JSON and PLY metadata, with best-effort binary filename scanning. No 3D preview is generated for these formats.
 
 Validation: final inline application JavaScript passed syntax parsing. Runtime FBX fixture testing, external texture replacement, UV guide inspection, GLB conversion validation and browser/WebGL testing remain outstanding. Do not report those runtime checks as passed.
