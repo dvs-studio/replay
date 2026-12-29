@@ -9224,9 +9224,9 @@ function regenerate(changedKey){
  }
 function clearSession(){
  disposeRoot();Object.assign(state,{file:null,bytes:null,glb:null,fbx:false,fbxMaterials:[],fbxTextureNames:[],fbxReplacements:new Map(),material:0,undo:[],redo:[]});for(const m of [state.over,state.height,state.made,state.pack,state.orig,state.genProfiles,state.invertProfiles])m.clear();
- drawToken++;$('#maps').replaceChildren();$('#studio').hidden=true;$('#fbxTools').hidden=true;$('#fbxNotice').hidden=true;$('#fbxMaterialRows').replaceChildren();$('#assetGallery').replaceChildren();$('#fileMeta').textContent='No model loaded. The original file is never overwritten.';
+ drawToken++;$('#maps').replaceChildren();$('#studio').hidden=true;[...$('#studio').children].forEach(el=>el.hidden=el.id==='fbxTools');$('#fbxTools').hidden=true;$('#fbxNotice').hidden=true;$('#fbxMaterialRows').replaceChildren();$('#assetGallery').replaceChildren();$('#fileMeta').textContent='No model loaded. The original file is never overwritten.';
 }
-const unsaved=()=>!!state.glb&&(state.over.size>0||state.height.size>0||packedChanged());
+const unsaved=()=>!!state.file&&(state.fbx?state.fbxReplacements.size>0:!!state.glb&&(state.over.size>0||state.height.size>0||packedChanged()));
 async function openFile(file){
  if(!file)return;
  const isGlb=/\.glb$/i.test(file.name),isFbx=/\.fbx$/i.test(file.name);
@@ -9238,7 +9238,7 @@ async function openFile(file){
  materials().forEach((m,i)=>{const s=m.extras?.qmePackedPbr;if(s)state.pack.set(i,{mode:s.type==='orm'||s.type==='mrs'?s.type:'separate',metal:s.metallicInfluence??100,rough:s.roughnessInfluence??100,ao:s.occlusionInfluence??100,specular:s.specularInfluence??100});});
  status('Loading model…');await loadPreview();
  $('#fileMeta').textContent=file.name+' · '+formatBytes(file.size);$('#fbxNotice').hidden=!isFbx;$('#fbxTools').hidden=!isFbx;
- if(isFbx){state.fbxTextureNames=scanFbxTextureNames(bytes);$('#studio').hidden=true;renderFbxMaterials();status('FBX loaded · '+state.fbxMaterials.length+' material slots. Replace missing textures or bake a UV rebuild guide, then convert to GLB.');return;}
+ if(isFbx){state.fbxTextureNames=scanFbxTextureNames(bytes);$('#studio').hidden=false;[...$('#studio').children].forEach(el=>el.hidden=el.id!=='fbxTools');$('#fbxTools').hidden=false;renderFbxMaterials();status('FBX loaded · '+state.fbxMaterials.length+' material slots. Replace missing textures or bake a UV rebuild guide, then convert to GLB.');return;}
  if(!materials().length){status('This GLB has no materials to edit.');return;}
  $('#material').replaceChildren(...materials().map((_,i)=>new Option(matName(i),i)));
  $('#studio').hidden=false;await refresh();status('GLB loaded. Geometry, skins and animation stay untouched.');
@@ -9352,7 +9352,7 @@ function wire(){
  $('#otherInput').onchange=async e=>{const files=[...e.target.files];e.target.value='';await inspectOtherFiles(files);};
  $('#fbxTextureInput').onchange=async e=>{const f=e.target.files[0];e.target.value='';const mi=window.qmeFbxSwap;if(!f||mi==null)return;const rec=state.fbxMaterials[mi];const img=await createImageBitmap(f);const tex=new THREE.Texture(img);tex.flipY=false;tex.encoding=rec.slot==='map'?THREE.sRGBEncoding:THREE.LinearEncoding;tex.needsUpdate=true;rec.material[rec.slot]=tex;if(rec.slot==='bumpMap')rec.material.bumpScale=.04;if(rec.slot==='displacementMap')rec.material.displacementScale=.02;rec.material.needsUpdate=true;if(rec.slot==='map')rec.material.userData.qmeFallback=false;state.fbxReplacements.set(mi+':'+rec.slot,{file:f,texture:tex});renderFbxMaterials();status('External texture assigned to '+rec.name+'.');};
  $('#fbxUvBake').onclick=()=>task('Baking FBX UV rebuild guide…',async()=>{const c=bakeFbxUvGuide();const blob=await new Promise(r=>c.toBlob(r,'image/png'));download(blob,state.file.name.replace(/\.fbx$/i,'_UV_AI_rebuild_guide.png'));status('UV rebuild guide baked. Feed this atlas to your image-generation workflow as the UV layout/base.');});
- $('#fbxToGlb').onclick=()=>task('Converting FBX to GLB…',async()=>{const bytes=buildFbxGlb();download(new Blob([bytes],{type:'model/gltf-binary'}),state.file.name.replace(/\.fbx$/i,'_converted.glb'));status('FBX converted to GLB. Static geometry, UVs and supported base-colour materials were packaged; inspect the conversion report before production use.');});
+ $('#fbxToGlb').onclick=()=>task('Converting FBX to GLB…',async()=>{const bytes=buildFbxGlb();download(new Blob([bytes],{type:'model/gltf-binary'}),state.file.name.replace(/\.fbx$/i,'_converted.glb'));const skinned=[];root.traverse(o=>{if(o.isSkinnedMesh)skinned.push(o.name||'unnamed mesh');});status('FBX converted to GLB · '+bytes.length+' bytes. Static geometry, UVs and available base-colour textures included. FBX bump/displacement are previewed in QME but are not standard glTF channels; '+(skinned.length?'skinning/animation needs external validation.':'no skinned meshes detected.') );});
  $("#viewMode").onchange=()=>{renderGeneratorControls();applyView().catch(fail);const mapRow=({base:"base",normal:"normal",rough:"roughness",metal:"metallic",occlusion:"occlusion",height:"height"})[$("#viewMode").value];if(mapRow){const prefix=mapRow==="base"?"base colour":mapRow;const card=[...$("#maps").children].find(c=>c.querySelector("b")?.textContent.toLowerCase().startsWith(prefix));card?.scrollIntoView({block:"nearest",behavior:"smooth"});}};$("#lightAngle").oninput=setLight;
  addEventListener('beforeunload',e=>{if(unsaved()){e.preventDefault();e.returnValue='';}});
 }
