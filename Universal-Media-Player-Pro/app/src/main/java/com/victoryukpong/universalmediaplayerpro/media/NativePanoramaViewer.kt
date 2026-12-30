@@ -265,6 +265,7 @@ private class PanoramaGlSurfaceView(
 ) : GLSurfaceView(context) {
     private val appContext = context.applicationContext
     private val worker = Executors.newSingleThreadExecutor()
+    private val detached = AtomicBoolean(false)
     private val panoramaRenderer = PanoramaRenderer(video = player != null) { onContextReady(it) }
     var onStatus: ((String) -> Unit)? = null
     var onTap: (() -> Unit)? = null
@@ -307,26 +308,23 @@ private class PanoramaGlSurfaceView(
     }
 
     private fun decodeImage() {
-        if (worker.isShutdown) return
+        if (worker.isShutdown || detached.get()) return
         worker.execute {
+            if (detached.get()) return@execute
             val bitmap = runCatching {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                appContext.contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Image dimensions are unavailable." }
-                var sample = 1
-                while (max(bounds.outWidth, bounds.outHeight) / sample > MAX_TEXTURE_EDGE) sample *= 2
-                val options = BitmapFactory.Options().apply {
-                    inSampleSize = sample
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-                appContext.contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, options) }
-                    ?: error("The selected panorama could not be decoded.")
+                decodeSampledBitmapWithExif(appContext, source, MAX_TEXTURE_EDGE)
             }.getOrNull()
             if (bitmap == null) {
-                post { onStatus?.invoke("Could not decode this image as a panorama.") }
+                if (!detached.get()) post { onStatus?.invoke("Could not decode this image as a panorama.") }
                 return@execute
             }
-            queueEvent { panoramaRenderer.upload(bitmap) }
+            if (detached.get()) {
+                bitmap.recycle()
+                return@execute
+            }
+            queueEvent {
+                if (detached.get()) bitmap.recycle() else panoramaRenderer.upload(bitmap)
+            }
             post { onStatus?.invoke("360° · drag to look · pinch to zoom · tap for fullscreen") }
         }
     }
@@ -355,6 +353,7 @@ private class PanoramaGlSurfaceView(
     }
 
     override fun onDetachedFromWindow() {
+        detached.set(true)
         worker.shutdownNow()
         queueEvent { panoramaRenderer.releaseVideoSurface() }
         super.onDetachedFromWindow()

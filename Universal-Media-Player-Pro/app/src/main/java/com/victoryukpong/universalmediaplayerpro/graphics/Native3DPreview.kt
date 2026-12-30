@@ -43,6 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,16 +61,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.victoryukpong.universalmediaplayerpro.model.FileEntry
+import com.victoryukpong.universalmediaplayerpro.preview.engine.BoneStyle
+import com.victoryukpong.universalmediaplayerpro.preview.engine.FilamentGlbViewerScreen
 import com.victoryukpong.universalmediaplayerpro.storage.DocumentTreeRepository
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
@@ -77,12 +80,14 @@ import kotlin.math.max
 @Composable
 fun Native3DPreview(
     modifier: Modifier = Modifier,
-    onGpuStatus: (String) -> Unit = {},
-    onViewReady: (ReplayGlSurfaceView) -> Unit = {}
+    onViewReady: ((ReplayGlSurfaceView) -> Unit)? = null,
+    onGpuStatus: (String) -> Unit = {}
 ) {
-    var view by remember { mutableStateOf<ReplayGlSurfaceView?>(null) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, view) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var glViewRef by remember { mutableStateOf<ReplayGlSurfaceView?>(null) }
+
+    DisposableEffect(lifecycleOwner, glViewRef) {
+        val view = glViewRef
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> view?.onResume()
@@ -90,17 +95,21 @@ fun Native3DPreview(
                 else -> Unit
             }
         }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.background(Color.Black),
         factory = { context ->
             ReplayGlSurfaceView(context).apply {
                 onStatusChanged = onGpuStatus
-                view = this
-                onViewReady(this)
+                glViewRef = this
+                onViewReady?.invoke(this)
             }
+        },
+        onRelease = { view ->
+            if (glViewRef === view) glViewRef = null
         }
     )
 }
@@ -148,16 +157,22 @@ fun Native3DViewerScreen(
     var dofEnabled by remember { mutableStateOf(false) }
     var hdriPresetIdx by remember { mutableIntStateOf(0) }
     var customHdriLabel by remember { mutableStateOf<String?>(null) }
+    var boneStyle by remember { mutableStateOf(BoneStyle.THIN_LINE) }
+    var pointSizePx by remember { mutableFloatStateOf(3.0f) }
 
-    var showInfo by remember { mutableStateOf(false) }
+    var useFilament by remember(entry?.uri) {
+        mutableStateOf(
+            entry?.extension?.lowercase()?.let { it == "glb" || it == "gltf" } == true
+        )
+    }
     var fullPreview by remember(entry?.uri) { mutableStateOf(false) }
     var glView by remember { mutableStateOf<ReplayGlSurfaceView?>(null) }
-    var contextGeneration by remember { mutableIntStateOf(0) }
-    var loadSerial by remember(entry?.uri) { mutableIntStateOf(0) }
-    // Every GL call and camera change must run on the render thread.
-    val gl: (() -> Unit) -> Unit = { block ->
-        if (NativeRenderer.loadError == null) glView?.queueEvent { block() }
+    val gl: (() -> Unit) -> Unit = { action ->
+        val view = glView
+        if (view != null) view.queueEvent(action) else action()
     }
+
+    var showInfo by remember { mutableStateOf(false) }
     var activeMtlText by remember(entry?.uri) { mutableStateOf<String?>(null) }
     var activeMtlLabel by remember(entry?.uri) { mutableStateOf<String?>(null) }
     var activeTextureLabel by remember(entry?.uri) { mutableStateOf<String?>(null) }
@@ -171,16 +186,8 @@ fun Native3DViewerScreen(
                     return@withContext Triple("ERR: ${NativeRenderer.loadError}", "", 0)
                 }
                 runCatching {
-                    var bytes = documents.readBytesBounded(targetUri)
-                    var material = mtl
-                    val sidecars = entry?.takeIf { it.uri == targetUri }?.let { ModelSidecars(documents, it) }
-                    if (sidecars != null) {
-                        if (ext == "gltf") bytes = sidecars.inlineGltfBuffers(bytes)
-                        if (ext == "obj" && material == null && mode == NativeRenderer.LOAD_MODE_FULL) {
-                            material = sidecars.findMtlText(name, bytes)
-                        }
-                    }
-                    val summary = NativeRenderer.nativeLoadModel(ext, bytes, material, mode)
+                    val bytes = documents.readBytesBounded(targetUri)
+                    val summary = NativeRenderer.nativeLoadModel(ext, bytes, mtl, mode)
                     val missing = if (!summary.startsWith("ERR:")) NativeRenderer.nativeGetMissingTextures() else ""
                     val anims = if (!summary.startsWith("ERR:")) NativeRenderer.nativeGetAnimationCount() else 0
                     Triple(summary, missing, anims)
@@ -192,60 +199,14 @@ fun Native3DViewerScreen(
                 missingTexturesCsv = result.second
                 animCount = result.third
                 if (animCount == 0) animPlaying = false
-                // A newly opened model is re-framed; a Full reload keeps the current view.
-                if (mode == NativeRenderer.LOAD_MODE_FAST_GEOMETRY) {
-                    activeTextureLabel = null
-                    gl {
-                        NativeRenderer.nativeClearTexture()
-                        NativeRenderer.nativeResetCamera()
-                    }
-                }
-                loadSerial++
+                NativeRenderer.nativeSetTurntable(turntable, 0.35f)
             }
         }
     }
 
-    // Restore view settings and material textures after each load and each new GL context.
-    LaunchedEffect(loadSerial, contextGeneration) {
-        val view = glView ?: return@LaunchedEffect
-        if (NativeRenderer.loadError != null) return@LaunchedEffect
-        view.queueEvent {
-            NativeRenderer.nativeSetShadingMode(shadingMode)
-            NativeRenderer.nativeSetGridVisible(gridVisible)
-            NativeRenderer.nativeSetTurntable(turntable, 0.35f)
-            NativeRenderer.nativeSetDofEnabled(dofEnabled)
-        }
-        val source = entry?.takeIf { it.uri == activeUri }
-        if (loadSerial == 0 || currentLoadMode != NativeRenderer.LOAD_MODE_FULL) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            val sidecars = source?.let { ModelSidecars(documents, it) }
-            for (index in 0 until NativeRenderer.nativeGetMaterialCount()) {
-                ensureActive()
-                runCatching {
-                    val encoded = NativeRenderer.nativeGetEmbeddedImage(index)
-                        ?: NativeRenderer.nativeGetMaterialTextureRef(index)
-                            .takeIf { it.isNotEmpty() }
-                            ?.let { sidecars?.find(it) }
-                            ?.let { documents.readBytesBounded(it, 64 * 1024 * 1024) }
-                        ?: return@runCatching
-                    val bmp = decodeTextureBytes(encoded, 2048) ?: return@runCatching
-                    val rgba = bitmapToRgbaBytes(bmp)
-                    val width = bmp.width
-                    val height = bmp.height
-                    bmp.recycle()
-                    view.queueEvent { NativeRenderer.nativeSetMaterialTexture(index, rgba, width, height) }
-                }
-            }
-        }
-    }
-
-    DisposableEffect(entry?.uri) {
-        onDispose { if (NativeRenderer.loadError == null) NativeRenderer.nativeUnloadScene() }
-    }
-
-    // Mesh-first default: always open in Fast Geometry mode before requesting textures/reloads.
-    LaunchedEffect(entry?.uri) {
-        if (entry != null) {
+    // Mesh-first default for legacy/PLY formats; GLB/glTF defaults to Filament PBR.
+    LaunchedEffect(entry?.uri, useFilament) {
+        if (entry != null && !useFilament) {
             turntable = false
             activeUri = entry.uri
             activeName = entry.displayName
@@ -331,11 +292,44 @@ fun Native3DViewerScreen(
             turntable = false
             activeMtlText = null
             activeMtlLabel = null
-            loadModelUri(uri, name, ext, null, NativeRenderer.LOAD_MODE_FAST_GEOMETRY)
+            fullPreview = false
+            if (ext == "glb" || ext == "gltf") {
+                useFilament = true
+            } else {
+                useFilament = false
+                loadModelUri(uri, name, ext, null, NativeRenderer.LOAD_MODE_FAST_GEOMETRY)
+            }
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val currentUri = activeUri
+    val isGltfExt = activeExt.equals("glb", ignoreCase = true) || activeExt.equals("gltf", ignoreCase = true)
+    if (fullPreview && currentUri != null) {
+        FullModelPreview(
+            uri = currentUri,
+            name = activeName ?: "model",
+            extension = activeExt.lowercase(),
+            entry = entry?.takeIf { it.uri == currentUri },
+            documents = documents,
+            onClose = { fullPreview = false }
+        )
+        return
+    }
+    if (useFilament && isGltfExt && currentUri != null) {
+        FilamentGlbViewerScreen(
+            uri = currentUri,
+            displayName = activeName ?: "model",
+            extension = activeExt.lowercase(),
+            entry = entry?.takeIf { it.uri == currentUri },
+            documents = documents,
+            onBack = onBack,
+            onOpenExternal = onOpenExternal,
+            onSwitchToNativeGles = { useFilament = false },
+            onSwitchToWebPreview = { fullPreview = true }
+        )
+        return
+    }
+
     Scaffold(
         topBar = {
             if (onBack != null) {
@@ -366,11 +360,8 @@ fun Native3DViewerScreen(
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
                 Native3DPreview(
                     modifier = Modifier.fillMaxSize(),
-                    onGpuStatus = {
-                        gpuStatus = it
-                        contextGeneration++
-                    },
-                    onViewReady = { glView = it }
+                    onViewReady = { glView = it },
+                    onGpuStatus = { gpuStatus = it }
                 )
             }
             Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
@@ -390,7 +381,7 @@ fun Native3DViewerScreen(
                                 selected = shadingMode == idx,
                                 onClick = {
                                     shadingMode = idx
-                                    gl { NativeRenderer.nativeSetShadingMode(idx) }
+                                    if (NativeRenderer.loadError == null) NativeRenderer.nativeSetShadingMode(idx)
                                 },
                                 label = { Text(label) }
                             )
@@ -399,8 +390,7 @@ fun Native3DViewerScreen(
                             selected = dofEnabled,
                             onClick = {
                                 dofEnabled = !dofEnabled
-                                val on = dofEnabled
-                                gl { NativeRenderer.nativeSetDofEnabled(on) }
+                                if (NativeRenderer.loadError == null) NativeRenderer.nativeSetDofEnabled(dofEnabled)
                             },
                             leadingIcon = { Icon(Icons.Default.BlurOn, contentDescription = null) },
                             label = { Text("DOF") }
@@ -428,8 +418,7 @@ fun Native3DViewerScreen(
                             selected = gridVisible,
                             onClick = {
                                 gridVisible = !gridVisible
-                                val on = gridVisible
-                                gl { NativeRenderer.nativeSetGridVisible(on) }
+                                if (NativeRenderer.loadError == null) NativeRenderer.nativeSetGridVisible(gridVisible)
                             },
                             leadingIcon = { Icon(Icons.Default.GridOn, contentDescription = null) },
                             label = { Text("Grid") }
@@ -438,19 +427,29 @@ fun Native3DViewerScreen(
                             selected = turntable,
                             onClick = {
                                 turntable = !turntable
-                                val on = turntable
-                                gl { NativeRenderer.nativeSetTurntable(on, 0.35f) }
+                                if (NativeRenderer.loadError == null) NativeRenderer.nativeSetTurntable(turntable, 0.35f)
                             },
                             leadingIcon = { Icon(Icons.Default.RotateRight, contentDescription = null) },
                             label = { Text("Spin") }
                         )
+                        BoneStyle.entries.forEach { style ->
+                            FilterChip(
+                                selected = boneStyle == style,
+                                onClick = {
+                                    boneStyle = style
+                                    if (NativeRenderer.loadError == null) {
+                                        gl { NativeRenderer.nativeSetBoneStyle(style.code) }
+                                    }
+                                },
+                                label = { Text(style.label) }
+                            )
+                        }
                         if (animCount > 0) {
                             FilterChip(
                                 selected = animPlaying,
                                 onClick = {
                                     animPlaying = !animPlaying
-                                    val on = animPlaying
-                                    gl { NativeRenderer.nativeSetAnimPlaying(on) }
+                                    if (NativeRenderer.loadError == null) NativeRenderer.nativeSetAnimPlaying(animPlaying)
                                 },
                                 leadingIcon = {
                                     Icon(
@@ -462,21 +461,44 @@ fun Native3DViewerScreen(
                             )
                         }
                     }
+                    if (activeExt.equals("ply", ignoreCase = true)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "Point size: ${"%.1f".format(pointSizePx)}px",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(top = 12.dp)
+                            )
+                            Slider(
+                                value = pointSizePx,
+                                onValueChange = { size ->
+                                    pointSizePx = size
+                                    if (NativeRenderer.loadError == null) {
+                                        gl { NativeRenderer.nativeSetPointSize(size) }
+                                    }
+                                },
+                                valueRange = 1.0f..10.0f,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (activeUri != null) {
-                            if (activeExt.lowercase() in FULL_PREVIEW_EXTENSIONS) {
-                                FilledTonalButton(onClick = {
-                                    glView?.onPause()
-                                    fullPreview = true
-                                }) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Full preview")
-                                }
+                        if (isGltfExt && activeUri != null) {
+                            FilledTonalButton(onClick = { useFilament = true }) {
+                                Text("PBR (Filament)")
                             }
+                        }
+                        if (activeUri != null && activeExt.lowercase() in FULL_PREVIEW_EXTENSIONS) {
+                            OutlinedButton(onClick = { fullPreview = true }) {
+                                Text("Full preview")
+                            }
+                        }
+                        if (activeUri != null) {
                             FilledTonalButton(
                                 onClick = {
                                     val uri = activeUri ?: return@FilledTonalButton
@@ -486,13 +508,10 @@ fun Native3DViewerScreen(
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
-                                Text(if (currentLoadMode == NativeRenderer.LOAD_MODE_FULL) "Reload native" else "Native textures")
+                                Text(if (currentLoadMode == NativeRenderer.LOAD_MODE_FULL) "Reload Full" else "Full Load")
                             }
                         }
-                        OutlinedButton(onClick = { gl { NativeRenderer.nativeFitCamera() } }) {
-                            Text("Fit")
-                        }
-                        OutlinedButton(onClick = { gl { NativeRenderer.nativeResetCamera() } }) {
+                        OutlinedButton(onClick = { if (NativeRenderer.loadError == null) gl { NativeRenderer.nativeResetCamera() } }) {
                             Icon(Icons.Default.CenterFocusStrong, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
                             Text("Reset")
@@ -559,7 +578,7 @@ fun Native3DViewerScreen(
                         style = MaterialTheme.typography.labelSmall
                     )
                     Text(
-                        "Native C++20 parsers active: STL (bin/ASCII), OBJ+MTL, PLY (ASCII/binary, Gaussian splats as points), GLB/glTF 2.0, BVH, DAE (Collada), FBX (bin w/ zlib + ASCII), X (txt/bin), 3DS, LWO (LWO2/LWOB). USD/USDZ/3DM/AMF remain external fallback.",
+                        "Native C++20 parsers active: STL (bin/ASCII), OBJ+MTL, PLY (ASCII), GLB/glTF 2.0, BVH, DAE (Collada), FBX (bin w/ zlib + ASCII), X (txt/bin), 3DS, LWO (LWO2/LWOB). USD/USDZ/3DM/AMF remain external fallback.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -573,7 +592,7 @@ fun Native3DViewerScreen(
                     TextButton(onClick = {
                         if (activeTextureLabel != null) {
                             activeTextureLabel = null
-                            gl { NativeRenderer.nativeClearTexture() }
+                            if (NativeRenderer.loadError == null) NativeRenderer.nativeClearTexture()
                         }
                         if (customHdriLabel != null) {
                             customHdriLabel = null
@@ -583,22 +602,6 @@ fun Native3DViewerScreen(
                 }
             } else null
         )
-    }
-
-    val previewUri = activeUri
-    if (fullPreview && previewUri != null) {
-        FullModelPreview(
-            uri = previewUri,
-            name = activeName ?: "model.$activeExt",
-            extension = activeExt.lowercase(),
-            entry = entry?.takeIf { it.uri == previewUri },
-            documents = documents,
-            onClose = {
-                fullPreview = false
-                glView?.onResume()
-            }
-        )
-    }
     }
 }
 
@@ -627,19 +630,6 @@ private fun decodeBitmapRgba(context: android.content.Context, uri: Uri, maxEdge
         decoded.recycle()
         argb
     }
-}
-
-private fun decodeTextureBytes(bytes: ByteArray, maxEdge: Int): Bitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    var sample = 1
-    while (max(bounds.outWidth, bounds.outHeight) / sample > maxEdge) sample *= 2
-    val options = BitmapFactory.Options().apply {
-        inSampleSize = sample
-        inPreferredConfig = Bitmap.Config.ARGB_8888
-        inPremultiplied = false // the shader blends with straight alpha
-    }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }
 
 private fun bitmapToRgbaBytes(bmp: Bitmap): ByteArray {

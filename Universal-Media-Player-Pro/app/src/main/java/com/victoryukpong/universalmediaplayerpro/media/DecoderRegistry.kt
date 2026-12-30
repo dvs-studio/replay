@@ -59,7 +59,6 @@ object DecoderRegistry {
                 DecoderRoute.NATIVE_IMAGE
             }
             MediaKind.IMAGE -> when {
-                ext == "webp" -> DecoderRoute.NATIVE_ANIMATED_IMAGE
                 ext in PLATFORM_IMAGE_EXTENSIONS -> DecoderRoute.NATIVE_IMAGE
                 // SVG, ICO, TIFF dedicated adapters are planned milestones.
                 else -> DecoderRoute.EXTERNAL_FALLBACK
@@ -138,6 +137,47 @@ object DecoderRegistry {
                 if (type == "IDAT" || type == "IEND") return false
                 if (length < 0) return false
                 skipFully(stream, length.toLong() + 4L)
+                chunksRead++
+            }
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Scans only the RIFF/WEBP header (fixed tiny buffer, no image decode) to detect
+     * animated WebP files (`VP8X` animation bit or `ANIM` chunk).
+     */
+    fun sniffIsAnimatedWebp(stream: InputStream): Boolean {
+        return try {
+            val riff = ByteArray(12)
+            if (readFully(stream, riff) != 12) return false
+            if (String(riff, 0, 4, Charsets.US_ASCII) != "RIFF" ||
+                String(riff, 8, 4, Charsets.US_ASCII) != "WEBP"
+            ) return false
+
+            val chunkHeader = ByteArray(8)
+            var chunksRead = 0
+            while (chunksRead < 16) {
+                if (readFully(stream, chunkHeader) != 8) break
+                val tag = String(chunkHeader, 0, 4, Charsets.US_ASCII)
+                val chunkSize = (chunkHeader[4].toInt() and 0xFF) or
+                    ((chunkHeader[5].toInt() and 0xFF) shl 8) or
+                    ((chunkHeader[6].toInt() and 0xFF) shl 16) or
+                    ((chunkHeader[7].toInt() and 0xFF) shl 24)
+                if (chunkSize < 0) return false
+                if (tag == "ANIM") return true
+                if (tag == "VP8X" && chunkSize >= 1) {
+                    val flags = stream.read()
+                    if (flags < 0) return false
+                    if ((flags and 0x02) != 0) return true
+                    val remaining = chunkSize.toLong() - 1L + (chunkSize and 1).toLong()
+                    if (remaining > 0L) skipFully(stream, remaining)
+                } else {
+                    if (tag == "VP8 " || tag == "VP8L") return false
+                    skipFully(stream, chunkSize.toLong() + (chunkSize and 1).toLong())
+                }
                 chunksRead++
             }
             false

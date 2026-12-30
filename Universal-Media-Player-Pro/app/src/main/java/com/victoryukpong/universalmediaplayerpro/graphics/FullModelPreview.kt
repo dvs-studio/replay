@@ -107,7 +107,7 @@ internal fun FullModelPreview(
                                                     }
                                                 }
                                                 if (source == null) notFound()
-                                                else served("application/octet-stream", documents.openRead(source))
+                                                else served(mimeForModelAsset(relative), documents.openRead(source))
                                             }
                                             else -> notFound()
                                         }
@@ -138,3 +138,16 @@ private fun served(mime: String, stream: java.io.InputStream) = WebResourceRespo
 
 private fun notFound() =
     WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+private fun mimeForModelAsset(path: String): String = when (path.substringAfterLast('.', "").lowercase()) {
+    "glb" -> "model/gltf-binary"
+    "gltf" -> "model/gltf+json"
+    "png" -> "image/png"
+    "jpg", "jpeg" -> "image/jpeg"
+    "webp" -> "image/webp"
+    "bmp" -> "image/bmp"
+    "mtl", "obj", "ply", "bvh", "dae" -> "text/plain"
+    "json" -> "application/json"
+    "wasm" -> "application/wasm"
+    else -> "application/octet-stream"
+}

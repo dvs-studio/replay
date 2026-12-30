@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -11,6 +12,7 @@
 #include <map>
 #include <sstream>
 #include <cstddef>
+#include <string_view>
 #include <utility>
 #include <unordered_map>
 
@@ -715,90 +717,293 @@ ParseResult parseObj(const std::string& objText, const std::string& mtlText) {
 }
 
 namespace {
-struct PlyProperty {
-    std::string name;
-    std::string scalarType;
-    std::string countType;
-    std::string valueType;
-    bool isList = false;
+enum class PlyScalarType : uint8_t {
+    Invalid = 0,
+    I8, U8,
+    I16, U16,
+    I32, U32,
+    F32, F64
 };
+
+enum class PlyPropRole : uint8_t {
+    None = 0,
+    X, Y, Z,
+    Nx, Ny, Nz,
+    Red, Green, Blue,
+    Dc0, Dc1, Dc2,
+    Opacity,
+    FaceIndices
+};
+
+struct PlyProperty {
+    std::string_view name;
+    PlyScalarType scalarType = PlyScalarType::Invalid;
+    PlyScalarType countType = PlyScalarType::Invalid;
+    PlyScalarType valueType = PlyScalarType::Invalid;
+    PlyPropRole role = PlyPropRole::None;
+    bool isList = false;
+    bool isByteColor = false;
+};
+
 struct PlyElement {
-    std::string name;
+    std::string_view name;
     size_t count = 0;
+    bool isVertex = false;
+    bool isFace = false;
+    bool hasNormals = false;
+    bool hasVertexColors = false;
+    bool hasSplatDc = false;
     std::vector<PlyProperty> properties;
 };
 
-size_t plyScalarSize(const std::string& type) {
-    if (type == "char" || type == "int8" || type == "int8_t" ||
-        type == "uchar" || type == "uint8" || type == "uint8_t") return 1;
-    if (type == "short" || type == "int16" || type == "int16_t" ||
-        type == "ushort" || type == "uint16" || type == "uint16_t") return 2;
-    if (type == "int" || type == "int32" || type == "int32_t" ||
-        type == "uint" || type == "uint32" || type == "uint32_t" ||
-        type == "float" || type == "float32") return 4;
-    if (type == "double" || type == "float64") return 8;
-    return 0;
+inline PlyScalarType plyParseType(std::string_view type) noexcept {
+    if (type == "char" || type == "int8" || type == "int8_t") return PlyScalarType::I8;
+    if (type == "uchar" || type == "uint8" || type == "uint8_t") return PlyScalarType::U8;
+    if (type == "short" || type == "int16" || type == "int16_t") return PlyScalarType::I16;
+    if (type == "ushort" || type == "uint16" || type == "uint16_t") return PlyScalarType::U16;
+    if (type == "int" || type == "int32" || type == "int32_t") return PlyScalarType::I32;
+    if (type == "uint" || type == "uint32" || type == "uint32_t") return PlyScalarType::U32;
+    if (type == "float" || type == "float32") return PlyScalarType::F32;
+    if (type == "double" || type == "float64") return PlyScalarType::F64;
+    return PlyScalarType::Invalid;
 }
 
-bool plyTypeIsSigned(const std::string& type) {
-    return type == "char" || type == "int8" || type == "int8_t" ||
-           type == "short" || type == "int16" || type == "int16_t" ||
-           type == "int" || type == "int32" || type == "int32_t";
+inline size_t plyTypeByteSize(PlyScalarType type) noexcept {
+    switch (type) {
+        case PlyScalarType::I8:
+        case PlyScalarType::U8: return 1;
+        case PlyScalarType::I16:
+        case PlyScalarType::U16: return 2;
+        case PlyScalarType::I32:
+        case PlyScalarType::U32:
+        case PlyScalarType::F32: return 4;
+        case PlyScalarType::F64: return 8;
+        default: return 0;
+    }
 }
 
-bool plyTypeIsFloat(const std::string& type) {
-    return type == "float" || type == "float32" || type == "double" || type == "float64";
+inline bool plyIsByteColorType(PlyScalarType type) noexcept {
+    return type == PlyScalarType::U8 || type == PlyScalarType::U16;
 }
 
-bool plyReadBinaryScalar(
+inline std::string_view plyTrimView(std::string_view sv) noexcept {
+    while (!sv.empty() && (sv.front() == ' ' || sv.front() == '\t' || sv.front() == '\r' || sv.front() == '\n')) {
+        sv.remove_prefix(1);
+    }
+    while (!sv.empty() && (sv.back() == ' ' || sv.back() == '\t' || sv.back() == '\r' || sv.back() == '\n')) {
+        sv.remove_suffix(1);
+    }
+    return sv;
+}
+
+inline std::string_view plyNextToken(std::string_view& line) noexcept {
+    while (!line.empty() && (line.front() == ' ' || line.front() == '\t' || line.front() == '\r')) {
+        line.remove_prefix(1);
+    }
+    size_t pos = 0;
+    while (pos < line.size() && line[pos] != ' ' && line[pos] != '\t' && line[pos] != '\r') {
+        ++pos;
+    }
+    std::string_view tok = line.substr(0, pos);
+    line.remove_prefix(pos);
+    return tok;
+}
+
+inline bool plyReadBinaryType(
     const uint8_t*& cursor,
     const uint8_t* end,
-    const std::string& type,
+    PlyScalarType type,
     bool bigEndian,
     double& out
-) {
-    const size_t bytes = plyScalarSize(type);
-    if (bytes == 0 || static_cast<size_t>(end - cursor) < bytes) return false;
-    uint64_t raw = 0;
-    if (bigEndian) {
-        for (size_t i = 0; i < bytes; ++i) raw = (raw << 8U) | cursor[i];
-    } else {
-        for (size_t i = 0; i < bytes; ++i) raw |= static_cast<uint64_t>(cursor[i]) << (8U * i);
-    }
-    cursor += bytes;
-
-    if (plyTypeIsFloat(type)) {
-        if (bytes == 4) {
-            const uint32_t bits = static_cast<uint32_t>(raw);
-            float value = 0.0f;
-            std::memcpy(&value, &bits, sizeof(value));
-            out = value;
-        } else {
-            const uint64_t bits = raw;
-            double value = 0.0;
-            std::memcpy(&value, &bits, sizeof(value));
-            out = value;
+) noexcept {
+    const size_t avail = static_cast<size_t>(end - cursor);
+    switch (type) {
+        case PlyScalarType::I8:
+            if (avail < 1) return false;
+            out = static_cast<int8_t>(*cursor++);
+            return true;
+        case PlyScalarType::U8:
+            if (avail < 1) return false;
+            out = static_cast<uint8_t>(*cursor++);
+            return true;
+        case PlyScalarType::I16: {
+            if (avail < 2) return false;
+            uint16_t raw = bigEndian
+                ? static_cast<uint16_t>((uint16_t(cursor[0]) << 8U) | cursor[1])
+                : static_cast<uint16_t>(cursor[0] | (uint16_t(cursor[1]) << 8U));
+            cursor += 2;
+            out = static_cast<int16_t>(raw);
+            return true;
         }
-    } else if (plyTypeIsSigned(type)) {
-        if (bytes == 1) out = static_cast<int8_t>(raw);
-        else if (bytes == 2) out = static_cast<int16_t>(raw);
-        else out = static_cast<int32_t>(raw);
-    } else {
-        out = static_cast<double>(raw);
+        case PlyScalarType::U16: {
+            if (avail < 2) return false;
+            uint16_t raw = bigEndian
+                ? static_cast<uint16_t>((uint16_t(cursor[0]) << 8U) | cursor[1])
+                : static_cast<uint16_t>(cursor[0] | (uint16_t(cursor[1]) << 8U));
+            cursor += 2;
+            out = raw;
+            return true;
+        }
+        case PlyScalarType::I32: {
+            if (avail < 4) return false;
+            uint32_t raw = 0;
+            if (bigEndian) {
+                raw = (uint32_t(cursor[0]) << 24U) | (uint32_t(cursor[1]) << 16U) |
+                      (uint32_t(cursor[2]) << 8U) | uint32_t(cursor[3]);
+            } else {
+                std::memcpy(&raw, cursor, 4);
+            }
+            cursor += 4;
+            out = static_cast<int32_t>(raw);
+            return true;
+        }
+        case PlyScalarType::U32: {
+            if (avail < 4) return false;
+            uint32_t raw = 0;
+            if (bigEndian) {
+                raw = (uint32_t(cursor[0]) << 24U) | (uint32_t(cursor[1]) << 16U) |
+                      (uint32_t(cursor[2]) << 8U) | uint32_t(cursor[3]);
+            } else {
+                std::memcpy(&raw, cursor, 4);
+            }
+            cursor += 4;
+            out = raw;
+            return true;
+        }
+        case PlyScalarType::F32: {
+            if (avail < 4) return false;
+            float val = 0.0f;
+            if (bigEndian) {
+                uint32_t raw = (uint32_t(cursor[0]) << 24U) | (uint32_t(cursor[1]) << 16U) |
+                               (uint32_t(cursor[2]) << 8U) | uint32_t(cursor[3]);
+                std::memcpy(&val, &raw, 4);
+            } else {
+                std::memcpy(&val, cursor, 4);
+            }
+            cursor += 4;
+            out = val;
+            return std::isfinite(out);
+        }
+        case PlyScalarType::F64: {
+            if (avail < 8) return false;
+            double val = 0.0;
+            if (bigEndian) {
+                uint64_t raw = 0;
+                for (int i = 0; i < 8; ++i) raw = (raw << 8U) | cursor[i];
+                std::memcpy(&val, &raw, 8);
+            } else {
+                std::memcpy(&val, cursor, 8);
+            }
+            cursor += 8;
+            out = val;
+            return std::isfinite(out);
+        }
+        default:
+            return false;
     }
-    return std::isfinite(out);
 }
 
-bool plyReadAsciiScalar(std::istringstream& stream, double& out) {
-    std::string token;
-    if (!(stream >> token)) return false;
-    try {
-        size_t used = 0;
-        out = std::stod(token, &used);
-        return used == token.size() && std::isfinite(out);
-    } catch (...) {
-        return false;
+inline bool plySkipBinaryBytes(const uint8_t*& cursor, const uint8_t* end, size_t n) noexcept {
+    if (static_cast<size_t>(end - cursor) < n) return false;
+    cursor += n;
+    return true;
+}
+
+inline double plyPow10(int exp) noexcept {
+    static constexpr double kPosPow10[] = {
+        1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9,
+        1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19,
+        1e20, 1e21, 1e22
+    };
+    if (exp == 0) return 1.0;
+    if (exp > 0) {
+        if (exp <= 22) return kPosPow10[exp];
+        return std::pow(10.0, static_cast<double>(exp));
     }
+    const int pos = -exp;
+    if (pos <= 22) return 1.0 / kPosPow10[pos];
+    return std::pow(10.0, static_cast<double>(exp));
+}
+
+// Zero-allocation, locale-independent ASCII scalar scanner operating directly on raw bytes.
+inline bool plyScanAsciiDouble(const uint8_t*& cursor, const uint8_t* end, double& out) noexcept {
+    const uint8_t* p = cursor;
+    while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) ++p;
+    if (p >= end) return false;
+
+    bool neg = false;
+    if (*p == '-') { neg = true; ++p; }
+    else if (*p == '+') { ++p; }
+    if (p >= end) return false;
+
+    uint64_t mant = 0;
+    int mantDigits = 0;
+    int extraIntDigits = 0;
+    bool hasDigits = false;
+
+    while (p < end && static_cast<unsigned>(*p - '0') < 10u) {
+        hasDigits = true;
+        if (mantDigits < 18) {
+            mant = mant * 10u + static_cast<uint64_t>(*p - '0');
+            ++mantDigits;
+        } else {
+            ++extraIntDigits;
+        }
+        ++p;
+    }
+
+    int fracDigits = 0;
+    if (p < end && *p == '.') {
+        ++p;
+        while (p < end && static_cast<unsigned>(*p - '0') < 10u) {
+            hasDigits = true;
+            if (mantDigits < 18) {
+                mant = mant * 10u + static_cast<uint64_t>(*p - '0');
+                ++mantDigits;
+                ++fracDigits;
+            }
+            ++p;
+        }
+    }
+
+    if (!hasDigits) return false;
+
+    int exp10 = extraIntDigits - fracDigits;
+    if (p < end && (*p == 'e' || *p == 'E')) {
+        ++p;
+        bool expNeg = false;
+        if (p < end && (*p == '-' || *p == '+')) {
+            expNeg = (*p == '-');
+            ++p;
+        }
+        if (p >= end || static_cast<unsigned>(*p - '0') >= 10u) return false;
+        int e = 0;
+        while (p < end && static_cast<unsigned>(*p - '0') < 10u) {
+            if (e < 1000) e = e * 10 + (*p - '0');
+            ++p;
+        }
+        exp10 += expNeg ? -e : e;
+    }
+
+    // Reject trailing non-delimiter garbage (matches old std::stod full-token check).
+    if (p < end && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') return false;
+
+    double val = static_cast<double>(mant);
+    if (exp10 != 0) val *= plyPow10(exp10);
+    if (neg) val = -val;
+    if (!std::isfinite(val)) return false;
+    cursor = p;
+    out = val;
+    return true;
+}
+
+inline bool plySkipAsciiToken(const uint8_t*& cursor, const uint8_t* end) noexcept {
+    const uint8_t* p = cursor;
+    while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) ++p;
+    if (p >= end) return false;
+    while (p < end && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') ++p;
+    cursor = p;
+    return true;
 }
 
 double plyCross2(const std::pair<double, double>& a,
@@ -922,258 +1127,434 @@ ParseResult parsePly(const uint8_t* data, size_t size) {
         result.error = "PLY file is too short.";
         return result;
     }
-    const std::string bytes(reinterpret_cast<const char*>(data), size);
-    if (bytes.rfind("ply", 0) != 0) {
+    const std::string_view view(reinterpret_cast<const char*>(data), size);
+    if (view.substr(0, 3) != "ply") {
         result.error = "Invalid PLY signature.";
         return result;
     }
-    const size_t marker = bytes.find("end_header");
-    if (marker == std::string::npos) {
+    const size_t marker = view.find("end_header");
+    if (marker == std::string_view::npos) {
         result.error = "PLY header is missing end_header.";
         return result;
     }
-    const size_t newline = bytes.find('\n', marker);
-    if (newline == std::string::npos) {
+    const size_t newline = view.find('\n', marker);
+    if (newline == std::string_view::npos) {
         result.error = "PLY header is not terminated by a newline.";
         return result;
     }
     const size_t bodyOffset = newline + 1;
-    std::istringstream header(bytes.substr(0, bodyOffset));
-    std::string line;
-    std::string format;
+    std::string_view headerView = view.substr(0, bodyOffset);
+    std::string_view format;
     std::vector<PlyElement> elements;
+    elements.reserve(4);
     PlyElement* current = nullptr;
-    while (std::getline(header, line)) {
-        line = trim(line);
-        if (line.empty() || line == "ply" || line.rfind("comment ", 0) == 0 || line.rfind("obj_info ", 0) == 0) continue;
-        std::istringstream row(line);
-        std::string key;
-        row >> key;
+
+    size_t lineStart = 0;
+    while (lineStart < headerView.size()) {
+        const size_t lineEnd = headerView.find('\n', lineStart);
+        std::string_view line = (lineEnd == std::string_view::npos)
+            ? headerView.substr(lineStart)
+            : headerView.substr(lineStart, lineEnd - lineStart);
+        lineStart = (lineEnd == std::string_view::npos) ? headerView.size() : lineEnd + 1;
+        line = plyTrimView(line);
+        if (line.empty() || line == "ply" ||
+            line.substr(0, 8) == "comment " || line.substr(0, 9) == "obj_info ") continue;
+
+        const std::string_view key = plyNextToken(line);
         if (key == "format") {
-            std::string version;
-            row >> format >> version;
+            format = plyNextToken(line);
+            const std::string_view version = plyNextToken(line);
             if (version != "1.0") {
                 result.error = "Only PLY format version 1.0 is supported.";
                 return result;
             }
         } else if (key == "element") {
-            std::string name;
-            std::string countText;
-            row >> name >> countText;
+            const std::string_view name = plyNextToken(line);
+            const std::string_view countText = plyNextToken(line);
             if (name.empty() || countText.empty()) {
                 result.error = "Malformed PLY element declaration.";
                 return result;
             }
             size_t count = 0;
-            try { count = static_cast<size_t>(std::stoull(countText)); }
-            catch (...) { result.error = "Invalid PLY element count."; return result; }
+            const auto [ptr, ec] = std::from_chars(countText.data(), countText.data() + countText.size(), count);
+            if (ec != std::errc{} || ptr != countText.data() + countText.size()) {
+                result.error = "Invalid PLY element count.";
+                return result;
+            }
             if (count > size) {
                 result.error = "PLY element count exceeds the input data size.";
                 return result;
             }
-            elements.push_back({name, count, {}});
+            PlyElement el;
+            el.name = name;
+            el.count = count;
+            el.isVertex = (name == "vertex");
+            el.isFace = (name == "face");
+            elements.push_back(std::move(el));
             current = &elements.back();
         } else if (key == "property") {
             if (!current) {
                 result.error = "PLY property appears before an element declaration.";
                 return result;
             }
-            std::string type;
-            row >> type;
-            PlyProperty property;
-            if (type == "list") {
-                property.isList = true;
-                row >> property.countType >> property.valueType >> property.name;
-                if (plyScalarSize(property.countType) == 0 || plyScalarSize(property.valueType) == 0) {
+            const std::string_view typeTok = plyNextToken(line);
+            PlyProperty prop;
+            if (typeTok == "list") {
+                prop.isList = true;
+                prop.countType = plyParseType(plyNextToken(line));
+                prop.valueType = plyParseType(plyNextToken(line));
+                prop.name = plyNextToken(line);
+                if (prop.countType == PlyScalarType::Invalid || prop.valueType == PlyScalarType::Invalid) {
                     result.error = "Unsupported PLY list property type.";
                     return result;
                 }
+                if (current->isFace && (prop.name == "vertex_indices" || prop.name == "vertex_index")) {
+                    prop.role = PlyPropRole::FaceIndices;
+                }
             } else {
-                property.scalarType = type;
-                row >> property.name;
-                if (plyScalarSize(property.scalarType) == 0) {
-                    result.error = "Unsupported PLY scalar property type: " + property.scalarType;
+                prop.scalarType = plyParseType(typeTok);
+                prop.name = plyNextToken(line);
+                if (prop.scalarType == PlyScalarType::Invalid) {
+                    result.error = "Unsupported PLY scalar property type: " + std::string(typeTok);
                     return result;
                 }
+                if (current->isVertex) {
+                    if (prop.name == "x") prop.role = PlyPropRole::X;
+                    else if (prop.name == "y") prop.role = PlyPropRole::Y;
+                    else if (prop.name == "z") prop.role = PlyPropRole::Z;
+                    else if (prop.name == "nx") prop.role = PlyPropRole::Nx;
+                    else if (prop.name == "ny") prop.role = PlyPropRole::Ny;
+                    else if (prop.name == "nz") prop.role = PlyPropRole::Nz;
+                    else if (prop.name == "red" || prop.name == "diffuse_red") {
+                        prop.role = PlyPropRole::Red;
+                        prop.isByteColor = plyIsByteColorType(prop.scalarType);
+                    } else if (prop.name == "green" || prop.name == "diffuse_green") {
+                        prop.role = PlyPropRole::Green;
+                        prop.isByteColor = plyIsByteColorType(prop.scalarType);
+                    } else if (prop.name == "blue" || prop.name == "diffuse_blue") {
+                        prop.role = PlyPropRole::Blue;
+                        prop.isByteColor = plyIsByteColorType(prop.scalarType);
+                    } else if (prop.name == "f_dc_0") {
+                        prop.role = PlyPropRole::Dc0;
+                        current->hasSplatDc = true;
+                    } else if (prop.name == "f_dc_1") prop.role = PlyPropRole::Dc1;
+                    else if (prop.name == "f_dc_2") prop.role = PlyPropRole::Dc2;
+                    else if (prop.name == "opacity") prop.role = PlyPropRole::Opacity;
+                }
             }
-            if (property.name.empty()) {
+            if (prop.name.empty()) {
                 result.error = "Malformed PLY property declaration.";
                 return result;
             }
-            current->properties.push_back(std::move(property));
+            current->properties.push_back(prop);
         }
     }
 
-    const bool ascii = format == "ascii";
-    const bool little = format == "binary_little_endian";
-    const bool big = format == "binary_big_endian";
+    const bool ascii = (format == "ascii");
+    const bool little = (format == "binary_little_endian");
+    const bool big = (format == "binary_big_endian");
     if (!ascii && !little && !big) {
         result.error = "Unsupported or missing PLY format declaration.";
         return result;
     }
     result.scene.formatLabel = ascii ? "PLY (ASCII)" : (little ? "PLY (Binary Little Endian)" : "PLY (Binary Big Endian)");
-    const uint8_t* cursor = data + bodyOffset;
-    const uint8_t* dataEnd = data + size;
-    std::istringstream asciiData(bytes.substr(bodyOffset));
-    std::vector<Vertex> vertices;
-    std::vector<std::vector<uint32_t>> faces;
+
+    const PlyElement* vertexEl = nullptr;
     size_t declaredVertices = 0;
-    for (const auto& element : elements) {
-        if (element.name == "vertex") declaredVertices = element.count;
+    size_t declaredFaces = 0;
+    bool hasFaceElement = false;
+    bool vertexHasX = false, vertexHasY = false, vertexHasZ = false;
+    bool vertexHasNx = false, vertexHasNy = false, vertexHasNz = false;
+    bool vertexHasR = false, vertexHasG = false, vertexHasB = false;
+    bool vertexByteColor = false;
+    bool vertexIsSplat = false;
+
+    for (auto& el : elements) {
+        if (el.isVertex) {
+            vertexEl = &el;
+            declaredVertices = el.count;
+            vertexIsSplat = el.hasSplatDc;
+            for (const auto& p : el.properties) {
+                switch (p.role) {
+                    case PlyPropRole::X: vertexHasX = true; break;
+                    case PlyPropRole::Y: vertexHasY = true; break;
+                    case PlyPropRole::Z: vertexHasZ = true; break;
+                    case PlyPropRole::Nx: vertexHasNx = true; break;
+                    case PlyPropRole::Ny: vertexHasNy = true; break;
+                    case PlyPropRole::Nz: vertexHasNz = true; break;
+                    case PlyPropRole::Red: vertexHasR = true; vertexByteColor |= p.isByteColor; break;
+                    case PlyPropRole::Green: vertexHasG = true; vertexByteColor |= p.isByteColor; break;
+                    case PlyPropRole::Blue: vertexHasB = true; vertexByteColor |= p.isByteColor; break;
+                    default: break;
+                }
+            }
+            el.hasNormals = vertexHasNx && vertexHasNy && vertexHasNz;
+            el.hasVertexColors = (vertexHasR && vertexHasG && vertexHasB) || vertexIsSplat;
+        } else if (el.isFace) {
+            hasFaceElement = true;
+            declaredFaces += el.count;
+        }
     }
-    if (declaredVertices == 0) {
+    if (!vertexEl || declaredVertices == 0) {
         result.error = "PLY header has no vertices.";
         return result;
     }
-    vertices.reserve(declaredVertices);
-    faces.reserve(std::min<size_t>(size / 4, declaredVertices * 2));
 
-    std::vector<Vertex> visible;
+    const uint8_t* cursor = data + bodyOffset;
+    const uint8_t* dataEnd = data + size;
+
+    Mesh mesh;
+    mesh.name = "PLY_Model";
+    mesh.hasNormals = vertexEl->hasNormals;
+    mesh.hasVertexColors = vertexEl->hasVertexColors;
+    mesh.vertices.reserve(declaredVertices);
+    if (declaredFaces > 0) {
+        mesh.indices.reserve(std::min<size_t>(size, declaredFaces * 3));
+    }
+
+    const bool filterSplatsInline = vertexIsSplat && !hasFaceElement;
     size_t hiddenSplats = 0;
-    bool isSplat = false;
+    size_t readVertices = 0;
 
-    auto readScalar = [&](const std::string& type, double& value) -> bool {
-        return ascii ? plyReadAsciiScalar(asciiData, value)
-                     : plyReadBinaryScalar(cursor, dataEnd, type, big, value);
+    std::vector<uint32_t> faceVerts;
+    faceVerts.reserve(16);
+
+    auto readScalar = [&](PlyScalarType type, double& value) -> bool {
+        return ascii ? plyScanAsciiDouble(cursor, dataEnd, value)
+                     : plyReadBinaryType(cursor, dataEnd, type, big, value);
     };
+
+    const bool vertexRequireXyz = vertexHasX && vertexHasY && vertexHasZ;
+    constexpr double kShC0 = 0.28209479177387814;
+    constexpr double kMaxFloat = static_cast<double>(std::numeric_limits<float>::max());
+
     for (const auto& element : elements) {
-        for (size_t record = 0; record < element.count; ++record) {
-            Vertex vertex;
-            bool hasX = false, hasY = false, hasZ = false;
-            double px = 0.0, py = 0.0, pz = 0.0;
-            double nx = 0.0, ny = 0.0, nz = 0.0;
-            double red = 1.0, green = 1.0, blue = 1.0;
-            bool hasNx = false, hasNy = false, hasNz = false;
-            bool hasRed = false, hasGreen = false, hasBlue = false;
-            bool byteColor = false;
-            double dc0 = 0.0, dc1 = 0.0, dc2 = 0.0, opacity = 0.0;
-            bool splat = false, hasOpacity = false;
-            std::vector<uint32_t> faceIndices;
-            for (const auto& property : element.properties) {
-                if (property.isList) {
-                    double countValue = 0.0;
-                    if (!readScalar(property.countType, countValue) || countValue < 0.0 ||
-                        countValue > static_cast<double>(size)) {
-                        result.error = "Invalid or truncated PLY list property.";
-                        return result;
-                    }
-                    const size_t count = static_cast<size_t>(countValue);
-                    const bool captureIndices = element.name == "face" &&
-                        (property.name == "vertex_indices" || property.name == "vertex_index");
-                    for (size_t i = 0; i < count; ++i) {
-                        double item = 0.0;
-                        if (!readScalar(property.valueType, item)) {
-                            result.error = "Truncated PLY list data.";
+        if (element.isVertex) {
+            if (!vertexRequireXyz) {
+                result.error = "PLY vertex is missing finite x/y/z coordinates.";
+                return result;
+            }
+            for (size_t record = 0; record < element.count; ++record) {
+                double px = 0.0, py = 0.0, pz = 0.0;
+                double nx = 0.0, ny = 0.0, nz = 0.0;
+                double red = 1.0, green = 1.0, blue = 1.0;
+                double dc0 = 0.0, dc1 = 0.0, dc2 = 0.0, opacity = 0.0;
+                bool hasOpacity = false;
+
+                for (const auto& prop : element.properties) {
+                    if (prop.isList) {
+                        double countValue = 0.0;
+                        if (!readScalar(prop.countType, countValue) || countValue < 0.0 ||
+                            countValue > static_cast<double>(size)) {
+                            result.error = "Invalid or truncated PLY list property.";
                             return result;
                         }
-                        if (captureIndices) {
-                            if (item < 0.0 || item > static_cast<double>(std::numeric_limits<uint32_t>::max()) ||
-                                std::floor(item) != item) {
-                                result.error = "Invalid PLY face vertex index.";
+                        const size_t listCount = static_cast<size_t>(countValue);
+                        if (ascii) {
+                            for (size_t i = 0; i < listCount; ++i) {
+                                if (!plySkipAsciiToken(cursor, dataEnd)) {
+                                    result.error = "Truncated PLY list data.";
+                                    return result;
+                                }
+                            }
+                        } else {
+                            const size_t elemBytes = plyTypeByteSize(prop.valueType);
+                            if (elemBytes == 0 || listCount > static_cast<size_t>(dataEnd - cursor) / elemBytes) {
+                                result.error = "Truncated PLY list data.";
                                 return result;
                             }
-                            faceIndices.push_back(static_cast<uint32_t>(item));
+                            cursor += listCount * elemBytes;
                         }
-                    }
-                } else {
-                    double value = 0.0;
-                    if (!readScalar(property.scalarType, value)) {
-                        result.error = "Truncated PLY scalar data.";
-                        return result;
-                    }
-                    if (element.name == "vertex") {
-                        if (property.name == "x") { px = value; hasX = true; }
-                        else if (property.name == "y") { py = value; hasY = true; }
-                        else if (property.name == "z") { pz = value; hasZ = true; }
-                        else if (property.name == "nx") { nx = value; hasNx = true; }
-                        else if (property.name == "ny") { ny = value; hasNy = true; }
-                        else if (property.name == "nz") { nz = value; hasNz = true; }
-                        else if (property.name == "red" || property.name == "diffuse_red") { red = value; hasRed = true; }
-                        else if (property.name == "green" || property.name == "diffuse_green") { green = value; hasGreen = true; }
-                        else if (property.name == "blue" || property.name == "diffuse_blue") { blue = value; hasBlue = true; }
-                        else if (property.name == "f_dc_0") { dc0 = value; splat = true; }
-                        else if (property.name == "f_dc_1") { dc1 = value; }
-                        else if (property.name == "f_dc_2") { dc2 = value; }
-                        else if (property.name == "opacity") { opacity = value; hasOpacity = true; }
-                        if (property.name.find("red") != std::string::npos || property.name.find("green") != std::string::npos ||
-                            property.name.find("blue") != std::string::npos) {
-                            byteColor = byteColor || property.scalarType == "uchar" || property.scalarType == "uint8" ||
-                                property.scalarType == "uint8_t" || property.scalarType == "ushort" ||
-                                property.scalarType == "uint16" || property.scalarType == "uint16_t";
+                    } else if (prop.role == PlyPropRole::None) {
+                        if (ascii) {
+                            if (!plySkipAsciiToken(cursor, dataEnd)) {
+                                result.error = "Truncated PLY scalar data.";
+                                return result;
+                            }
+                        } else {
+                            if (!plySkipBinaryBytes(cursor, dataEnd, plyTypeByteSize(prop.scalarType))) {
+                                result.error = "Truncated PLY scalar data.";
+                                return result;
+                            }
+                        }
+                    } else {
+                        double value = 0.0;
+                        if (!readScalar(prop.scalarType, value)) {
+                            result.error = "Truncated PLY scalar data.";
+                            return result;
+                        }
+                        switch (prop.role) {
+                            case PlyPropRole::X: px = value; break;
+                            case PlyPropRole::Y: py = value; break;
+                            case PlyPropRole::Z: pz = value; break;
+                            case PlyPropRole::Nx: nx = value; break;
+                            case PlyPropRole::Ny: ny = value; break;
+                            case PlyPropRole::Nz: nz = value; break;
+                            case PlyPropRole::Red: red = value; break;
+                            case PlyPropRole::Green: green = value; break;
+                            case PlyPropRole::Blue: blue = value; break;
+                            case PlyPropRole::Dc0: dc0 = value; break;
+                            case PlyPropRole::Dc1: dc1 = value; break;
+                            case PlyPropRole::Dc2: dc2 = value; break;
+                            case PlyPropRole::Opacity: opacity = value; hasOpacity = true; break;
+                            default: break;
                         }
                     }
                 }
-            }
-            if (element.name == "vertex") {
-                if (!hasX || !hasY || !hasZ ||
-                    std::abs(px) > std::numeric_limits<float>::max() ||
-                    std::abs(py) > std::numeric_limits<float>::max() ||
-                    std::abs(pz) > std::numeric_limits<float>::max()) {
+                if (std::abs(px) > kMaxFloat || std::abs(py) > kMaxFloat || std::abs(pz) > kMaxFloat) {
                     result.error = "PLY vertex is missing finite x/y/z coordinates.";
                     return result;
                 }
+                ++readVertices;
+
+                if (filterSplatsInline && hasOpacity && (1.0 / (1.0 + std::exp(-opacity))) < 0.1) {
+                    ++hiddenSplats;
+                    continue;
+                }
+
+                Vertex vertex;
                 vertex.position = {static_cast<float>(px), static_cast<float>(py), static_cast<float>(pz)};
-                if (hasNx && hasNy && hasNz) {
+                if (vertexEl->hasNormals) {
                     vertex.normal = norm3({static_cast<float>(nx), static_cast<float>(ny), static_cast<float>(nz)});
                 }
-                if (hasRed && hasGreen && hasBlue) {
-                    const double scale = byteColor ? ((std::max({red, green, blue}) > 255.0) ? 65535.0 : 255.0) : 1.0;
+                if (vertexIsSplat) {
+                    vertex.color = {
+                        static_cast<float>(std::clamp(0.5 + kShC0 * dc0, 0.0, 1.0)),
+                        static_cast<float>(std::clamp(0.5 + kShC0 * dc1, 0.0, 1.0)),
+                        static_cast<float>(std::clamp(0.5 + kShC0 * dc2, 0.0, 1.0))
+                    };
+                } else if (vertexEl->hasVertexColors) {
+                    const double scale = vertexByteColor ? ((std::max({red, green, blue}) > 255.0) ? 65535.0 : 255.0) : 1.0;
                     vertex.color = {
                         static_cast<float>(std::clamp(red / scale, 0.0, 1.0)),
                         static_cast<float>(std::clamp(green / scale, 0.0, 1.0)),
                         static_cast<float>(std::clamp(blue / scale, 0.0, 1.0))
                     };
                 }
-                if (splat) {
-                    // Spherical-harmonic DC term to RGB, as in the authorised PLY converter preview.
-                    constexpr double kShC0 = 0.28209479177387814;
-                    vertex.color = {
-                        static_cast<float>(std::clamp(0.5 + kShC0 * dc0, 0.0, 1.0)),
-                        static_cast<float>(std::clamp(0.5 + kShC0 * dc1, 0.0, 1.0)),
-                        static_cast<float>(std::clamp(0.5 + kShC0 * dc2, 0.0, 1.0))
-                    };
-                    if (hasOpacity && 1.0 / (1.0 + std::exp(-opacity)) < 0.1) ++hiddenSplats;
-                    else visible.push_back(vertex);
-                    isSplat = true;
+                mesh.vertices.push_back(vertex);
+            }
+        } else if (element.isFace) {
+            const uint32_t maxVertexCount = static_cast<uint32_t>(mesh.vertices.size());
+            for (size_t record = 0; record < element.count; ++record) {
+                faceVerts.clear();
+                for (const auto& prop : element.properties) {
+                    if (prop.isList) {
+                        double countValue = 0.0;
+                        if (!readScalar(prop.countType, countValue) || countValue < 0.0 ||
+                            countValue > static_cast<double>(size)) {
+                            result.error = "Invalid or truncated PLY list property.";
+                            return result;
+                        }
+                        const size_t listCount = static_cast<size_t>(countValue);
+                        if (prop.role == PlyPropRole::FaceIndices) {
+                            faceVerts.reserve(std::max(faceVerts.capacity(), listCount));
+                            for (size_t i = 0; i < listCount; ++i) {
+                                double item = 0.0;
+                                if (!readScalar(prop.valueType, item)) {
+                                    result.error = "Truncated PLY list data.";
+                                    return result;
+                                }
+                                if (item < 0.0 || item > static_cast<double>(std::numeric_limits<uint32_t>::max()) ||
+                                    std::floor(item) != item) {
+                                    result.error = "Invalid PLY face vertex index.";
+                                    return result;
+                                }
+                                faceVerts.push_back(static_cast<uint32_t>(item));
+                            }
+                        } else if (ascii) {
+                            for (size_t i = 0; i < listCount; ++i) {
+                                if (!plySkipAsciiToken(cursor, dataEnd)) {
+                                    result.error = "Truncated PLY list data.";
+                                    return result;
+                                }
+                            }
+                        } else {
+                            const size_t elemBytes = plyTypeByteSize(prop.valueType);
+                            if (elemBytes == 0 || listCount > static_cast<size_t>(dataEnd - cursor) / elemBytes) {
+                                result.error = "Truncated PLY list data.";
+                                return result;
+                            }
+                            cursor += listCount * elemBytes;
+                        }
+                    } else if (ascii) {
+                        if (!plySkipAsciiToken(cursor, dataEnd)) {
+                            result.error = "Truncated PLY scalar data.";
+                            return result;
+                        }
+                    } else {
+                        if (!plySkipBinaryBytes(cursor, dataEnd, plyTypeByteSize(prop.scalarType))) {
+                            result.error = "Truncated PLY scalar data.";
+                            return result;
+                        }
+                    }
                 }
-                vertices.push_back(vertex);
-            } else if (element.name == "face" && !faceIndices.empty()) {
-                faces.push_back(std::move(faceIndices));
+                // Zero-alloc fast path for triangles (99% of real-world PLY meshes).
+                if (faceVerts.size() == 3) {
+                    const uint32_t i0 = faceVerts[0], i1 = faceVerts[1], i2 = faceVerts[2];
+                    if (i0 < maxVertexCount && i1 < maxVertexCount && i2 < maxVertexCount) {
+                        mesh.indices.push_back(i0);
+                        mesh.indices.push_back(i1);
+                        mesh.indices.push_back(i2);
+                    } else {
+                        result.scene.warnings.push_back("Skipped a PLY face containing an out-of-range vertex index.");
+                    }
+                } else if (faceVerts.size() > 3) {
+                    plyTriangulateFace(faceVerts, mesh.vertices, mesh.indices, result.scene.warnings);
+                }
+            }
+        } else {
+            // Skip unknown auxiliary elements cleanly without allocating.
+            for (size_t record = 0; record < element.count; ++record) {
+                for (const auto& prop : element.properties) {
+                    if (prop.isList) {
+                        double countValue = 0.0;
+                        if (!readScalar(prop.countType, countValue) || countValue < 0.0 ||
+                            countValue > static_cast<double>(size)) {
+                            result.error = "Invalid or truncated PLY list property.";
+                            return result;
+                        }
+                        const size_t listCount = static_cast<size_t>(countValue);
+                        if (ascii) {
+                            for (size_t i = 0; i < listCount; ++i) {
+                                if (!plySkipAsciiToken(cursor, dataEnd)) {
+                                    result.error = "Truncated PLY list data.";
+                                    return result;
+                                }
+                            }
+                        } else {
+                            const size_t elemBytes = plyTypeByteSize(prop.valueType);
+                            if (elemBytes == 0 || listCount > static_cast<size_t>(dataEnd - cursor) / elemBytes) {
+                                result.error = "Truncated PLY list data.";
+                                return result;
+                            }
+                            cursor += listCount * elemBytes;
+                        }
+                    } else if (ascii) {
+                        if (!plySkipAsciiToken(cursor, dataEnd)) {
+                            result.error = "Truncated PLY scalar data.";
+                            return result;
+                        }
+                    } else {
+                        if (!plySkipBinaryBytes(cursor, dataEnd, plyTypeByteSize(prop.scalarType))) {
+                            result.error = "Truncated PLY scalar data.";
+                            return result;
+                        }
+                    }
+                }
             }
         }
     }
-    if (vertices.size() != declaredVertices) {
+
+    if (readVertices != declaredVertices) {
         result.error = "PLY vertex data ended before the declared vertex count.";
         return result;
     }
 
-    Mesh mesh;
-    mesh.name = "PLY_Model";
-    mesh.vertices = std::move(vertices);
-    mesh.hasNormals = false;
-    mesh.hasVertexColors = false;
-    for (const auto& property : elements) {
-        if (property.name != "vertex") continue;
-        bool x = false, y = false, z = false, nx = false, ny = false, nz = false, r = false, g = false, b = false;
-        for (const auto& p : property.properties) {
-            x |= p.name == "x"; y |= p.name == "y"; z |= p.name == "z";
-            nx |= p.name == "nx"; ny |= p.name == "ny"; nz |= p.name == "nz";
-            r |= p.name == "red"; g |= p.name == "green"; b |= p.name == "blue";
-        }
-        mesh.hasNormals = nx && ny && nz;
-        for (const auto& p : property.properties) {
-            r |= p.name == "diffuse_red"; g |= p.name == "diffuse_green"; b |= p.name == "diffuse_blue";
-        }
-        mesh.hasVertexColors = (r && g && b) || isSplat;
-        break;
-    }
-    for (const auto& face : faces) plyTriangulateFace(face, mesh.vertices, mesh.indices, result.scene.warnings);
     if (mesh.indices.empty()) {
         mesh.isPointCloud = true;
         result.scene.warnings.push_back("PLY contains vertices without renderable faces; displaying as a point cloud.");
     }
-    if (isSplat && mesh.indices.empty() && !visible.empty()) {
-        mesh.vertices = std::move(visible);
+    if (vertexIsSplat && mesh.indices.empty()) {
         result.scene.formatLabel += " · Gaussian splat (shown as points)";
         if (hiddenSplats > 0) result.scene.warnings.push_back(std::to_string(hiddenSplats) + " near-transparent splats hidden.");
     }
@@ -1640,6 +2021,30 @@ ParseResult parseModelByExtension(
 
     if (result.ok) {
         result.scene.loadMode = loadMode;
+        if (ext == "ply" && loadMode == LoadMode::FastGeometry) {
+            constexpr size_t kMaxFastTris = 500000;
+            for (auto& mesh : result.scene.meshes) {
+                const size_t triCount = mesh.indices.size() / 3;
+                if (triCount > kMaxFastTris) {
+                    const size_t stride = (triCount + kMaxFastTris - 1) / kMaxFastTris;
+                    std::vector<uint32_t> decimated;
+                    decimated.reserve((triCount / stride + 1) * 3);
+                    for (size_t t = 0; t < triCount; t += stride) {
+                        const size_t base = t * 3;
+                        decimated.push_back(mesh.indices[base]);
+                        decimated.push_back(mesh.indices[base + 1]);
+                        decimated.push_back(mesh.indices[base + 2]);
+                    }
+                    result.scene.warnings.push_back(
+                        "Fast LOD preview active: showing 1/" + std::to_string(stride) +
+                        " triangles (" + std::to_string(decimated.size() / 3) + " of " +
+                        std::to_string(triCount) + "). Tap Full Load for all triangles."
+                    );
+                    mesh.indices = std::move(decimated);
+                }
+            }
+            finalizeScene(result.scene);
+        }
         if (loadMode == LoadMode::FastGeometry && result.scene.formatLabel.find("Fast") == std::string::npos) {
             result.scene.formatLabel += " · Fast Geometry";
         }

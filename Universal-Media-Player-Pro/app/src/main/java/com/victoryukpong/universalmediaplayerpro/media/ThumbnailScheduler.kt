@@ -37,10 +37,10 @@ class ThumbnailScheduler(private val context: Context) {
     private val maxWorkers = computeWorkerCount(context)
     private val queue = CoalescingQueue(maxWorkers) { block -> mainHandler.post(block) }
     private val savesSinceTrim = AtomicInteger()
-    // Clips take seconds to decode, so they get their own single worker and never block still tiles.
-    private val clipQueue = CoalescingQueue(1) { block -> mainHandler.post(block) }
-    private val clipCache = object : LruCache<String, List<Bitmap>>(computeMemoryBudgetBytes()) {
-        override fun sizeOf(key: String, value: List<Bitmap>): Int = value.sumOf { it.byteCount }
+    // Separate worker pool for video clips so still tiles stay instant while clips decode concurrently.
+    private val clipQueue = CoalescingQueue(maxWorkers.coerceIn(1, 3)) { block -> mainHandler.post(block) }
+    private val clipCache = object : LruCache<String, Pair<List<Bitmap>, Long>>(computeMemoryBudgetBytes()) {
+        override fun sizeOf(key: String, value: Pair<List<Bitmap>, Long>): Int = value.first.sumOf { it.byteCount }
     }
 
     private val memoryCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(computeMemoryBudgetBytes()) {
@@ -101,26 +101,49 @@ class ThumbnailScheduler(private val context: Context) {
     ): () -> Unit {
         if (isUnderThermalPressure()) return {}
         val key = "clip_${cacheKey(entry, targetPx, seconds * 100 + fps)}"
+        clipCache.get(key)?.let { (cachedFrames, frameMs) ->
+            onClip(cachedFrames, frameMs)
+            return {}
+        }
+        val expectedFrameMs = (1000L / fps.coerceAtLeast(1)).coerceAtLeast(33L)
+        val maxFrames = (seconds.coerceAtLeast(1) * fps.coerceAtLeast(1)).coerceAtMost(48)
         return clipQueue.request(key, decode@{
+            clipCache.get(key)?.let { return@decode it }
+
+            // Fast disk-cache hit: NEVER touch MediaMetadataRetriever if frames are already cached.
+            val diskFrames = loadClipFramesFromDisk(key, maxFrames)
+            if (diskFrames.isNotEmpty()) {
+                val packed = diskFrames to expectedFrameMs
+                clipCache.put(key, packed)
+                return@decode packed
+            }
+
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, entry.uri)
                 val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                     ?.toLongOrNull() ?: 0L
                 val plan = ClipPlan.of(duration, seconds, fps)
-                clipCache.get(key)?.let { return@decode it to plan.frameDurationMs }
                 val frames = ArrayList<Bitmap>(plan.times.size)
+                var emittedProgressive = false
                 for ((index, timeUs) in plan.times.withIndex()) {
                     if (Thread.currentThread().isInterrupted) return@decode null
                     val frameKey = "${key}_$index"
-                    val frame = loadFromDisk(frameKey) ?: clipFrame(retriever, timeUs, targetPx)
+                    val frame = loadFromDisk(frameKey) ?: clipFrameFast(retriever, timeUs, targetPx)
                         ?.also { saveToDisk(frameKey, it) }
                     // A frame the decoder cannot give repeats the one before, keeping the timing.
                     (frame ?: frames.lastOrNull())?.let { frames.add(it) }
+                    // Start animating early as soon as 4 frames are ready instead of waiting for all frames.
+                    if (!emittedProgressive && frames.size >= 4 && frames.size < plan.times.size) {
+                        emittedProgressive = true
+                        val snapshot = ArrayList(frames)
+                        mainHandler.post { onClip(snapshot, plan.frameDurationMs) }
+                    }
                 }
                 if (frames.isEmpty()) return@decode null
-                clipCache.put(key, frames)
-                frames to plan.frameDurationMs
+                val packed = frames to plan.frameDurationMs
+                clipCache.put(key, packed)
+                packed
             } finally {
                 runCatching { retriever.release() }
             }
@@ -130,15 +153,35 @@ class ThumbnailScheduler(private val context: Context) {
         }
     }
 
-    private fun clipFrame(retriever: MediaMetadataRetriever, timeUs: Long, targetPx: Int): Bitmap? {
-        // OPTION_CLOSEST gives the frame at that instant; CLOSEST_SYNC would repeat keyframes.
+    private fun loadClipFramesFromDisk(key: String, maxFrames: Int): List<Bitmap> {
+        val frames = ArrayList<Bitmap>(minOf(maxFrames, 16))
+        for (index in 0 until maxFrames) {
+            val file = File(cacheDir, "${key}_$index.img")
+            if (!file.exists()) break
+            file.setLastModified(System.currentTimeMillis())
+            val bmp = runCatching {
+                val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+                BitmapFactory.decodeFile(file.absolutePath, opts)
+            }.getOrNull() ?: break
+            frames.add(bmp)
+        }
+        return frames
+    }
+
+    private fun clipFrameFast(retriever: MediaMetadataRetriever, timeUs: Long, targetPx: Int): Bitmap? {
+        // OPTION_CLOSEST_SYNC avoids long-GOP full software decode stalls so live tiles start immediately.
         val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, targetPx, targetPx)
+            retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, targetPx, targetPx)
         } else {
-            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)?.let { scaleDown(it, targetPx) }
+            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { scaleDown(it, targetPx) }
         } ?: return null
         // Half the memory of ARGB_8888; video frames have no transparency.
-        return raw.copy(Bitmap.Config.RGB_565, false) ?: raw
+        val rgb565 = raw.copy(Bitmap.Config.RGB_565, false)
+        if (rgb565 != null && rgb565 !== raw) {
+            raw.recycle()
+            return rgb565
+        }
+        return raw
     }
 
     fun loadAudioArt(entry: FileEntry, targetPx: Int = 256, onResult: (Bitmap?) -> Unit): () -> Unit {
@@ -228,9 +271,13 @@ class ThumbnailScheduler(private val context: Context) {
             ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
             ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.postRotate(90f); matrix.postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.postRotate(-90f); matrix.postScale(-1f, 1f) }
             else -> return bmp
         }
-        return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+        val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+        if (rotated !== bmp) bmp.recycle()
+        return rotated
     }
 
     private fun decodeSingleVideoFrame(uri: Uri, targetPx: Int): Bitmap? {
@@ -290,12 +337,19 @@ class ThumbnailScheduler(private val context: Context) {
 
     private fun saveToDisk(key: String, bitmap: Bitmap) {
         val file = File(cacheDir, "$key.img")
+        val tmp = File(cacheDir, "$key.img.tmp")
         runCatching {
-            FileOutputStream(file).use { out ->
+            FileOutputStream(tmp).use { out ->
                 // PNG keeps transparency; opaque pictures stay compact as JPEG.
                 val format = if (bitmap.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
                 bitmap.compress(format, 78, out)
             }
+            if (!tmp.renameTo(file)) {
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
+            }
+        }.onFailure {
+            runCatching { tmp.delete() }
         }
         if (savesSinceTrim.incrementAndGet() >= 32) {
             savesSinceTrim.set(0)

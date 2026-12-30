@@ -32,6 +32,7 @@ android {
         release { isMinifyEnabled = false }
     }
     packaging { jniLibs { useLegacyPackaging = false } }
+    androidResources { noCompress += listOf("filamat", "ktx") }
 }
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.12.00")
@@ -49,6 +50,10 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
+    // Apache 2.0 native PBR glTF/GLB engine (Draco, KTX2/BasisU, meshopt, skinning, morphs, animations).
+    implementation("com.google.android.filament:filament-android:1.82.0")
+    implementation("com.google.android.filament:gltfio-android:1.82.0")
+    implementation("com.google.android.filament:filament-utils-android:1.82.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")

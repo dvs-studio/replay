@@ -55,12 +55,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
@@ -90,7 +90,7 @@ fun NativeVideoPlayerScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var playbackError by remember(entry.uri) { mutableStateOf<String?>(null) }
-    var speed by remember { mutableFloatStateOf(1f) }
+    var speed by remember(entry.uri) { mutableFloatStateOf(1f) }
 
     val player = remember(entry.uri) {
         ExoPlayer.Builder(context).build().apply {
@@ -108,12 +108,13 @@ fun NativeVideoPlayerScreen(
         }
         player.addListener(listener)
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) player.pause()
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) player.pause()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             player.removeListener(listener)
+            player.clearVideoSurface()
             player.release()
         }
     }
@@ -175,10 +176,15 @@ fun NativeVideoPlayerScreen(
                                     ViewGroup.LayoutParams.MATCH_PARENT
                                 )
                                 useController = true
+                                keepScreenOn = true
                                 this.player = player
                             }
                         },
-                        update = { it.player = player }
+                        update = { it.player = player },
+                        onRelease = {
+                            it.keepScreenOn = false
+                            it.player = null
+                        }
                     )
                 }
             }
@@ -231,8 +237,8 @@ fun NativeAudioPlayerScreen(
     var isPlaying by remember(entry.uri) { mutableStateOf(false) }
     var positionMs by remember(entry.uri) { mutableLongStateOf(0L) }
     var durationMs by remember(entry.uri) { mutableLongStateOf(0L) }
-    var repeatOne by remember { mutableStateOf(false) }
-    var speed by remember { mutableFloatStateOf(1f) }
+    var repeatOne by remember(entry.uri) { mutableStateOf(false) }
+    var speed by remember(entry.uri) { mutableFloatStateOf(1f) }
 
     val player = remember(entry.uri) {
         ExoPlayer.Builder(context).build().apply {

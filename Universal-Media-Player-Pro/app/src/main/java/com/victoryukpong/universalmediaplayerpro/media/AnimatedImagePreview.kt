@@ -3,8 +3,11 @@ package com.victoryukpong.universalmediaplayerpro.media
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
 import android.graphics.drawable.Animatable
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.widget.ImageView
@@ -59,6 +62,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.victoryukpong.universalmediaplayerpro.model.FileEntry
 import com.victoryukpong.universalmediaplayerpro.storage.DocumentTreeRepository
 import com.victoryukpong.universalmediaplayerpro.storage.FileManagerHelpers
@@ -76,36 +82,57 @@ fun AnimatedImagePreview(
     source: Uri,
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
+    maxEdge: Int = 720,
     scaleType: ImageView.ScaleType = ImageView.ScaleType.CENTER_CROP
 ) {
     val context = LocalContext.current
-    var decodedDrawable by remember(source) { mutableStateOf<Drawable?>(null) }
-    var decodeFailed by remember(source) { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var lifecycleResumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    var decodedDrawable by remember(source, maxEdge) { mutableStateOf<Drawable?>(null) }
 
-    // ImageDecoder is a worker-thread API. Keep the decode off the UI thread and
-    // only hand the completed Drawable to AndroidView's main-thread update block.
-    LaunchedEffect(source) {
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> lifecycleResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> lifecycleResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val shouldAnimate = isActive && lifecycleResumed
+
+    // Keep all decoding off the UI thread (including API < 28 / fallback bitmap decode).
+    LaunchedEffect(source, maxEdge) {
         decodedDrawable = null
-        decodeFailed = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val decoded = runCatching {
-                withContext(Dispatchers.IO) {
+        val decoded = withContext(Dispatchers.IO) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching {
                     val imageSource = ImageDecoder.createSource(context.contentResolver, source)
                     ImageDecoder.decodeDrawable(imageSource) { decoder, info, _ ->
                         val maxDim = max(info.size.width, info.size.height)
-                        if (maxDim > 720) {
-                            val ratio = 720f / maxDim
+                        if (maxDim > maxEdge) {
+                            val ratio = maxEdge.toFloat() / maxDim
                             decoder.setTargetSize(
                                 (info.size.width * ratio).toInt().coerceAtLeast(1),
                                 (info.size.height * ratio).toInt().coerceAtLeast(1)
                             )
                         }
                     }
+                }.getOrNull()
+            } else {
+                null
+            } ?: runCatching {
+                decodeSampledBitmapWithExif(context, source, maxEdge)?.let {
+                    BitmapDrawable(context.resources, it)
                 }
             }.getOrNull()
-            decodedDrawable = decoded
-            decodeFailed = decoded == null
         }
+        decodedDrawable = decoded
     }
 
     DisposableEffect(decodedDrawable) {
@@ -123,27 +150,19 @@ fun AnimatedImagePreview(
         },
         update = { image ->
             image.scaleType = scaleType
-            val sourceKey = source.toString()
+            val sourceKey = "$source|$maxEdge"
             val tagState = image.tag as? String
-            if (tagState == null || tagState.substringBefore("|") != sourceKey) {
+            if (tagState == null || tagState != sourceKey) {
                 (image.drawable as? Animatable)?.stop()
                 image.setImageDrawable(null)
-                image.tag = "$sourceKey|loading"
+                image.tag = sourceKey
             }
 
             val drawable = decodedDrawable
             if (drawable != null) {
                 if (image.drawable !== drawable) image.setImageDrawable(drawable)
-                image.tag = "$sourceKey|decoded"
                 val animatable = drawable as? Animatable
-                if (isActive) animatable?.start() else animatable?.stop()
-            } else if (
-                (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || decodeFailed) &&
-                image.tag != "$sourceKey|fallback"
-            ) {
-                // Attempt the static URI fallback once per selected source.
-                image.tag = "$sourceKey|fallback"
-                image.setImageURI(source)
+                if (shouldAnimate) animatable?.start() else animatable?.stop()
             }
         },
         onRelease = { image ->
@@ -180,44 +199,26 @@ fun NativeImageViewerScreen(
     LaunchedEffect(entry.uri, reloadKey) {
         loading = true
         errorMessage = null
-        val ext = entry.extension
+        bitmap = null
+        val ext = entry.extension.lowercase()
         val result = withContext(Dispatchers.IO) {
             if (ext == "png" || ext == "apng") {
                 isApngDetected = runCatching {
                     context.contentResolver.openInputStream(entry.uri)?.use(DecoderRegistry::sniffIsApng) == true
                 }.getOrDefault(false)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && (ext == "gif" || ext == "webp")) {
+            val animatedWebp = if (ext == "webp") {
+                runCatching {
+                    context.contentResolver.openInputStream(entry.uri)?.use(DecoderRegistry::sniffIsAnimatedWebp) == true
+                }.getOrDefault(false)
+            } else false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && (ext == "gif" || animatedWebp)) {
                 isAnimatedDrawable = true
                 return@withContext null
             }
             isAnimatedDrawable = false
             runCatching {
-                val maxEdge = 2048
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    val src = ImageDecoder.createSource(context.contentResolver, entry.uri)
-                    ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
-                        val largest = max(info.size.width, info.size.height)
-                        if (largest > maxEdge) {
-                            val ratio = maxEdge.toFloat() / largest.toFloat()
-                            decoder.setTargetSize(
-                                (info.size.width * ratio).toInt().coerceAtLeast(1),
-                                (info.size.height * ratio).toInt().coerceAtLeast(1)
-                            )
-                        }
-                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                    }
-                } else {
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    context.contentResolver.openInputStream(entry.uri)?.use {
-                        BitmapFactory.decodeStream(it, null, bounds)
-                    }
-                    var sample = 1
-                    while (max(bounds.outWidth, bounds.outHeight) / sample > maxEdge) sample *= 2
-                    context.contentResolver.openInputStream(entry.uri)?.use {
-                        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-                    }
-                }
+                decodeFullImageWithFallback(context, entry.uri, preferredMaxEdge = 4096)
             }
         }
         loading = false
@@ -310,6 +311,7 @@ fun NativeImageViewerScreen(
                     isAnimatedDrawable -> AnimatedImagePreview(
                         source = entry.uri,
                         isActive = true,
+                        maxEdge = 1080,
                         scaleType = ImageView.ScaleType.FIT_CENTER,
                         modifier = Modifier
                             .fillMaxSize()
@@ -430,4 +432,76 @@ fun NativeTextViewerScreen(
             }
         }
     }
+}
+
+private fun decodeFullImageWithFallback(
+    context: android.content.Context,
+    uri: Uri,
+    preferredMaxEdge: Int
+): Bitmap? {
+    return try {
+        decodeImageBounded(context, uri, preferredMaxEdge)
+    } catch (_: OutOfMemoryError) {
+        decodeImageBounded(context, uri, (preferredMaxEdge / 2).coerceAtLeast(1024))
+    }
+}
+
+private fun decodeImageBounded(context: android.content.Context, uri: Uri, maxEdge: Int): Bitmap? {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val src = ImageDecoder.createSource(context.contentResolver, uri)
+        ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+            val largest = max(info.size.width, info.size.height)
+            if (largest > maxEdge) {
+                val ratio = maxEdge.toFloat() / largest.toFloat()
+                decoder.setTargetSize(
+                    (info.size.width * ratio).toInt().coerceAtLeast(1),
+                    (info.size.height * ratio).toInt().coerceAtLeast(1)
+                )
+            }
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+    } else {
+        decodeSampledBitmapWithExif(context, uri, maxEdge)
+    }
+}
+
+internal fun decodeSampledBitmapWithExif(
+    context: android.content.Context,
+    uri: Uri,
+    maxEdge: Int
+): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, bounds)
+    }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (max(bounds.outWidth, bounds.outHeight) / sample > maxEdge) sample *= 2
+    val raw = context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: return null
+
+    val orientation = runCatching {
+        context.contentResolver.openInputStream(uri)?.use {
+            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        }
+    }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+
+    val matrix = Matrix().apply {
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> { postRotate(90f); postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> { postRotate(-90f); postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+            else -> return raw
+        }
+    }
+    val transformed = runCatching {
+        Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+    }.getOrNull() ?: return raw
+    if (transformed !== raw) raw.recycle()
+    return transformed
 }

@@ -42,6 +42,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +55,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.victoryukpong.universalmediaplayerpro.media.AnimatedImagePreview
 import com.victoryukpong.universalmediaplayerpro.media.AudioArtworkTile
 import com.victoryukpong.universalmediaplayerpro.media.ThumbnailScheduler
@@ -61,6 +65,9 @@ import com.victoryukpong.universalmediaplayerpro.media.WaveformExtractor
 import com.victoryukpong.universalmediaplayerpro.model.FileEntry
 import com.victoryukpong.universalmediaplayerpro.model.MediaKind
 import com.victoryukpong.universalmediaplayerpro.storage.FileManagerHelpers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -225,17 +232,13 @@ private fun MediaThumbnailContent(
     when (entry.kind) {
         MediaKind.ANIMATED_IMAGE -> {
             if (animatedEnabled && (ext == "gif" || ext == "webp")) {
-                AnimatedImagePreview(source = entry.uri, isActive = true, modifier = modifier)
+                AnimatedImagePreview(source = entry.uri, isActive = true, maxEdge = 256, modifier = modifier)
             } else {
                 StaticBitmapThumb(entry, thumbnails, Icons.Default.Image, modifier)
             }
         }
         MediaKind.IMAGE -> {
-            if (animatedEnabled && ext == "webp") {
-                AnimatedImagePreview(source = entry.uri, isActive = true, modifier = modifier)
-            } else {
-                StaticBitmapThumb(entry, thumbnails, Icons.Default.Image, modifier)
-            }
+            StaticBitmapThumb(entry, thumbnails, Icons.Default.Image, modifier)
         }
         MediaKind.VIDEO -> {
             if (animatedEnabled) {
@@ -246,8 +249,11 @@ private fun MediaThumbnailContent(
         }
         MediaKind.AUDIO -> {
             var art by remember(entry.uri) { mutableStateOf<Bitmap?>(null) }
-            val cachedPeaks = remember(entry.uri) {
-                WaveformExtractor(context).readCached(entry, bucketCount = 96)?.peaks.orEmpty()
+            val cachedPeaks by produceState(initialValue = emptyList<Float>(), key1 = entry.uri) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching { WaveformExtractor(context).readCached(entry, bucketCount = 96)?.peaks.orEmpty() }
+                        .getOrDefault(emptyList())
+                }
             }
             DisposableEffect(entry.uri) {
                 val cancel = thumbnails.loadAudioArt(entry, targetPx = 220) { art = it }
@@ -292,6 +298,9 @@ data class ClipSettings(val seconds: Int = 3, val fps: Int = 8)
 
 val LocalClipSettings = compositionLocalOf { ClipSettings() }
 
+private const val MAX_ACTIVE_ANIMATED_VIDEO_TILES = 6
+private val activeAnimatedVideoTiles = AtomicInteger(0)
+
 @Composable
 private fun VideoAnimatedThumb(
     entry: FileEntry,
@@ -299,10 +308,41 @@ private fun VideoAnimatedThumb(
     modifier: Modifier = Modifier
 ) {
     val settings = LocalClipSettings.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var lifecycleActive by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    var slotGranted by remember(entry.uri) { mutableStateOf(false) }
     var clip by remember(entry.uri, settings) { mutableStateOf<Pair<List<Bitmap>, Long>?>(null) }
     var frameIndex by remember(entry.uri, settings) { mutableIntStateOf(0) }
 
-    DisposableEffect(entry.uri, settings) {
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> lifecycleActive = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> lifecycleActive = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(entry.uri) {
+        val acquired = if (activeAnimatedVideoTiles.incrementAndGet() <= MAX_ACTIVE_ANIMATED_VIDEO_TILES) {
+            true
+        } else {
+            activeAnimatedVideoTiles.decrementAndGet()
+            false
+        }
+        slotGranted = acquired
+        onDispose {
+            if (acquired) activeAnimatedVideoTiles.decrementAndGet()
+        }
+    }
+
+    DisposableEffect(entry.uri, settings, slotGranted, lifecycleActive) {
+        if (!slotGranted || !lifecycleActive) return@DisposableEffect onDispose {}
         val cancel = thumbnails.loadVideoClip(entry, settings.seconds, settings.fps) { frames, duration ->
             clip = frames to duration
         }
@@ -310,13 +350,14 @@ private fun VideoAnimatedThumb(
     }
 
     val current = clip
-    if (current == null) {
+    if (current == null || !slotGranted) {
         // A still picture shows at once while the moving preview is prepared.
         StaticBitmapThumb(entry, thumbnails, Icons.Default.PlayCircle, modifier)
         return
     }
     val (frames, frameDuration) = current
-    LaunchedEffect(current) {
+    LaunchedEffect(current, lifecycleActive) {
+        if (!lifecycleActive || frames.size <= 1) return@LaunchedEffect
         var start = -1L
         while (true) {
             // Timed by the display clock, so late redraws skip frames instead of slowing down.

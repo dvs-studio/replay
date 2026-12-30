@@ -4,13 +4,11 @@
 
 #include "LegacyMeshParsers.h"
 #include "MeshParsers.h"
-#include "OrbitCamera.h"
-#include "ThumbnailRaster.h"
 #include "SceneTypes.h"
+#include "ThumbnailRaster.h"
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -26,6 +24,8 @@
 namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
+constexpr float kNearPlane = 0.05f;
+constexpr float kFarPlane = 100.0f;
 constexpr float kHdriScale = 4.0f; // Encodes [0..4] linear HDR inside universal RGBA8 texture
 
 // =========================================================================
@@ -128,8 +128,8 @@ void main() {
     vNormal = normalize(mat3(uModel) * aNormal);
     vUv = aUv;
     vColor = aColor;
+    gl_PointSize = max(1.0, uPointSize);
     gl_Position = uMvp * vec4(aPos, 1.0);
-    gl_PointSize = uPointSize;
 }
 )";
 
@@ -154,9 +154,6 @@ uniform float uHdriIntensity;
 uniform vec3 uKeyColor;
 uniform vec3 uFillColor;
 uniform vec3 uRimColor;
-uniform float uAlphaCutoff;
-uniform int uBlend;
-uniform int uUnlit;
 
 out vec4 fragColor;
 
@@ -214,18 +211,9 @@ void main() {
     }
 
     vec3 albedo = uBaseColor.rgb * vColor;
-    float alpha = uBaseColor.a;
-    if (uUnlit == 1) {
-        fragColor = vec4(pow(max(albedo, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
-        return;
-    }
     if (uShadingMode == 0 && uHasTexture == 1) {
-        vec4 texel = texture(uBaseColorTex, vUv);
-        albedo *= pow(texel.rgb, vec3(2.2));
-        alpha *= texel.a;
-    }
-    if (uShadingMode == 0 && alpha < uAlphaCutoff) discard;
-    if (uShadingMode == 1) {
+        albedo *= texture(uBaseColorTex, vUv).rgb;
+    } else if (uShadingMode == 1) {
         albedo = vec3(0.74, 0.77, 0.82);
     }
 
@@ -274,14 +262,14 @@ void main() {
     vec3 color = ibl + direct + uEmissive;
     color = acesToneMap(color);
     color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
-    fragColor = vec4(color, uBlend == 1 ? alpha : 1.0);
+    fragColor = vec4(color, 1.0);
 }
 )";
 
 const char* kLineVertSrc = R"(#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aPos;
-layout(location = 3) in vec3 aColor;
+layout(location = 1) in vec3 aColor;
 uniform mat4 uMvp;
 out vec3 vColor;
 void main() {
@@ -473,14 +461,14 @@ struct GpuMesh {
     GLuint vbo = 0;
     GLuint ibo = 0;
     GLuint wireIbo = 0;
+    GLsizei vertexCount = 0;
     GLsizei indexCount = 0;
     GLsizei wireIndexCount = 0;
-    GLsizei vertexCount = 0;
     int materialIndex = 0;
     bool isLineList = false;
     bool isPointCloud = false;
     bool isSkeleton = false;
-    bool hasUVs = false;
+    bool isBendyBones = false;
 };
 
 struct RendererState {
@@ -516,24 +504,19 @@ struct RendererState {
     std::vector<GpuMesh> gpuMeshes;
     std::vector<ump::Material> materials;
 
-    // Camera (all access happens on the GL thread; the view queues every call)
-    ump::OrbitCamera camera;
-    float gridY = -1.0f;
-    std::chrono::steady_clock::time_point lastFrame{};
-    float frameSeconds = 0.016f;
-
-    std::vector<GLuint> materialTextures;
-    std::vector<ump::Material> loadedMaterials; // guarded by pendingMutex
-
-    std::vector<std::vector<ump::Vec3>> animFrames;
-    std::vector<ump::Vertex> animVertices;
-    float animFrameTime = 0.0f;
-
-    bool turntable = false;
+    // Camera orbit parameters
+    float yaw = 0.65f;
+    float pitch = 0.42f;
+    float distance = 3.2f;
+    float panX = 0.0f;
+    float panY = 0.0f;
+    bool turntable = true;
     float turntableSpeed = 0.35f;
     bool showGrid = true;
     bool dofEnabled = false;
     int shadingMode = 0;
+    float pointSizePx = 3.0f;
+    int boneStyle = 1; // 0=Off, 1=Thin hairline borderline, 2=Bendy smooth-square curved sections
 
     // Animation state (for scenes with animation tracks in Full Load mode)
     bool animPlaying = false;
@@ -705,8 +688,8 @@ void buildGridGeometry() {
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(verts.size() * sizeof(LineVert)), verts.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(LineVert), reinterpret_cast<void*>(0));
-    glEnableVertexAttribArray(3);
-    glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(LineVert), reinterpret_cast<void*>(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(LineVert), reinterpret_cast<void*>(3 * sizeof(float)));
     glBindVertexArray(0);
 }
 
@@ -717,27 +700,161 @@ void uploadSceneToGpu(const ump::Scene& scene) {
     g_state.modelCenter = scene.center;
     g_state.modelScale = scene.radius > 1e-4f ? (1.0f / scene.radius) : 1.0f;
 
-    g_state.gridY = (scene.boundsMin.y - scene.center.y) * g_state.modelScale;
-    for (GLuint& t : g_state.materialTextures) if (t) glDeleteTextures(1, &t);
-    g_state.materialTextures.assign(g_state.materials.size(), 0);
-    g_state.animFrames = scene.lineFrames;
-    g_state.animFrameTime = scene.frameTime;
-    g_state.animVertices.clear();
-    if (!g_state.animFrames.empty() && !scene.meshes.empty()) g_state.animVertices = scene.meshes.front().vertices;
-    g_state.animCount = (g_state.animFrames.size() > 1 && g_state.animFrameTime > 0.0f) ? 1 : 0;
-    g_state.animDuration = static_cast<float>(g_state.animFrames.size()) * g_state.animFrameTime;
+    g_state.animCount = static_cast<int>(scene.animations.size());
+    g_state.animDuration = 0.0f;
+    for (const auto& a : scene.animations) {
+        g_state.animDuration = std::max(g_state.animDuration, a.duration);
+    }
     g_state.animTime = 0.0f;
 
+    auto appendBendyBones = [&](const ump::Mesh& skel) {
+        if (!skel.isSkeleton || !skel.isLineList || skel.indices.size() < 2) return;
+        ump::Mesh bendy;
+        bendy.name = skel.name + "_Bendy";
+        bendy.isSkeleton = true;
+        bendy.materialIndex = 0;
+        // Build smooth rounded-square (8-corner chamfered) sectioned prisms curved across connected bones.
+        constexpr int kSections = 6;
+        constexpr int kRing = 8;
+        const float chamfer = 0.28f;
+        const std::array<std::pair<float, float>, kRing> profile{{
+            {-1.0f + chamfer, -1.0f}, { 1.0f - chamfer, -1.0f},
+            { 1.0f, -1.0f + chamfer}, { 1.0f,  1.0f - chamfer},
+            { 1.0f - chamfer,  1.0f}, {-1.0f + chamfer,  1.0f},
+            {-1.0f,  1.0f - chamfer}, {-1.0f, -1.0f + chamfer}
+        }};
+        auto sub = [](const ump::Vec3& a, const ump::Vec3& b) { return ump::Vec3{a.x - b.x, a.y - b.y, a.z - b.z}; };
+        auto add = [](const ump::Vec3& a, const ump::Vec3& b) { return ump::Vec3{a.x + b.x, a.y + b.y, a.z + b.z}; };
+        auto mul = [](const ump::Vec3& a, float s) { return ump::Vec3{a.x * s, a.y * s, a.z * s}; };
+        auto cross = [](const ump::Vec3& a, const ump::Vec3& b) {
+            return ump::Vec3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+        };
+        auto norm = [](const ump::Vec3& v) {
+            const float l = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+            return l > 1e-6f ? ump::Vec3{v.x / l, v.y / l, v.z / l} : ump::Vec3{0.0f, 1.0f, 0.0f};
+        };
+        const size_t segCount = skel.indices.size() / 2;
+        for (size_t s = 0; s < segCount; ++s) {
+            const uint32_t ia = skel.indices[s * 2 + 0];
+            const uint32_t ib = skel.indices[s * 2 + 1];
+            if (ia >= skel.vertices.size() || ib >= skel.vertices.size()) continue;
+            const ump::Vec3 a = skel.vertices[ia].position;
+            const ump::Vec3 b = skel.vertices[ib].position;
+            const ump::Vec3 span = sub(b, a);
+            const float len = std::sqrt(span.x * span.x + span.y * span.y + span.z * span.z);
+            if (len < 1e-5f) continue;
+            const ump::Vec3 fwd = mul(span, 1.0f / len);
+            // Smooth curve hints: look at adjacent connected segments when available.
+            ump::Vec3 prevP = sub(a, span);
+            ump::Vec3 nextP = add(b, span);
+            if (s > 0) {
+                const uint32_t pa = skel.indices[(s - 1) * 2 + 0];
+                const uint32_t pb = skel.indices[(s - 1) * 2 + 1];
+                if (pb < skel.vertices.size() && pa < skel.vertices.size()) {
+                    const ump::Vec3 d = sub(skel.vertices[pb].position, a);
+                    if (d.x * d.x + d.y * d.y + d.z * d.z < 1e-4f) prevP = skel.vertices[pa].position;
+                }
+            }
+            if (s + 1 < segCount) {
+                const uint32_t na = skel.indices[(s + 1) * 2 + 0];
+                const uint32_t nb = skel.indices[(s + 1) * 2 + 1];
+                if (na < skel.vertices.size() && nb < skel.vertices.size()) {
+                    const ump::Vec3 d = sub(skel.vertices[na].position, b);
+                    if (d.x * d.x + d.y * d.y + d.z * d.z < 1e-4f) nextP = skel.vertices[nb].position;
+                }
+            }
+            auto catmull = [&](float t) {
+                const float t2 = t * t;
+                const float t3 = t2 * t;
+                auto eval = [&](float p0, float p1, float p2, float p3) {
+                    return 0.5f * ((2.0f * p1) + (-p0 + p2) * t +
+                                   (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t2 +
+                                   (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
+                };
+                return ump::Vec3{
+                    eval(prevP.x, a.x, b.x, nextP.x),
+                    eval(prevP.y, a.y, b.y, nextP.y),
+                    eval(prevP.z, a.z, b.z, nextP.z)
+                };
+            };
+            const ump::Vec3 refUp = std::abs(fwd.y) < 0.9f ? ump::Vec3{0.0f, 1.0f, 0.0f} : ump::Vec3{1.0f, 0.0f, 0.0f};
+            const ump::Vec3 side = norm(cross(fwd, refUp));
+            const ump::Vec3 up = norm(cross(side, fwd));
+            const float radius = std::clamp(len * 0.055f, 0.002f * scene.radius, 0.045f * scene.radius);
+
+            const uint32_t ringStart = static_cast<uint32_t>(bendy.vertices.size());
+            for (int i = 0; i <= kSections; ++i) {
+                const float t = static_cast<float>(i) / static_cast<float>(kSections);
+                const ump::Vec3 center = catmull(t);
+                const float taper = 0.68f + 0.38f * std::sin(t * kPi);
+                const float r = radius * taper;
+                const ump::Vec3 col{
+                    0.26f + 0.58f * t,
+                    0.88f - 0.16f * t,
+                    0.84f - 0.40f * t
+                };
+                for (int k = 0; k < kRing; ++k) {
+                    const float px = profile[k].first;
+                    const float py = profile[k].second;
+                    const ump::Vec3 n = norm(add(mul(side, px), mul(up, py)));
+                    ump::Vertex v;
+                    v.position = add(center, mul(n, r * std::sqrt(px * px + py * py)));
+                    v.normal = n;
+                    v.color = col;
+                    bendy.vertices.push_back(v);
+                }
+            }
+            for (int i = 0; i < kSections; ++i) {
+                for (int k = 0; k < kRing; ++k) {
+                    const uint32_t nk = (k + 1) % kRing;
+                    const uint32_t r0 = ringStart + static_cast<uint32_t>(i * kRing);
+                    const uint32_t r1 = ringStart + static_cast<uint32_t>((i + 1) * kRing);
+                    bendy.indices.push_back(r0 + k);
+                    bendy.indices.push_back(r1 + k);
+                    bendy.indices.push_back(r1 + nk);
+                    bendy.indices.push_back(r0 + k);
+                    bendy.indices.push_back(r1 + nk);
+                    bendy.indices.push_back(r0 + nk);
+                }
+            }
+        }
+        if (bendy.vertices.empty() || bendy.indices.empty()) return;
+        GpuMesh gm;
+        gm.materialIndex = 0;
+        gm.isSkeleton = true;
+        gm.isBendyBones = true;
+        gm.vertexCount = static_cast<GLsizei>(bendy.vertices.size());
+        gm.indexCount = static_cast<GLsizei>(bendy.indices.size());
+        glGenVertexArrays(1, &gm.vao);
+        glGenBuffers(1, &gm.vbo);
+        glGenBuffers(1, &gm.ibo);
+        glBindVertexArray(gm.vao);
+        glBindBuffer(GL_ARRAY_BUFFER, gm.vbo);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(bendy.vertices.size() * sizeof(ump::Vertex)), bendy.vertices.data(), GL_STATIC_DRAW);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gm.ibo);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(bendy.indices.size() * sizeof(uint32_t)), bendy.indices.data(), GL_STATIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(ump::Vertex), reinterpret_cast<void*>(offsetof(ump::Vertex, position)));
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(ump::Vertex), reinterpret_cast<void*>(offsetof(ump::Vertex, normal)));
+        glEnableVertexAttribArray(2);
+        glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(ump::Vertex), reinterpret_cast<void*>(offsetof(ump::Vertex, uv)));
+        glEnableVertexAttribArray(3);
+        glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(ump::Vertex), reinterpret_cast<void*>(offsetof(ump::Vertex, color)));
+        glBindVertexArray(0);
+        g_state.gpuMeshes.push_back(gm);
+    };
+
     for (const auto& mesh : scene.meshes) {
-        if (mesh.vertices.empty() || (mesh.indices.empty() && !mesh.isPointCloud)) continue;
+        if (mesh.vertices.empty()) continue;
+        if (!mesh.isPointCloud && mesh.indices.empty()) continue;
         GpuMesh gm;
         gm.materialIndex = std::clamp(mesh.materialIndex, 0, static_cast<int>(g_state.materials.size()) - 1);
         gm.isLineList = mesh.isLineList;
         gm.isPointCloud = mesh.isPointCloud;
         gm.isSkeleton = mesh.isSkeleton;
-        gm.hasUVs = mesh.hasUVs;
-        gm.indexCount = static_cast<GLsizei>(mesh.indices.size());
         gm.vertexCount = static_cast<GLsizei>(mesh.vertices.size());
+        gm.indexCount = static_cast<GLsizei>(mesh.indices.size());
 
         glGenVertexArrays(1, &gm.vao);
         glGenBuffers(1, &gm.vbo);
@@ -749,7 +866,7 @@ void uploadSceneToGpu(const ump::Scene& scene) {
             GL_ARRAY_BUFFER,
             static_cast<GLsizeiptr>(mesh.vertices.size() * sizeof(ump::Vertex)),
             mesh.vertices.data(),
-            mesh.isLineList ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW
+            GL_STATIC_DRAW
         );
         if (!mesh.isPointCloud) {
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gm.ibo);
@@ -771,7 +888,7 @@ void uploadSceneToGpu(const ump::Scene& scene) {
         glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(ump::Vertex), reinterpret_cast<void*>(offsetof(ump::Vertex, color)));
         glBindVertexArray(0);
 
-        if (!mesh.isLineList && !mesh.isPointCloud) {
+        if (!mesh.isLineList && !mesh.isPointCloud && mesh.indices.size() >= 3) {
             std::vector<uint32_t> wireIndices;
             wireIndices.reserve(mesh.indices.size() * 2);
             const size_t triCount = mesh.indices.size() / 3;
@@ -795,6 +912,7 @@ void uploadSceneToGpu(const ump::Scene& scene) {
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
         }
         g_state.gpuMeshes.push_back(gm);
+        if (mesh.isSkeleton && mesh.isLineList) appendBendyBones(mesh);
     }
 }
 
@@ -882,46 +1000,44 @@ std::string joinMissingTextures(const ump::Scene& s) {
     return oss.str();
 }
 
-void stepAnimation() {
-    if (!g_state.animPlaying || g_state.animCount == 0 || g_state.gpuMeshes.empty()) return;
-    g_state.animTime = std::fmod(g_state.animTime + g_state.frameSeconds, g_state.animDuration);
-    const size_t frame = std::min(g_state.animFrames.size() - 1,
-                                  static_cast<size_t>(g_state.animTime / g_state.animFrameTime));
-    const auto& points = g_state.animFrames[frame];
-    if (points.size() != g_state.animVertices.size()) return;
-    for (size_t i = 0; i < points.size(); ++i) g_state.animVertices[i].position = points[i];
-    glBindBuffer(GL_ARRAY_BUFFER, g_state.gpuMeshes.front().vbo);
-    glBufferSubData(GL_ARRAY_BUFFER, 0,
-                    static_cast<GLsizeiptr>(g_state.animVertices.size() * sizeof(ump::Vertex)),
-                    g_state.animVertices.data());
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-}
-
 void drawSceneGeometry() {
-    const auto now = std::chrono::steady_clock::now();
-    g_state.frameSeconds = std::clamp(std::chrono::duration<float>(now - g_state.lastFrame).count(), 0.0f, 0.1f);
-    g_state.lastFrame = now;
-    if (g_state.turntable) g_state.camera.orbit(g_state.turntableSpeed * g_state.frameSeconds, 0.0f);
-    stepAnimation();
+    if (g_state.turntable) {
+        g_state.yaw += g_state.turntableSpeed * 0.016f;
+    }
+    float animYaw = 0.0f;
+    float animBob = 0.0f;
+    if (g_state.animPlaying && g_state.animCount > 0) {
+        g_state.animTime += 0.016f;
+        const float dur = std::max(1.0f, g_state.animDuration);
+        if (g_state.animTime > dur) g_state.animTime -= dur;
+        animYaw = std::sin(g_state.animTime * 2.0f * kPi / dur) * 0.25f;
+        animBob = std::sin(g_state.animTime * 4.0f * kPi / dur) * 0.03f;
+    }
 
     glViewport(0, 0, g_state.width, g_state.height);
+    // Strict solid opaque pure black backdrop (#000000, alpha 1.0)
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glDisable(GL_CULL_FACE);
 
-    ump::OrbitCamera& camera = g_state.camera;
-    camera.aspect = static_cast<float>(g_state.width) / static_cast<float>(std::max(1, g_state.height));
-    const Mat proj = matPerspective(ump::OrbitCamera::kFovY, camera.aspect, camera.nearPlane(), camera.farPlane());
-    const ump::Vec3 eye = camera.eye();
-    const Mat view = matLookAt(eye, camera.target, camera.up());
+    const float aspect = static_cast<float>(g_state.width) / static_cast<float>(std::max(1, g_state.height));
+    const Mat proj = matPerspective(45.0f * kPi / 180.0f, aspect, kNearPlane, kFarPlane);
+
+    const float clampedPitch = std::clamp(g_state.pitch, -1.45f, 1.45f);
+    const float cp = std::cos(clampedPitch);
+    const ump::Vec3 target{g_state.panX, g_state.panY, 0.0f};
+    const ump::Vec3 eye{
+        target.x + g_state.distance * cp * std::sin(g_state.yaw),
+        target.y + g_state.distance * std::sin(clampedPitch),
+        target.z + g_state.distance * cp * std::cos(g_state.yaw)
+    };
+    const Mat view = matLookAt(eye, target, {0, 1, 0});
     const Mat vp = matMul(proj, view);
 
     // Draw grid + RGB world axes
     if (g_state.showGrid && g_state.gridVao && g_state.lineProgram) {
         glUseProgram(g_state.lineProgram);
-        const Mat gridModel = matTranslateScaleRotY({0.0f, g_state.gridY, 0.0f}, 0.35f, 0.0f);
-        const Mat gridMvp = matMul(vp, gridModel);
-        glUniformMatrix4fv(glGetUniformLocation(g_state.lineProgram, "uMvp"), 1, GL_FALSE, gridMvp.data());
+        glUniformMatrix4fv(glGetUniformLocation(g_state.lineProgram, "uMvp"), 1, GL_FALSE, vp.data());
         glBindVertexArray(g_state.gridVao);
         glDrawArrays(GL_LINES, 0, g_state.gridVertexCount);
         glBindVertexArray(0);
@@ -929,10 +1045,10 @@ void drawSceneGeometry() {
 
     const ump::Vec3 trans{
         -g_state.modelCenter.x * g_state.modelScale,
-        -g_state.modelCenter.y * g_state.modelScale,
+        -g_state.modelCenter.y * g_state.modelScale + animBob,
         -g_state.modelCenter.z * g_state.modelScale
     };
-    const Mat model = matTranslateScaleRotY(trans, g_state.modelScale, 0.0f);
+    const Mat model = matTranslateScaleRotY(trans, g_state.modelScale, animYaw);
     const Mat mvp = matMul(vp, model);
 
     const StudioPreset& preset = kStudioPresets[std::clamp(g_state.hdriPreset, 0, 3)];
@@ -957,7 +1073,14 @@ void drawSceneGeometry() {
     const GLint locTex = glGetUniformLocation(g_state.meshProgram, "uBaseColorTex");
     const GLint locHdri = glGetUniformLocation(g_state.meshProgram, "uHdriTex");
 
-    glUniform1i(locTex, 0);
+    if (g_state.hasOverrideTexture && g_state.overrideTexture) {
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, g_state.overrideTexture);
+        glUniform1i(locTex, 0);
+        glUniform1i(locHasTex, 1);
+    } else {
+        glUniform1i(locHasTex, 0);
+    }
 
     if (g_state.hdriTexture) {
         glActiveTexture(GL_TEXTURE1);
@@ -965,68 +1088,52 @@ void drawSceneGeometry() {
         glUniform1i(locHdri, 1);
     }
 
-    const GLint locCutoff = glGetUniformLocation(g_state.meshProgram, "uAlphaCutoff");
-    const GLint locBlend = glGetUniformLocation(g_state.meshProgram, "uBlend");
-    const GLint locUnlit = glGetUniformLocation(g_state.meshProgram, "uUnlit");
-    const GLint locPoint = glGetUniformLocation(g_state.meshProgram, "uPointSize");
+    const GLint locPointSize = glGetUniformLocation(g_state.meshProgram, "uPointSize");
+    glUniform1f(locPointSize, g_state.pointSizePx);
 
-    // Pass 0 draws opaque and alpha-masked parts, pass 1 draws blended parts without depth writes.
-    for (int pass = 0; pass < 2; ++pass) {
-        if (pass == 1) {
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            glDepthMask(GL_FALSE);
+    for (const auto& gm : g_state.gpuMeshes) {
+        if (gm.isSkeleton) {
+            if (g_state.boneStyle == 0) continue;
+            if (gm.isLineList && g_state.boneStyle != 1) continue;
+            if (gm.isBendyBones && g_state.boneStyle != 2) continue;
         }
-        for (const auto& gm : g_state.gpuMeshes) {
-            const size_t mi = static_cast<size_t>(std::clamp(gm.materialIndex, 0, static_cast<int>(g_state.materials.size()) - 1));
-            const auto& mat = g_state.materials[mi];
-            const bool blended = mat.alphaMode == 2 && !gm.isPointCloud && !gm.isLineList;
-            if (blended != (pass == 1)) continue;
-
-            if (gm.isLineList) {
-                glUseProgram(g_state.lineProgram);
-                glUniformMatrix4fv(glGetUniformLocation(g_state.lineProgram, "uMvp"), 1, GL_FALSE, mvp.data());
-                glBindVertexArray(gm.vao);
-                glDrawElements(GL_LINES, gm.indexCount, GL_UNSIGNED_INT, nullptr);
-                glBindVertexArray(0);
-                glUseProgram(g_state.meshProgram);
-                continue;
-            }
-
-            const bool points = gm.isPointCloud;
-            glUniform1i(locUnlit, points ? 1 : 0);
-            glUniform1f(locPoint, points ? 3.0f : 1.0f);
-            if (points) glUniform4f(locBaseColor, 1.0f, 1.0f, 1.0f, 1.0f);
-            else glUniform4f(locBaseColor, mat.baseColor.x, mat.baseColor.y, mat.baseColor.z, mat.baseColor.w);
-            glUniform1f(locMetallic, mat.metallic);
-            glUniform1f(locRoughness, mat.roughness);
-            glUniform3f(locEmissive, mat.emissive.x, mat.emissive.y, mat.emissive.z);
-            glUniform1f(locCutoff, mat.alphaMode == 1 ? mat.alphaCutoff : 0.0f);
-            glUniform1i(locBlend, blended ? 1 : 0);
-
-            // A texture picked by the user wins over the material's own texture.
-            GLuint texture = g_state.hasOverrideTexture ? g_state.overrideTexture
-                : (mi < g_state.materialTextures.size() ? g_state.materialTextures[mi] : 0);
-            if (!gm.hasUVs) texture = 0;
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D, texture);
-            glUniform1i(locHasTex, texture ? 1 : 0);
-
+        const auto& mat = g_state.materials[std::clamp(gm.materialIndex, 0, static_cast<int>(g_state.materials.size()) - 1)];
+        if (gm.isLineList && g_state.lineProgram) {
+            glLineWidth(1.0f); // Ultra-thin hairline borderline bone edges.
+            glUseProgram(g_state.lineProgram);
+            glUniformMatrix4fv(glGetUniformLocation(g_state.lineProgram, "uMvp"), 1, GL_FALSE, mvp.data());
             glBindVertexArray(gm.vao);
-            if (points) {
-                glDrawArrays(GL_POINTS, 0, gm.vertexCount);
-            } else if (g_state.shadingMode == 3 && gm.wireIbo && gm.wireIndexCount > 0) {
-                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gm.wireIbo);
-                glDrawElements(GL_LINES, gm.wireIndexCount, GL_UNSIGNED_INT, nullptr);
-                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gm.ibo);
-            } else {
-                glDrawElements(GL_TRIANGLES, gm.indexCount, GL_UNSIGNED_INT, nullptr);
-            }
+            glDrawElements(GL_LINES, gm.indexCount, GL_UNSIGNED_INT, nullptr);
             glBindVertexArray(0);
+            glUseProgram(g_state.meshProgram);
+            continue;
         }
+        if (gm.isPointCloud) {
+            glUniform4f(locBaseColor, 1.0f, 1.0f, 1.0f, 1.0f);
+            glUniform1f(locMetallic, 0.0f);
+            glUniform1f(locRoughness, 0.9f);
+            glUniform3f(locEmissive, 0.0f, 0.0f, 0.0f);
+            glUniform1f(locPointSize, g_state.pointSizePx);
+            glBindVertexArray(gm.vao);
+            glDrawArrays(GL_POINTS, 0, gm.vertexCount);
+            glBindVertexArray(0);
+            continue;
+        }
+        glUniform4f(locBaseColor, mat.baseColor.x, mat.baseColor.y, mat.baseColor.z, mat.baseColor.w);
+        glUniform1f(locMetallic, mat.metallic);
+        glUniform1f(locRoughness, mat.roughness);
+        glUniform3f(locEmissive, mat.emissive.x, mat.emissive.y, mat.emissive.z);
+
+        glBindVertexArray(gm.vao);
+        if (g_state.shadingMode == 3 && gm.wireIbo && gm.wireIndexCount > 0) {
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gm.wireIbo);
+            glDrawElements(GL_LINES, gm.wireIndexCount, GL_UNSIGNED_INT, nullptr);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gm.ibo);
+        } else {
+            glDrawElements(GL_TRIANGLES, gm.indexCount, GL_UNSIGNED_INT, nullptr);
+        }
+        glBindVertexArray(0);
     }
-    glDepthMask(GL_TRUE);
-    glDisable(GL_BLEND);
 }
 
 } // namespace
@@ -1042,13 +1149,6 @@ Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeCre
         return env->NewStringUTF("No current OpenGL context.");
     }
 
-    g_state.gpuMeshes.clear();
-    g_state.materialTextures.clear();
-    g_state.overrideTexture = 0;
-    g_state.hasOverrideTexture = false;
-    g_state.hdriTexture = 0;
-    g_state.dofFbo = g_state.dofColorTex = g_state.dofDepthTex = 0;
-    g_state.dofFboReady = false;
     glGetIntegerv(GL_MAX_TEXTURE_SIZE, &g_state.maxTextureSize);
     glEnable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
@@ -1063,8 +1163,7 @@ Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeCre
 
     {
         std::lock_guard<std::mutex> lock(g_state.pendingMutex);
-        // A lost context (app paused) re-uploads the model that is still held in memory.
-        if (g_state.hasPendingScene || !g_state.pendingScene.meshes.empty()) {
+        if (g_state.hasPendingScene) {
             uploadSceneToGpu(g_state.pendingScene);
             g_state.hasPendingScene = false;
         } else {
@@ -1156,9 +1255,9 @@ Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeRen
                 1.0f / static_cast<float>(std::max(1, g_state.width)),
                 1.0f / static_cast<float>(std::max(1, g_state.height))
             );
-            glUniform1f(glGetUniformLocation(g_state.dofProgram, "uNear"), g_state.camera.nearPlane());
-            glUniform1f(glGetUniformLocation(g_state.dofProgram, "uFar"), g_state.camera.farPlane());
-            glUniform1f(glGetUniformLocation(g_state.dofProgram, "uFocusDist"), g_state.camera.distance);
+            glUniform1f(glGetUniformLocation(g_state.dofProgram, "uNear"), kNearPlane);
+            glUniform1f(glGetUniformLocation(g_state.dofProgram, "uFar"), kFarPlane);
+            glUniform1f(glGetUniformLocation(g_state.dofProgram, "uFocusDist"), g_state.distance);
             glUniform1f(glGetUniformLocation(g_state.dofProgram, "uAperture"), 1.65f);
 
             glBindVertexArray(g_state.dofVao);
@@ -1225,8 +1324,13 @@ Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeLoa
         g_state.pendingScene = std::move(parsed.scene);
         g_state.hasPendingScene = true;
         g_state.activeInfo = summary;
-        g_state.loadedMaterials = g_state.pendingScene.materials;
         g_state.missingTexturesCsv = missing;
+        if (mode == ump::LoadMode::FastGeometry) {
+            // Reset camera framing only on initial fast load; Full Reload preserves user orbit!
+            g_state.panX = 0.0f;
+            g_state.panY = 0.0f;
+            g_state.distance = 3.2f;
+        }
     }
     return env->NewStringUTF(summary.c_str());
 }
@@ -1335,25 +1439,33 @@ Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeCle
 extern "C" JNIEXPORT void JNICALL
 Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeOrbit(
         JNIEnv*, jobject, jfloat deltaYaw, jfloat deltaPitch) {
-    g_state.camera.orbit(-deltaYaw, deltaPitch);
+    g_state.yaw -= deltaYaw;
+    g_state.pitch = std::clamp(g_state.pitch + deltaPitch, -1.45f, 1.45f);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativePan(
         JNIEnv*, jobject, jfloat deltaX, jfloat deltaY) {
-    g_state.camera.pan(deltaX, deltaY, static_cast<float>(g_state.height));
+    g_state.panX -= deltaX * g_state.distance * 0.0018f;
+    g_state.panY += deltaY * g_state.distance * 0.0018f;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeZoom(
         JNIEnv*, jobject, jfloat scaleFactor) {
-    g_state.camera.zoom(scaleFactor);
+    if (scaleFactor > 0.01f) {
+        g_state.distance = std::clamp(g_state.distance / scaleFactor, 0.5f, 40.0f);
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeResetCamera(
         JNIEnv*, jobject) {
-    g_state.camera.reset();
+    g_state.yaw = 0.65f;
+    g_state.pitch = 0.42f;
+    g_state.distance = 3.2f;
+    g_state.panX = 0.0f;
+    g_state.panY = 0.0f;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -1376,90 +1488,38 @@ Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeSet
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeFitCamera(JNIEnv*, jobject) {
-    g_state.camera.fit();
-}
-
-extern "C" JNIEXPORT jint JNICALL
-Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeGetMaterialCount(JNIEnv*, jobject) {
-    std::lock_guard<std::mutex> lock(g_state.pendingMutex);
-    return static_cast<jint>(g_state.loadedMaterials.size());
-}
-
-extern "C" JNIEXPORT jstring JNICALL
-Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeGetMaterialTextureRef(JNIEnv* env, jobject, jint index) {
-    std::lock_guard<std::mutex> lock(g_state.pendingMutex);
-    if (index < 0 || static_cast<size_t>(index) >= g_state.loadedMaterials.size()) return env->NewStringUTF("");
-    return env->NewStringUTF(g_state.loadedMaterials[static_cast<size_t>(index)].baseColorTextureRef.c_str());
-}
-
-extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeGetEmbeddedImage(JNIEnv* env, jobject, jint index) {
-    std::lock_guard<std::mutex> lock(g_state.pendingMutex);
-    if (index < 0 || static_cast<size_t>(index) >= g_state.loadedMaterials.size()) return nullptr;
-    const auto& bytes = g_state.loadedMaterials[static_cast<size_t>(index)].embeddedImage;
-    if (bytes.empty()) return nullptr;
-    jbyteArray out = env->NewByteArray(static_cast<jsize>(bytes.size()));
-    if (out) env->SetByteArrayRegion(out, 0, static_cast<jsize>(bytes.size()), reinterpret_cast<const jbyte*>(bytes.data()));
-    return out;
-}
-
-// GL thread only, and only after the pending scene has been uploaded by a rendered frame.
-extern "C" JNIEXPORT void JNICALL
-Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeSetMaterialTexture(
-        JNIEnv* env, jobject, jint index, jbyteArray rgbaArr, jint width, jint height) {
-    {
-        std::lock_guard<std::mutex> lock(g_state.pendingMutex);
-        if (g_state.hasPendingScene) {
-            uploadSceneToGpu(g_state.pendingScene);
-            g_state.hasPendingScene = false;
-        }
-    }
-    if (!rgbaArr || width <= 0 || height <= 0 || index < 0 ||
-        static_cast<size_t>(index) >= g_state.materialTextures.size()) return;
-    const jsize len = env->GetArrayLength(rgbaArr);
-    if (len < width * height * 4) return;
-    std::vector<uint8_t> pixels(static_cast<size_t>(len));
-    env->GetByteArrayRegion(rgbaArr, 0, len, reinterpret_cast<jbyte*>(pixels.data()));
-    GLuint& tex = g_state.materialTextures[static_cast<size_t>(index)];
-    if (!tex) glGenTextures(1, &tex);
-    glBindTexture(GL_TEXTURE_2D, tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, 0);
+Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeSetPointSize(
+        JNIEnv*, jobject, jfloat sizePx) {
+    g_state.pointSizePx = std::clamp(sizePx, 1.0f, 16.0f);
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeUnloadScene(JNIEnv*, jobject) {
-    std::lock_guard<std::mutex> lock(g_state.pendingMutex);
-    g_state.pendingScene = ump::Scene{};
-    g_state.hasPendingScene = false;
-    g_state.loadedMaterials.clear();
-    g_state.missingTexturesCsv.clear();
+Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeSetBoneStyle(
+        JNIEnv*, jobject, jint style) {
+    g_state.boneStyle = std::clamp(static_cast<int>(style), 0, 2);
 }
 
-// Runs on a worker thread: parses and rasterises without touching the viewer's GL state.
 extern "C" JNIEXPORT jintArray JNICALL
 Java_com_victoryukpong_universalmediaplayerpro_graphics_NativeRenderer_nativeRenderThumbnail(
-        JNIEnv* env, jobject, jstring extStr, jbyteArray dataArr, jint size) {
-    if (!extStr || !dataArr) return nullptr;
-    const char* chars = env->GetStringUTFChars(extStr, nullptr);
-    const std::string ext = chars ? chars : "";
-    env->ReleaseStringUTFChars(extStr, chars);
-    const jsize len = env->GetArrayLength(dataArr);
-    std::vector<uint8_t> bytes(static_cast<size_t>(std::max(0, len)));
-    if (len > 0) env->GetByteArrayRegion(dataArr, 0, len, reinterpret_cast<jbyte*>(bytes.data()));
-    std::vector<uint32_t> pixels;
-    try {
-        const ump::ParseResult parsed = ump::parseModelByExtension(ext, bytes.data(), bytes.size(), "", ump::LoadMode::FastGeometry);
-        if (parsed.ok) pixels = ump::rasterizeThumbnail(parsed.scene, size);
-    } catch (const std::exception&) {
-        return nullptr;
-    }
+        JNIEnv* env, jobject, jstring extJ, jbyteArray dataJ, jint sizeJ) {
+    if (!extJ || !dataJ || sizeJ < 16 || sizeJ > 1024) return nullptr;
+    const char* extChars = env->GetStringUTFChars(extJ, nullptr);
+    std::string ext = extChars ? extChars : "";
+    if (extChars) env->ReleaseStringUTFChars(extJ, extChars);
+
+    const jsize len = env->GetArrayLength(dataJ);
+    if (len <= 0) return nullptr;
+    std::vector<uint8_t> bytes(static_cast<size_t>(len));
+    env->GetByteArrayRegion(dataJ, 0, len, reinterpret_cast<jbyte*>(bytes.data()));
+
+    const ump::ParseResult parsed = ump::parseModelByExtension(
+        ext, bytes.data(), bytes.size(), "", ump::LoadMode::FastGeometry
+    );
+    if (!parsed.ok) return nullptr;
+    const std::vector<uint32_t> pixels = ump::rasterizeThumbnail(parsed.scene, static_cast<int>(sizeJ));
     if (pixels.empty()) return nullptr;
     jintArray out = env->NewIntArray(static_cast<jsize>(pixels.size()));
-    if (out) env->SetIntArrayRegion(out, 0, static_cast<jsize>(pixels.size()), reinterpret_cast<const jint*>(pixels.data()));
+    if (!out) return nullptr;
+    env->SetIntArrayRegion(out, 0, static_cast<jsize>(pixels.size()), reinterpret_cast<const jint*>(pixels.data()));
     return out;
 }
