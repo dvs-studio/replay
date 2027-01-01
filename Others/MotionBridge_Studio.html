@@ -3,38 +3,191 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MotionBridge Studio</title>
+<title>MotionBridge Studio v2</title>
 <!-- Embedded: three.js r128 and loaders (MIT), FreeOrbit camera control (own), fflate (MIT), Tailwind CSS (MIT) compiled output -->
-<style>*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.19 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.visible{visibility:visible}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.left-2{left:.5rem}.right-2{right:.5rem}.top-2{top:.5rem}.z-10{z-index:10}.mb-1{margin-bottom:.25rem}.mb-1\.5{margin-bottom:.375rem}.mb-2{margin-bottom:.5rem}.mr-2{margin-right:.5rem}.mt-1{margin-top:.25rem}.mt-1\.5{margin-top:.375rem}.mt-2{margin-top:.5rem}.block{display:block}.flex{display:flex}.grid{display:grid}.hidden{display:none}.h-8{height:2rem}.min-h-0{min-height:0}.w-12{width:3rem}.w-32{width:8rem}.w-64{width:16rem}.w-72{width:18rem}.w-8{width:2rem}.w-9{width:2.25rem}.w-full{width:100%}.min-w-0{min-width:0}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.resize{resize:both}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-1{gap:.25rem}.gap-1\.5{gap:.375rem}.gap-2{gap:.5rem}.space-y-1>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.25rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.25rem*var(--tw-space-y-reverse))}.space-y-1\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.375rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.375rem*var(--tw-space-y-reverse))}.overflow-auto{overflow:auto}.overflow-hidden{overflow:hidden}.overflow-y-auto{overflow-y:auto}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded-lg{border-radius:.5rem}.border-b{border-bottom-width:1px}.border-l{border-left-width:1px}.border-r{border-right-width:1px}.px-2{padding-left:.5rem;padding-right:.5rem}.px-3{padding-left:.75rem;padding-right:.75rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-1\.5{padding-top:.375rem;padding-bottom:.375rem}.py-2{padding-top:.5rem;padding-bottom:.5rem}.text-right{text-align:right}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-sm{font-size:.875rem;line-height:1.25rem}.font-black{font-weight:900}.font-bold{font-weight:700}.leading-none{line-height:1}.ring{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000)}.blur{--tw-blur:blur(8px)}.blur,.invert{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.invert{--tw-invert:invert(100%)}.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}:root{--bg:#090c12;--panel:#10141d;--line:#222a39;--txt:#e3e8f2;--dim:#7d89a1;--acc:#7c9cff;--mint:#5eead4}body,html{height:100%;margin:0}body{background:var(--bg);color:var(--txt);font:12px/1.4 Inter,system-ui,Segoe UI,sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-user-select:none;-moz-user-select:none;user-select:none;min-width:980px;overflow-x:auto}*{border-color:var(--line)}::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#2a3347;border-radius:9px}.bar{background:#0f131c}.side{background:var(--panel)}.logo{background:linear-gradient(135deg,var(--acc),var(--mint));color:#090c12}.accent{color:var(--acc)}.dim{color:var(--dim)}.mono{font-family:ui-monospace,Consolas,monospace}section{padding:10px;border-bottom:1px solid var(--line)}h2{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);font-weight:700;display:flex;justify-content:space-between;align-items:center;margin-bottom:7px}summary{cursor:pointer}.note,summary{color:var(--dim);font-size:11px}.note{margin-top:4px}.btn{background:linear-gradient(180deg,#1d2535,#141a26);border:0;border-bottom:2px solid transparent;border-radius:7px;padding:5px 9px;font-size:11px;font-weight:500;color:var(--txt);box-shadow:inset 0 1px 0 #ffffff0f;cursor:pointer;white-space:nowrap}.btn:hover{background:linear-gradient(180deg,#263148,#1a2233)}.btn.on,.btn:hover{border-bottom-color:var(--acc)}.btn.on{background:linear-gradient(180deg,#213559,#17253f);color:#bfd0ff}.btn.primary{background:linear-gradient(180deg,#3b62f0,#2a49c4);color:#fff}.btn.ok{background:linear-gradient(180deg,#07855f,#056c4e);color:#fff}.btn:disabled{opacity:.35;cursor:not-allowed;border-bottom-color:transparent}.btn.xs{padding:2px 7px;font-size:10.5px}.link{font-size:10px;text-decoration:underline}.link,.tab{color:var(--dim);background:none;border:0;cursor:pointer}.tab{padding:5px 10px;font-size:11px;border-bottom:2px solid transparent}.tab.on{color:var(--txt);border-bottom-color:var(--acc)}.tg{background:#1a2130;border:1px solid var(--line);border-radius:5px;min-width:19px;height:19px;font-size:9.5px;color:var(--dim);cursor:pointer;padding:0 3px}.tg.on{background:#2b3f73;color:#fff;border-color:var(--acc)}input[type=number],input[type=text],select{background:#0b0f17;border:1px solid var(--line);border-radius:5px;color:var(--txt);font-size:11px;padding:3px 6px;min-width:0}input[type=checkbox],input[type=range]{accent-color:var(--acc)}.chk{gap:6px;align-items:center;font-size:11px}.chk,.mini{display:flex;color:var(--dim)}.mini{flex-direction:column;gap:1px;font-size:10px;min-width:0}.mini input,.mini select{width:100%}.bar .mini,header .mini{flex-direction:row;align-items:center;gap:4px}.bar .mini input{width:58px}.bar .mini select{width:52px}.badge{font-size:10px;font-weight:500;padding:1px 7px;border-radius:99px;background:#171e2c;border:1px solid var(--line);color:#aab5ca;text-transform:none;letter-spacing:0}.badge.solo{background:#3a2a14;border-color:#c98a35;color:#ffd596}.badge.solo button{background:none;border:0;color:#fff;cursor:pointer;margin-left:8px}.card{background:#141a26;border:1px solid var(--line);border-radius:8px;padding:6px 7px;cursor:pointer}.card.sel{border-color:var(--acc);background:#18223a}.card .nm{font-weight:600;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.meta{display:flex;gap:6px;font-size:10px;color:var(--dim);margin-top:2px}.src{font-weight:700;color:#9bb0ff}.src.original{color:var(--mint)}.src.imported{color:#ffc46b}.src.baked{color:#ff8fc4}.src.blink,.src.lipsync{color:#e27bd0}.maprow{display:grid;grid-template-columns:92px minmax(0,1fr);gap:4px;align-items:center;font-size:10.5px;color:var(--dim)}.maprow i{text-align:right;font-style:normal;color:var(--acc)}.todo{list-style:disc;padding-left:16px;color:#aab5ca;font-size:11px}.todo li{margin-bottom:5px}#viewport canvas{position:absolute;inset:0;display:block;outline:none}#splitter{height:5px;background:var(--line);flex:none}#splitter.active{cursor:ns-resize;background:#3a4d80}#splitter.active:hover{background:var(--acc)}#dockBody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 18px;grid-template-rows:minmax(0,1fr) 18px}#keysPane,#tlScroll{grid-area:1/1;min-width:0;min-height:0;scrollbar-width:none}#tlScroll::-webkit-scrollbar{display:none}.sb{display:flex;background:#0b0f17;min-width:0;min-height:0}.sb.v{grid-area:1/2;flex-direction:column;border-left:1px solid var(--line)}.sb.h{grid-area:2/1;border-top:1px solid var(--line)}.sb button{flex:none;width:18px;height:17px;border:0;background:#1d2535;color:var(--dim);font-size:8px;cursor:pointer;padding:0}.sb button:hover{color:#fff;background:#2b3f73}.sb-track{flex:1;position:relative;min-width:0;min-height:0;cursor:pointer;touch-action:none}.sb-thumb{position:absolute;border-radius:5px;background:#4a5f99;cursor:grab}.sb-thumb:hover{background:var(--acc)}.sb-thumb.full{background:#262f45}.sb.h .sb-thumb{top:2px;bottom:2px}.sb.v .sb-thumb{left:2px;right:2px}.ikrow{display:grid;grid-template-columns:10px 1fr auto;gap:6px;align-items:center;font-size:11px;padding:2px 3px;border-radius:5px}.ikrow.sel{background:#1b2540}.ikrow i{width:8px;height:8px;border-radius:2px}.ikrow .tg{min-width:44px}.tg:disabled{opacity:.35;cursor:not-allowed}.pad{display:grid;grid-template-columns:repeat(3,36px);gap:4px;justify-content:center;touch-action:none}.pad.dimmed{opacity:.55}#dock{height:255px;background:var(--panel)}#toast{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:20;padding:6px 14px;border-radius:99px;background:#121826f2;border:1px solid var(--mint);max-width:90%;font-size:11.5px}#toast.warn{border-color:#fbbf24}#toast.err{border-color:#fb7185;color:#ffd5db;border-radius:10px}#toast.hidden,.hidden{display:none!important}#drop{position:absolute;inset:8px;z-index:30;border:2px dashed var(--acc);border-radius:14px;background:#2b4bd033;display:flex;align-items:center;justify-content:center;text-align:center;pointer-events:none}#drop span{color:#b9c8ff}.row{display:flex;height:30px;border-bottom:1px solid #1a2130}.row.sel .head{background:#1b2540}.head{width:172px;flex:none;position:sticky;left:0;z-index:5;background:#121724;border-right:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:0 5px;cursor:pointer}.head .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px}.head .ctl{display:flex;gap:2px}.head .tg{min-width:15px;height:17px;font-size:8.5px;padding:0 2px}.lane{position:relative;flex:1;touch-action:none}.row.ruler{height:22px;position:sticky;top:0;z-index:8}.row.ruler,.row.ruler .head{background:#0f131c}.ruler .lane{cursor:ew-resize;overflow:hidden}.ruler span{position:absolute;top:4px;font-size:9.5px;color:var(--dim);border-left:1px solid #2c364b;padding-left:3px;height:18px}.range{top:0;bottom:0;background:#7c9cff0d;border-left:1px solid #7c9cff66;border-right:1px solid #7c9cff66;pointer-events:none}.range,.strip{position:absolute}.strip{top:3px;height:23px;border-radius:5px;background:#2c3c74;border:1px solid #5d78d8;overflow:hidden;cursor:grab;touch-action:none}.strip.original{background:#144c47;border-color:#38a89a}.strip.imported{background:#5a4017;border-color:#c99236}.strip.baked{background:#5a2244;border-color:#cf6aa0}.strip.blink,.strip.lipsync{background:#452552;border-color:#a764be}.strip.sel{border-color:#fff;box-shadow:0 0 0 1px #fff}.strip b{position:relative;font-size:10px;font-weight:600;padding:0 9px;line-height:21px;white-space:nowrap}.strip b,.strip em{pointer-events:none}.strip em{position:absolute;top:0;bottom:0}.strip .fin{left:0;background:linear-gradient(to bottom right,#000a 49%,transparent 51%)}.strip .fout{right:0;background:linear-gradient(to bottom left,#000a 49%,transparent 51%)}.strip u{border-left:1px dashed #ffffff66;pointer-events:none}.grip,.strip u{position:absolute;top:0;bottom:0}.grip{width:7px;cursor:ew-resize}.grip.l{left:0}.grip.r{right:0}.grip:hover{background:#ffffff55}.ghost-cycle{top:6px;font-size:10px;color:var(--dim);padding-left:6px}#playhead,.ghost-cycle{position:absolute;pointer-events:none}#playhead{top:0;bottom:0;width:1px;background:#ff5c7a;z-index:4}#keyCanvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}#keyBox{display:none;position:absolute;border:1px solid #ffb454;background:#ffb45422;pointer-events:none}</style>
+<style>*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.19 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.visible{visibility:visible}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.left-2{left:.5rem}.right-2{right:.5rem}.top-2{top:.5rem}.z-10{z-index:10}.mb-1{margin-bottom:.25rem}.mb-1\.5{margin-bottom:.375rem}.mb-2{margin-bottom:.5rem}.mr-2{margin-right:.5rem}.mt-1{margin-top:.25rem}.mt-1\.5{margin-top:.375rem}.mt-2{margin-top:.5rem}.block{display:block}.flex{display:flex}.grid{display:grid}.hidden{display:none}.h-8{height:2rem}.min-h-0{min-height:0}.w-12{width:3rem}.w-32{width:8rem}.w-64{width:16rem}.w-72{width:18rem}.w-8{width:2rem}.w-9{width:2.25rem}.w-full{width:100%}.min-w-0{min-width:0}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.resize{resize:both}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-1{gap:.25rem}.gap-1\.5{gap:.375rem}.gap-2{gap:.5rem}.space-y-1>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.25rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.25rem*var(--tw-space-y-reverse))}.space-y-1\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.375rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.375rem*var(--tw-space-y-reverse))}.overflow-auto{overflow:auto}.overflow-hidden{overflow:hidden}.overflow-y-auto{overflow-y:auto}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded-lg{border-radius:.5rem}.border-b{border-bottom-width:1px}.border-l{border-left-width:1px}.border-r{border-right-width:1px}.px-2{padding-left:.5rem;padding-right:.5rem}.px-3{padding-left:.75rem;padding-right:.75rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-1\.5{padding-top:.375rem;padding-bottom:.375rem}.py-2{padding-top:.5rem;padding-bottom:.5rem}.text-right{text-align:right}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-sm{font-size:.875rem;line-height:1.25rem}.font-black{font-weight:900}.font-bold{font-weight:700}.leading-none{line-height:1}.ring{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000)}.blur{--tw-blur:blur(8px)}.blur,.invert{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.invert{--tw-invert:invert(100%)}.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}:root{--bg:#090c12;--panel:#10141d;--line:#222a39;--txt:#e3e8f2;--dim:#7d89a1;--acc:#7c9cff;--mint:#5eead4}body,html{height:100%;margin:0}body{background:var(--bg);color:var(--txt);font:12px/1.4 Inter,system-ui,Segoe UI,sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-user-select:none;-moz-user-select:none;user-select:none;min-width:980px;overflow-x:auto}*{border-color:var(--line)}::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#2a3347;border-radius:9px}.bar{background:#0f131c}.side{background:var(--panel)}.logo{background:linear-gradient(135deg,var(--acc),var(--mint));color:#090c12}.accent{color:var(--acc)}.dim{color:var(--dim)}.mono{font-family:ui-monospace,Consolas,monospace}section{padding:10px;border-bottom:1px solid var(--line)}h2{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);font-weight:700;display:flex;justify-content:space-between;align-items:center;margin-bottom:7px}summary{cursor:pointer}.note,summary{color:var(--dim);font-size:11px}.note{margin-top:4px}.btn{background:linear-gradient(180deg,#1d2535,#141a26);border:0;border-bottom:2px solid transparent;border-radius:7px;padding:5px 9px;font-size:11px;font-weight:500;color:var(--txt);box-shadow:inset 0 1px 0 #ffffff0f;cursor:pointer;white-space:nowrap}.btn:hover{background:linear-gradient(180deg,#263148,#1a2233)}.btn.on,.btn:hover{border-bottom-color:var(--acc)}.btn.on{background:linear-gradient(180deg,#213559,#17253f);color:#bfd0ff}.btn.primary{background:linear-gradient(180deg,#3b62f0,#2a49c4);color:#fff}.btn.ok{background:linear-gradient(180deg,#07855f,#056c4e);color:#fff}.btn:disabled{opacity:.35;cursor:not-allowed;border-bottom-color:transparent}.btn.xs{padding:2px 7px;font-size:10.5px}.link{font-size:10px;text-decoration:underline}.link,.tab{color:var(--dim);background:none;border:0;cursor:pointer}.tab{padding:5px 10px;font-size:11px;border-bottom:2px solid transparent}.tab.on{color:var(--txt);border-bottom-color:var(--acc)}.tg{background:#1a2130;border:1px solid var(--line);border-radius:5px;min-width:19px;height:19px;font-size:9.5px;color:var(--dim);cursor:pointer;padding:0 3px}.tg.on{background:#2b3f73;color:#fff;border-color:var(--acc)}input[type=number],input[type=text],select{background:#0b0f17;border:1px solid var(--line);border-radius:5px;color:var(--txt);font-size:11px;padding:3px 6px;min-width:0}input[type=checkbox],input[type=range]{accent-color:var(--acc)}.chk{gap:6px;align-items:center;font-size:11px}.chk,.mini{display:flex;color:var(--dim)}.mini{flex-direction:column;gap:1px;font-size:10px;min-width:0}.mini input,.mini select{width:100%}.bar .mini,header .mini{flex-direction:row;align-items:center;gap:4px}.bar .mini input{width:58px}.bar .mini select{width:52px}.badge{font-size:10px;font-weight:500;padding:1px 7px;border-radius:99px;background:#171e2c;border:1px solid var(--line);color:#aab5ca;text-transform:none;letter-spacing:0}.badge.solo{background:#3a2a14;border-color:#c98a35;color:#ffd596}.badge.solo button{background:none;border:0;color:#fff;cursor:pointer;margin-left:8px}.card{background:#141a26;border:1px solid var(--line);border-radius:8px;padding:6px 7px;cursor:pointer}.card.sel{border-color:var(--acc);background:#18223a}.card .nm{font-weight:600;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.meta{display:flex;gap:6px;font-size:10px;color:var(--dim);margin-top:2px}.src{font-weight:700;color:#9bb0ff}.src.original{color:var(--mint)}.src.imported{color:#ffc46b}.src.baked{color:#ff8fc4}.src.blink,.src.lipsync{color:#e27bd0}.maprow{display:grid;grid-template-columns:92px minmax(0,1fr);gap:4px;align-items:center;font-size:10.5px;color:var(--dim)}.maprow i{text-align:right;font-style:normal;color:var(--acc)}.todo{list-style:disc;padding-left:16px;color:#aab5ca;font-size:11px}.todo li{margin-bottom:5px}#viewport canvas{position:absolute;inset:0;display:block;outline:none}#splitter{height:5px;background:var(--line);flex:none}#splitter.active{cursor:ns-resize;background:#3a4d80}#splitter.active:hover{background:var(--acc)}#dockBody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 18px;grid-template-rows:minmax(0,1fr) 18px}#keysPane,#tlScroll{grid-area:1/1;min-width:0;min-height:0;scrollbar-width:none}#tlScroll::-webkit-scrollbar{display:none}.sb{display:flex;background:#0b0f17;min-width:0;min-height:0}.sb.v{grid-area:1/2;flex-direction:column;border-left:1px solid var(--line)}.sb.h{grid-area:2/1;border-top:1px solid var(--line)}.sb button{flex:none;width:18px;height:17px;border:0;background:#1d2535;color:var(--dim);font-size:8px;cursor:pointer;padding:0}.sb button:hover{color:#fff;background:#2b3f73}.sb-track{flex:1;position:relative;min-width:0;min-height:0;cursor:pointer;touch-action:none}.sb-thumb{position:absolute;border-radius:5px;background:#4a5f99;cursor:grab}.sb-thumb:hover{background:var(--acc)}.sb-thumb.full{background:#262f45}.sb.h .sb-thumb{top:2px;bottom:2px}.sb.v .sb-thumb{left:2px;right:2px}.ikrow{display:grid;grid-template-columns:10px 1fr auto;gap:6px;align-items:center;font-size:11px;padding:2px 3px;border-radius:5px}.ikrow.sel{background:#1b2540}.ikrow i{width:8px;height:8px;border-radius:2px}.ikrow .tg{min-width:44px}.tg:disabled{opacity:.35;cursor:not-allowed}.pad{display:grid;grid-template-columns:repeat(3,36px);gap:4px;justify-content:center;touch-action:none}.pad.dimmed{opacity:.55}#dock{height:255px;background:var(--panel)}#toast{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:20;padding:6px 14px;border-radius:99px;background:#121826f2;border:1px solid var(--mint);max-width:90%;font-size:11.5px}#toast.warn{border-color:#fbbf24}#toast.err{border-color:#fb7185;color:#ffd5db;border-radius:10px}#toast.hidden,.hidden{display:none!important}#drop{position:absolute;inset:8px;z-index:30;border:2px dashed var(--acc);border-radius:14px;background:#2b4bd033;display:flex;align-items:center;justify-content:center;text-align:center;pointer-events:none}#drop span{color:#b9c8ff}.row{display:flex;height:30px;border-bottom:1px solid #1a2130}.row.sel .head{background:#1b2540}.head{width:172px;flex:none;position:sticky;left:0;z-index:5;background:#121724;border-right:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:0 5px;cursor:pointer}.head .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px}.head .ctl{display:flex;gap:2px}.head .tg{min-width:15px;height:17px;font-size:8.5px;padding:0 2px}.lane{position:relative;flex:1;touch-action:none}.row.ruler{height:22px;position:sticky;top:0;z-index:8}.row.ruler,.row.ruler .head{background:#0f131c}.ruler .lane{cursor:ew-resize;overflow:hidden}.ruler span{position:absolute;top:4px;font-size:9.5px;color:var(--dim);border-left:1px solid #2c364b;padding-left:3px;height:18px}.range{top:0;bottom:0;background:#7c9cff0d;border-left:1px solid #7c9cff66;border-right:1px solid #7c9cff66;pointer-events:none}.range,.strip{position:absolute}.strip{top:3px;height:23px;border-radius:5px;background:#2c3c74;border:1px solid #5d78d8;overflow:hidden;cursor:grab;touch-action:none}.strip.original{background:#144c47;border-color:#38a89a}.strip.imported{background:#5a4017;border-color:#c99236}.strip.baked{background:#5a2244;border-color:#cf6aa0}.strip.blink,.strip.lipsync{background:#452552;border-color:#a764be}.strip.sel{border-color:#fff;box-shadow:0 0 0 1px #fff}.strip b{position:relative;font-size:10px;font-weight:600;padding:0 9px;line-height:21px;white-space:nowrap}.strip b,.strip em{pointer-events:none}.strip em{position:absolute;top:0;bottom:0}.strip .fin{left:0;background:linear-gradient(to bottom right,#000a 49%,transparent 51%)}.strip .fout{right:0;background:linear-gradient(to bottom left,#000a 49%,transparent 51%)}.strip u{border-left:1px dashed #ffffff66;pointer-events:none}.grip,.strip u{position:absolute;top:0;bottom:0}.grip{width:7px;cursor:ew-resize}.grip.l{left:0}.grip.r{right:0}.grip:hover{background:#ffffff55}.ghost-cycle{top:6px;font-size:10px;color:var(--dim);padding-left:6px}#playhead,.ghost-cycle{position:absolute;pointer-events:none}#playhead{top:0;bottom:0;width:1px;background:#ff5c7a;z-index:4}#keyCanvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}#keyBox{display:none;position:absolute;border:1px solid #ffb454;background:#ffb45422;pointer-events:none}
+/* MotionBridge Studio — Phase 1 + AI Path Layer + Studio UI Polish */
+:root{
+  --bg:#080b11;--panel:#0e131d;--panel-2:#131a28;--line:#222c40;
+  --line-soft:#182032;--txt:#e6ecf7;--dim:#8996ad;--acc:#6d8dff;
+  --acc-2:#4f6ef7;--mint:#2dd4bf;--amber:#f59e0b;--rose:#fb7185;
+  --violet:#a78bfa;--cyan:#22d3ee;--clone:#38bdf8;--emerald:#34d399;
+}
+body{background:var(--bg);color:var(--txt);font-feature-settings:"cv02","cv03","cv04","cv11"}
+header.bar{background:linear-gradient(180deg,#121826 0%,#0d121d 100%);border-color:var(--line);gap:6px;padding:6px 10px}
+.logo{background:linear-gradient(135deg,#5a7cff 0%,#2dd4bf 100%);color:#07101d;box-shadow:0 2px 10px #5a7cff44}
+.side{background:var(--panel);border-color:var(--line)}
+.side section{border-bottom:1px solid var(--line-soft);padding:10px}
+.side h2{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#a8b5cc;margin:0 0 7px;font-weight:700}
+.btn{border-radius:6px;border:1px solid #2a354d;background:#161e2e;color:#dce5f5;font-size:11px;padding:4px 8px;transition:background .12s,border-color .12s,color .12s;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
+.btn:hover{background:#1f2a42;border-color:#3f5175;color:#fff}
+.btn.on{background:#243561;border-color:var(--acc);color:#fff;box-shadow:inset 0 0 0 1px #6d8dff44}
+.btn.primary{background:linear-gradient(180deg,#4f6ef7,#3b56d9);border-color:#6d8dff;color:#fff}
+.btn.primary:hover{background:linear-gradient(180deg,#607dff,#4663eb)}
+.btn.ok{background:linear-gradient(180deg,#0f766e,#0d5c56);border-color:#2dd4bf88;color:#d8fff8}
+.btn.ok:hover{background:linear-gradient(180deg,#128f85,#0f766e)}
+.btn.warn{background:#4c3111;border-color:#f59e0b88;color:#fde68a}
+.btn.danger{background:#4c1424;border-color:#fb718588;color:#fecdd3}
+.btn.ai{background:linear-gradient(135deg,#2c235a 0%,#0f3c4c 100%);border-color:#67e8f988;color:#e0f7ff}
+.btn.ai:hover{background:linear-gradient(135deg,#3b2e78 0%,#155267 100%);border-color:#67e8f9}
+.btn.xs{font-size:10px;padding:2px 6px;border-radius:5px}
+.btn:disabled{opacity:.38;cursor:not-allowed}
+.tab{font-size:10.5px;padding:6px 4px;border-bottom:2px solid transparent;color:var(--dim);font-weight:600;transition:color .12s,border-color .12s;cursor:pointer;background:transparent}
+.tab:hover{color:#dce5f5}
+.tab.on{color:#fff;border-bottom-color:var(--acc);background:#151d30}
+.badge{background:#182135;border:1px solid #28344e;border-radius:99px;padding:1px 7px;font-size:10px;color:#b6c4dc}
+.badge.ok{background:#0d3531;border-color:#2dd4bf66;color:#7ff5e4}
+.badge.warn{background:#3d2a0d;border-color:#f59e0b66;color:#fde68a}
+.badge.clone{background:#0c2d48;border-color:#38bdf877;color:#bae6fd}
+.badge.path{background:#0a303c;border-color:#22d3ee77;color:#a5f3fc}
+.card{background:#121927;border:1px solid #232f47;border-radius:7px;padding:7px;transition:border-color .12s,background .12s}
+.card:hover{border-color:#36486b}
+.card.sel{border-color:var(--acc);background:#16203a;box-shadow:0 0 0 1px #6d8dff33}
+.card.src-clone,.card[data-source="clone"]{border-left:3px solid var(--clone)}
+.card[data-source="original"]{border-left:3px solid #2dd4bf}
+.card[data-source="imported"]{border-left:3px solid #f59e0b}
+.card[data-source="builtin"]{border-left:3px solid #6d8dff}
+.card[data-source="baked"]{border-left:3px solid #ec4899}
+.card[data-source="lipsync"],.card[data-source="blink"]{border-left:3px solid #a78bfa}
+.card[data-source="pose"]{border-left:3px solid #34d399}
+.card[data-source="copy"]{border-left:3px solid #94a3b8}
+.card[data-source="path"]{border-left:3px solid #22d3ee}
+.card .meta{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:10px;color:var(--dim);margin-top:3px}
+.src{display:inline-flex;align-items:center;gap:3px;border-radius:4px;padding:0 5px;font-size:9px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;line-height:15px}
+.src.builtin{background:#1c2a54;color:#a5beff;border:1px solid #5d78d866}
+.src.original{background:#0f3a36;color:#7ff5e4;border:1px solid #2dd4bf66}
+.src.imported{background:#432d0b;color:#fcd34d;border:1px solid #f59e0b66}
+.src.clone{background:#08334d;color:#7dd3fc;border:1px solid #38bdf888}
+.src.copy{background:#232b3c;color:#cbd5e1;border:1px solid #64748b66}
+.src.baked{background:#441833;color:#f9a8d4;border:1px solid #ec489966}
+.src.lipsync,.src.blink{background:#311c48;color:#d8b4fe;border:1px solid #a78bfa66}
+.src.pose{background:#0f3829;color:#6ee7b7;border:1px solid #34d39966}
+.src.path{background:#083344;color:#67e8f9;border:1px solid #22d3ee88}
+.legend{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px;margin-bottom:6px}
+.legend .src{font-size:8.5px;padding:0 4px;line-height:13px}
+.hdr-sep{width:1px;height:20px;background:var(--line);margin:0 2px}
+/* Strip colors matching 1C */
+.strip.clone{background:linear-gradient(180deg,#0e476a,#0a334e);border-color:#38bdf8;color:#e0f2fe}
+.strip.clone b::before{content:"CLONE ";font-size:8px;opacity:.85;background:#38bdf833;padding:0 3px;border-radius:3px;margin-right:3px;vertical-align:1px}
+.strip.copy{background:#283144;border-color:#94a3b8}
+.strip.pose{background:#124433;border-color:#34d399}
+.strip.path{background:linear-gradient(180deg,#0c4a5e,#082f3e);border-color:#22d3ee}
+.strip.builtin{background:#203063;border-color:#6d8dff}
+.strip.original{background:#0f453f;border-color:#2dd4bf}
+.strip.imported{background:#523710;border-color:#f59e0b}
+.strip.baked{background:#521d3e;border-color:#ec4899}
+/* Path Layer lane & heatmap */
+.row.path-row{height:40px;background:#0a111a}
+.row.path-row .head{background:#0d1a26;border-right-color:#22d3ee44}
+.row.path-row.sel .head{background:#10293d}
+.path-band{position:absolute;top:3px;height:33px;border-radius:6px;border:1px solid #22d3eeaa;overflow:hidden;cursor:grab;background:#081822;box-shadow:inset 0 0 0 1px #22d3ee22}
+.path-band.sel{border-color:#fff;box-shadow:0 0 0 1px #22d3ee,0 0 10px #22d3ee44}
+.path-band canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.path-band .plabel{position:relative;z-index:2;display:flex;align-items:center;gap:4px;padding:1px 6px;font-size:9.5px;font-weight:700;color:#e0f7ff;text-shadow:0 1px 2px #000c;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.path-tag{font-size:7.5px;text-transform:uppercase;background:#22d3ee33;border:1px solid #22d3ee88;color:#a5f3fc;padding:0 3px;border-radius:3px}
+/* Right-click context menu */
+#ctxMenu{position:fixed;z-index:100;min-width:170px;background:#111827;border:1px solid #334155;border-radius:8px;box-shadow:0 12px 32px #000b;padding:4px;font-size:11px}
+#ctxMenu button{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;padding:5px 9px;border:0;border-radius:5px;background:transparent;color:#e2e8f0;cursor:pointer;font-size:11px}
+#ctxMenu button:hover{background:#243561;color:#fff}
+#ctxMenu button.danger:hover{background:#5f1a2d;color:#fecdd3}
+#ctxMenu hr{border:0;border-top:1px solid #222e44;margin:3px 0}
+#ctxMenu kbd{font-size:9px;color:#8996ad;font-family:monospace}
+/* Keyframe editor numeric inspector & controls */
+#keyValBar{display:flex;align-items:center;gap:6px;padding:3px 8px;background:#0c121e;border-bottom:1px solid var(--line-soft);font-size:10px;flex-wrap:wrap}
+#keyValBar input[type=number]{width:58px;background:#141c2c;border:1px solid #2a354d;border-radius:4px;padding:1px 4px;color:#e6ecf7;font-size:10px;font-family:monospace}
+/* Pose drawing pen overlay */
+#penCanvas{position:absolute;inset:0;width:100%;height:100%;z-index:15;cursor:crosshair;touch-action:none}
+#penBanner{position:absolute;top:36px;left:50%;transform:translateX(-50%);z-index:16;background:#0f2136f2;border:1px solid #22d3ee;border-radius:99px;padding:4px 12px;font-size:11px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 20px #0009}
+/* Character chips */
+.char-row{display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:6px;border:1px solid #222c40;background:#121927;font-size:10.5px;cursor:pointer}
+.char-row.active{border-color:var(--acc);background:#182442}
+.char-row .dot{width:8px;height:8px;border-radius:99px;flex:none}
+/* Matcap swatches */
+.mc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.mc-btn{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;border-radius:6px;border:1px solid #26324a;background:#121927;cursor:pointer;font-size:9px;color:#b8c4d9}
+.mc-btn:hover{border-color:#4f6ef7;color:#fff}
+.mc-btn.on{border-color:#2dd4bf;background:#0f2d2c;color:#a7f3d0}
+.mc-swatch{width:24px;height:24px;border-radius:99px;box-shadow:inset 0 -3px 6px #0008,0 1px 2px #0008}
+/* Group rows */
+.grp-card{background:#121927;border:1px solid #232f47;border-radius:6px;padding:5px 6px;font-size:10px}
+.grp-card.active{border-color:#06d6a0;background:#0d2321}
+/* AI path prompt box */
+.ai-box{background:linear-gradient(180deg,#12182d 0%,#0d1b26 100%);border:1px solid #22d3ee55;border-radius:8px;padding:7px}
+.ai-box textarea{width:100%;min-height:48px;resize:vertical;background:#0a0f18;border:1px solid #2a3a52;border-radius:5px;color:#e6ecf7;font-size:10.5px;padding:5px 6px;outline:none}
+.ai-box textarea:focus{border-color:#22d3ee}
+.ai-report{font-size:9.5px;color:#a5f3fc;background:#071923;border-radius:5px;padding:4px 6px;margin-top:5px;line-height:1.35}
+.pill-row{display:flex;flex-wrap:wrap;gap:3px}
+.pill-row .btn.xs{font-size:9px;padding:2px 5px}
+.gait-dot{display:inline-block;width:7px;height:7px;border-radius:99px;margin-right:2px}
+#vpHint{position:absolute;bottom:8px;right:8px;z-index:9;font-size:9.5px;color:#93a4be;background:#0b0f18cc;border:1px solid #222c40;border-radius:6px;padding:3px 7px;pointer-events:none}
+
+</style>
 </head>
 <body>
-<header class="flex items-center gap-2 px-3 py-2 bar border-b shrink-0 flex-wrap">
-  <div class="flex items-center gap-2 mr-2">
-    <div class="w-8 h-8 rounded-lg logo flex items-center justify-center font-black">M</div>
-    <div><div class="text-sm font-bold leading-none">MotionBridge <span class="accent">Studio</span></div><div class="text-[10px] dim mt-1">GLB · glTF · FBX · BVH</div></div>
+<header class="flex items-center gap-1.5 px-2.5 py-1.5 bar border-b shrink-0 flex-wrap">
+  <div class="flex items-center gap-2 mr-1">
+    <div class="w-7 h-7 rounded-lg logo flex items-center justify-center font-black text-sm">M</div>
+    <div>
+      <div class="text-xs font-bold leading-none">MotionBridge <span class="accent">Studio</span></div>
+      <div class="text-[9.5px] dim mt-0.5">v2 · Offline · GLB · glTF · FBX · BVH</div>
+    </div>
   </div>
   <button class="btn primary" id="btnOpen" title="Load a model as the base rig">Open Model</button>
-  <button class="btn" id="btnImport" title="Copy only the animation from a file and retarget it">Import Animation</button>
-  <button class="btn" id="btnObject" title="Add a prop and parent it to a bone">Add Object</button>
+  <button class="btn" id="btnAddChar" title="Add another independent character to the scene">+ Character</button>
+  <button class="btn" id="btnImport" title="Copy only the animation from a file and retarget it">Import Anim</button>
+  <button class="btn" id="btnObject" title="Add a prop and parent it to a bone">Add Prop</button>
   <button class="btn" id="btnDemo">Demo Rig</button>
+  <span class="hdr-sep"></span>
+  <button class="btn" id="btnSaveProj" title="Save complete project (clips, clones, layers, paths, groups, characters) as .mbproj.json">Save Proj</button>
+  <button class="btn" id="btnLoadProj" title="Reopen a saved .mbproj.json project">Open Proj</button>
+  <span class="hdr-sep"></span>
+  <button class="btn xs" id="btnHdrUndo" title="Undo (Ctrl+Z)">↶ Undo</button>
+  <button class="btn xs" id="btnHdrRedo" title="Redo (Ctrl+Y / Ctrl+Shift+Z)">↷ Redo</button>
+  <button class="btn ai xs" id="btnQuickAI" title="Open the Intelligent Bezier Path &amp; AI Gait Choreographer">✦ AI Path</button>
   <div class="flex-1"></div>
   <span class="text-[10px] dim">Export</span>
-  <button class="btn ok" id="expGlb">.GLB</button>
-  <button class="btn" id="expGltf">.glTF</button>
-  <button class="btn" id="expFbx">.FBX</button>
-  <button class="btn" id="expBvh" title="Selected clip, or the whole timeline if none is selected">.BVH</button>
-  <button class="btn" id="expJson">.JSON</button>
+  <button class="btn ok xs" id="expGlb">.GLB</button>
+  <button class="btn xs" id="expGltf">.glTF</button>
+  <button class="btn xs" id="expFbx">.FBX</button>
+  <button class="btn xs" id="expBvh" title="Selected clip, or the whole timeline if none is selected">.BVH</button>
+  <button class="btn xs" id="expJson">.JSON</button>
   <input type="file" id="fileModel" accept=".glb,.gltf,.fbx,.bvh,.png,.jpg,.jpeg,.bin" multiple hidden>
+  <input type="file" id="fileChar" accept=".glb,.gltf,.fbx,.bvh,.png,.jpg,.jpeg,.bin" multiple hidden>
   <input type="file" id="fileAnim" accept=".glb,.gltf,.fbx,.bvh" multiple hidden>
   <input type="file" id="fileObject" accept=".glb,.gltf,.fbx" multiple hidden>
   <input type="file" id="fileDat" accept=".dat,.txt" hidden>
   <input type="file" id="fileBase" accept=".glb" hidden>
+  <input type="file" id="fileProj" accept=".json,.mbproj" hidden>
+  <input type="file" id="fileMatcap" accept=".png,.jpg,.jpeg,.webp" hidden>
+  <input type="file" id="fileCurve" accept=".json" hidden>
 </header>
 
 <div class="flex flex-1 min-h-0">
   <aside class="side w-64 border-r shrink-0 overflow-y-auto">
     <section>
+      <h2>Characters <span id="charCount" class="badge">1</span></h2>
+      <div id="charList" class="space-y-1 mb-1.5"></div>
+      <div class="grid grid-cols-2 gap-1">
+        <button class="btn xs" id="btnDupDemoChar" title="Add another Demo Rig character">+ Demo Char</button>
+        <button class="btn xs" id="btnCharFile" title="Load a GLB/FBX/BVH as a new character">+ File Char</button>
+      </div>
+      <div id="charOffsetBox" class="hidden grid grid-cols-3 gap-1 mt-1.5">
+        <label class="mini">X<input type="number" id="charPosX" step="0.2" value="0"></label>
+        <label class="mini">Z<input type="number" id="charPosZ" step="0.2" value="0"></label>
+        <label class="mini">Yaw°<input type="number" id="charYaw" step="15" value="0"></label>
+      </div>
+    </section>
+    <section>
       <h2>Clip library <span id="clipCount" class="dim"></span></h2>
+      <div class="legend" title="Fixed source color legend">
+        <span class="src builtin">Built-in</span>
+        <span class="src original">Original</span>
+        <span class="src imported">Import</span>
+        <span class="src clone">Clone</span>
+        <span class="src baked">Baked</span>
+        <span class="src pose">Pose</span>
+        <span class="src path">Path</span>
+      </div>
       <div id="clipList" class="space-y-1.5"></div>
       <button class="btn w-full mt-2" id="btnBuiltins" title="Bring back deleted Walk, Run and Wave">Restore built-in cycles</button>
     </section>
@@ -47,9 +200,26 @@
       <input type="range" id="scaleSlider" min="-2" max="2" step="0.01" value="0" class="w-full">
     </section>
     <section>
-      <h2>Viewport</h2>
+      <h2>Viewport &amp; shading</h2>
       <div class="grid grid-cols-3 gap-1 mb-1.5"><button class="btn" data-disp="line">Line</button><button class="btn on" data-disp="octa">Octa</button><button class="btn" data-disp="skin">Skin</button></div>
       <div class="grid grid-cols-3 gap-1 mb-1.5"><button class="btn on" id="tgSkel">Skeleton</button><button class="btn on" id="tgGrid">Grid</button><button class="btn on" id="tgMesh">Mesh</button></div>
+      <div class="grid grid-cols-2 gap-1 mb-1.5">
+        <button class="btn xs" id="tgPartPath" title="Show 3D animation arc/path for the selected bone">Part path</button>
+        <button class="btn xs" id="tgPathViz" title="Show Bezier locomotion paths in 3D">Bezier paths</button>
+      </div>
+      <details class="mt-1 mb-1.5">
+        <summary class="text-[10.5px] font-semibold cursor-pointer">Clay / Matcap preview <span id="mcBadge" class="badge">Orig</span></summary>
+        <div id="matcapGrid" class="mc-grid mt-1.5"></div>
+        <button class="btn xs w-full mt-1.5" id="btnLoadMatcap">Load custom matcap image…</button>
+        <p class="note">Preview only — exports automatically restore original materials.</p>
+      </details>
+      <details class="mt-1 mb-1.5">
+        <summary class="text-[10.5px] font-semibold cursor-pointer">Hide tail (visual only)</summary>
+        <label class="mini mt-1">Tail root bone<select id="tailHideRoot"></select></label>
+        <div class="flex justify-between text-[10px] dim mt-1"><span>Tail visibility (feather)</span><span id="tailVisVal">1.00</span></div>
+        <input type="range" id="tailVisSlider" min="0" max="1" step="0.01" value="1" class="w-full">
+        <p class="note">0 = hidden (hard), 1 = shown. Dithered shader discard only; never alters geometry or export.</p>
+      </details>
       <button class="btn w-full" id="btnSkinBase" disabled title="Needs default.glb next to this file">Skin base mesh</button>
       <button class="link mt-1" id="btnPickBase">Choose default.glb…</button>
     </section>
@@ -57,21 +227,24 @@
 
   <main class="flex-1 flex flex-col min-w-0">
     <div id="viewport" class="relative flex-1 min-h-0">
-      <div class="absolute top-2 left-2 flex gap-1 z-10 text-[10px]"><span class="badge" id="statModel">—</span><span class="badge" id="statTime">0.00s</span></div>
+      <div class="absolute top-2 left-2 flex gap-1 z-10 text-[10px] flex-wrap"><span class="badge" id="statModel">—</span><span class="badge" id="statTime">0.00s</span><span class="badge clone hidden" id="statAutoKey">AUTO-KEY</span><span class="badge path hidden" id="statPathMode">PLOT PATH</span></div>
       <div id="soloBadge" class="hidden absolute top-2 right-2 z-10 badge solo">Previewing <b id="soloName"></b> <button id="btnExitSolo">return to timeline ✕</button></div>
+      <div id="penBanner" class="hidden"><span>✎ Draw pose curve for <b id="penGrpName">group</b></span><button class="btn xs primary" id="btnPenApply">Bake key</button><button class="btn xs" id="btnPenCancel">Cancel</button></div>
+      <canvas id="penCanvas" class="hidden"></canvas>
+      <div id="vpHint">Free orbit · Right-click strip to edit copy · Dbl-click bone/floor</div>
       <div id="toast" class="hidden"></div>
-      <div id="drop" class="hidden"><div><b>Drop GLB, glTF, FBX, BVH or Papagayo .dat</b><br><span>On the demo rig a model file replaces it; after that, files add animation only.</span></div></div>
+      <div id="drop" class="hidden"><div><b>Drop GLB, glTF, FBX, BVH, .mbproj.json or Papagayo .dat</b><br><span>On the demo rig a model file replaces it; use + Character to add side-by-side.</span></div></div>
     </div>
     <div id="splitter" title="Drag to resize the timeline"></div>
     <div id="dock" class="flex flex-col shrink-0">
-      <div class="flex items-center gap-1.5 px-2 py-1.5 bar border-b flex-wrap">
+      <div class="flex items-center gap-1.5 px-2 py-1 bar border-b flex-wrap">
         <button class="btn primary w-9" id="btnPlay" title="Play / pause (Space)">❚❚</button>
         <button class="btn w-9" id="btnStop" title="Stop">■</button>
         <span class="text-[11px] mono w-12 text-right" id="timeNow">0.00s</span>
         <input type="range" id="scrub" min="0" max="1" step="0.0005" value="0" class="flex-1" style="min-width:90px">
         <span class="text-[11px] mono dim w-12" id="timeDur">0.00s</span>
         <span class="badge" id="frameNow">f0</span>
-        <button class="btn on" id="tgLoop" title="Loop timeline playback">Loop</button>
+        <button class="btn on xs" id="tgLoop" title="Loop timeline playback">Loop</button>
         <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
         <label class="mini">Start<input type="number" id="tlStart" step="0.1" min="0"></label>
         <label class="mini">End<input type="number" id="tlEnd" step="0.1" min="0.1"></label>
@@ -82,7 +255,9 @@
         <span class="flex-1"></span>
         <button class="btn xs" id="tgHeight" title="Unlock manual timeline height">↕ Height: locked</button>
         <span id="heightBtns" class="hidden flex gap-1"><button class="btn xs" id="btnTaller" title="Make the timeline taller">▲ Taller</button><button class="btn xs" id="btnShorter" title="Make the timeline shorter">▼ Shorter</button></span>
-        <span id="tlTools" class="flex gap-1 items-center">
+        <span id="tlTools" class="flex gap-1 items-center flex-wrap">
+          <button class="btn xs ai" id="btnAddPathLayer" title="Add an intelligent Bezier Motion Path Layer (mixes Walk/Run/Idle along a path)">+ Path Layer</button>
+          <button class="btn xs" id="btnEditCopy" title="Create a live clone copy of the selected strip's clip">Edit Copy</button>
           <button class="btn xs" id="btnSplit" title="Split selected strip at playhead (X)">Split</button>
           <button class="btn xs" id="btnDup">Duplicate</button>
           <button class="btn xs" id="btnDelStrip" title="Delete key">Delete</button>
@@ -90,18 +265,27 @@
           <button class="btn xs on" id="tgSnap">Snap</button>
           <button class="btn xs" id="btnZoomOut">−</button><button class="btn xs" id="btnZoomIn">+</button>
           <button class="btn xs" id="btnUndo" title="Ctrl+Z">Undo</button>
+          <button class="btn xs" id="btnRedo" title="Ctrl+Y">Redo</button>
           <button class="btn xs" id="btnClearTl" title="Remove every layer from the timeline">Clear timeline</button>
           <button class="btn xs primary" id="btnBake">Bake to new clip</button>
         </span>
-        <span id="keyTools" class="hidden flex gap-1 items-center">
+        <span id="keyTools" class="hidden flex gap-1 items-center flex-wrap">
           <span id="keyTitle" class="text-[11px] dim"></span>
-          <input type="text" id="keyFilter" placeholder="filter bone / key" class="w-32">
+          <input type="text" id="keyFilter" placeholder="filter bone / key" class="w-28">
+          <button class="btn xs ok" id="btnKeyAdd" title="Add/update keyframe at playhead for selected bone (K)">+ Key</button>
+          <button class="btn xs" id="tgAutoKey" title="Auto-insert keyframes when posing with Gizmo/IK/Pen">Auto-key</button>
           <button class="btn xs" id="btnKeyClone" title="Copy selected keys to the red playhead">Clone to playhead</button>
           <button class="btn xs" id="btnKeyDel">Delete keys</button>
           <button class="btn xs" id="btnKeySimplify">Simplify</button>
           <button class="btn xs" id="btnKeyUndo">Undo</button>
+          <button class="btn xs" id="btnKeyRedo">Redo</button>
           <button class="btn xs" id="btnKeyZoomOut" title="Zoom keys out">−</button><button class="btn xs" id="btnKeyZoomIn" title="Zoom keys in">+</button>
         </span>
+      </div>
+      <div id="keyValBar" class="hidden">
+        <span class="dim" id="keyValLabel">Select a keyframe to inspect/edit values (drag horizontally to move in time; dbl-click lane to add key)</span>
+        <span id="keyValInputs" class="flex items-center gap-1 hidden"></span>
+        <button class="btn xs ok hidden" id="btnKeyValSet">Set</button>
       </div>
       <div id="dockBody">
         <div id="tlScroll" class="overflow-auto"><div id="tlLanes" class="relative"></div></div>
@@ -113,10 +297,146 @@
   </main>
 
   <aside class="side w-72 border-l shrink-0 flex flex-col">
-    <div class="flex border-b shrink-0"><button class="tab flex-1 on" data-tab="mix">Mixer</button><button class="tab flex-1" data-tab="ctl">Controls</button><button class="tab flex-1" data-tab="rig">Retarget</button><button class="tab flex-1" data-tab="face">Face</button><button class="tab flex-1" data-tab="todo">To-do</button></div>
+    <div class="flex border-b shrink-0">
+      <button class="tab flex-1 on" data-tab="mix">Mixer</button>
+      <button class="tab flex-1" data-tab="ai">AI Path</button>
+      <button class="tab flex-1" data-tab="ctl">Controls</button>
+      <button class="tab flex-1" data-tab="rig">Retarget</button>
+      <button class="tab flex-1" data-tab="face">Face</button>
+    </div>
     <div class="overflow-y-auto flex-1">
-      <div data-panel="mix"><div id="inspector"></div><section><h2>Objects</h2><div id="objList"></div></section></div>
+      <div data-panel="mix">
+        <div id="inspector"></div>
+        <section>
+          <h2>Part groups &amp; chains</h2>
+          <div id="groupList" class="space-y-1 mb-1.5"></div>
+          <div class="flex gap-1">
+            <input type="text" id="grpName" placeholder="Group name" class="flex-1 min-w-0 text-[10px]">
+            <button class="btn xs primary" id="btnGrpFromSel" title="Create group from selected bone + descendants">+ Subtree</button>
+            <button class="btn xs" id="btnGrpAddBone" title="Add selected bone to active group">+ Bone</button>
+          </div>
+        </section>
+        <section><h2>Objects</h2><div id="objList"></div></section>
+      </div>
+
+      <!-- Intelligent Bezier Motion Path Layer & Semi-AI Gait Choreographer -->
+      <div data-panel="ai" class="hidden">
+        <section>
+          <h2>AI Path Choreographer <span class="badge path">Offline</span></h2>
+          <div class="ai-box">
+            <textarea id="aiPrompt" placeholder="Describe motion… e.g. 's-curve walk slowly, sprint in the middle, pause 1.2s and wave'"></textarea>
+            <div class="flex gap-1 mt-1.5">
+              <button class="btn ai flex-1" id="btnAIRun">✦ Generate Path Layer</button>
+              <button class="btn xs" id="btnAIUpdate" title="Apply prompt to selected Path Layer">Update</button>
+            </div>
+            <div class="pill-row mt-1.5">
+              <button class="btn xs" data-aipreset="walk_run_stop">Walk→Run→Stop</button>
+              <button class="btn xs" data-aipreset="scurve">S-Curve</button>
+              <button class="btn xs" data-aipreset="fig8">Figure-8</button>
+              <button class="btn xs" data-aipreset="patrol">Turn &amp; Wave</button>
+              <button class="btn xs" data-aipreset="circle">Circle Loop</button>
+            </div>
+            <div id="aiReport" class="ai-report">Ready. 100% offline kinematic planner analyzes curve curvature, stride speed, acceleration ramps, and auto-mixes Walk/Run/Idle clips.</div>
+          </div>
+        </section>
+        <section>
+          <h2>Active Path Layer <span id="pathLayerBadge" class="badge">None</span></h2>
+          <div class="grid grid-cols-2 gap-1 mb-1.5">
+            <button class="btn xs primary" id="btnNewPath">+ New Path Layer</button>
+            <button class="btn xs" id="tgPlotPath">Plot waypoints: off</button>
+            <button class="btn xs" id="btnPathUndoPt">− Last point</button>
+            <button class="btn xs" id="btnPathClearPts">Clear points</button>
+          </div>
+          <div id="pathEditor" class="space-y-1.5">
+            <div class="grid grid-cols-2 gap-1">
+              <label class="mini">Walk clip<select id="pathWalkClip"></select></label>
+              <label class="mini">Run clip<select id="pathRunClip"></select></label>
+              <label class="mini">Idle / stop<select id="pathIdleClip"></select></label>
+              <label class="mini">Gesture / wave<select id="pathActClip"></select></label>
+            </div>
+            <div class="grid grid-cols-3 gap-1">
+              <label class="mini">Duration s<input type="number" id="pathDur" min="0.5" max="60" step="0.5" value="8"></label>
+              <label class="mini">Top speed<input type="number" id="pathSpeed" min="0.2" max="6" step="0.1" value="2.2"></label>
+              <label class="mini">Turn brake<input type="number" id="pathBrake" min="0" max="1" step="0.05" value="0.55"></label>
+            </div>
+            <div class="grid grid-cols-2 gap-1">
+              <label class="mini">Curve lean<input type="range" id="pathLean" min="0" max="1.5" step="0.05" value="0.7"></label>
+              <label class="mini">Look-ahead<input type="range" id="pathLook" min="0" max="1.5" step="0.05" value="0.8"></label>
+            </div>
+            <label class="chk"><input type="checkbox" id="pathFootLock" checked> Auto foot-lock on stance</label>
+            <label class="chk"><input type="checkbox" id="pathLoop"> Closed loop path</label>
+            <label class="chk"><input type="checkbox" id="pathAutoGait" checked> Auto-mix Walk/Run by speed &amp; curvature</label>
+            <div class="legend">
+              <span class="badge"><i class="gait-dot" style="background:#64748b"></i>Idle</span>
+              <span class="badge"><i class="gait-dot" style="background:#2dd4bf"></i>Walk</span>
+              <span class="badge"><i class="gait-dot" style="background:#f59e0b"></i>Run</span>
+              <span class="badge"><i class="gait-dot" style="background:#fb7185"></i>Brake</span>
+              <span class="badge"><i class="gait-dot" style="background:#a78bfa"></i>Gesture</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1">
+              <button class="btn xs ok" id="btnBakePath">Bake path → clip</button>
+              <button class="btn xs" id="btnDelPathLayer">Delete path layer</button>
+            </div>
+            <div class="grid grid-cols-2 gap-1">
+              <button class="btn xs" id="btnSaveCurve">Save curve JSON</button>
+              <button class="btn xs" id="btnLoadCurve">Load curve JSON</button>
+            </div>
+          </div>
+          <p class="note mt-1.5">Drag cyan waypoint spheres on the floor to reshape the path. Enable “Plot waypoints” and click the floor to add points. The planner computes arc-length distance so feet stay synced across Walk↔Run mixes.</p>
+        </section>
+      </div>
+
       <div data-panel="ctl" class="hidden">
+        <section>
+          <h2>Gizmo &amp; bone posing <span id="gizmoState" class="badge">Off</span></h2>
+          <div class="grid grid-cols-2 gap-1 mb-1.5">
+            <button class="btn xs" id="tgGizmo">Gizmo: off</button>
+            <button class="btn xs" id="btnGizmoSpace">Space: Local</button>
+            <button class="btn xs on" data-gmode="rotate">Rotate</button>
+            <button class="btn xs" data-gmode="translate">Translate</button>
+          </div>
+          <div class="flex items-center gap-2 text-[10px] mb-1">
+            <span class="dim">Axes:</span>
+            <label class="chk"><input type="checkbox" id="gzX" checked> X</label>
+            <label class="chk"><input type="checkbox" id="gzY" checked> Y</label>
+            <label class="chk"><input type="checkbox" id="gzZ" checked> Z</label>
+            <label class="chk"><input type="checkbox" id="gzLimit"> Limit ±°</label>
+            <input type="number" id="gzLimitDeg" value="75" min="5" max="180" step="5" class="w-12 text-[10px]">
+          </div>
+          <p class="note">Select a bone in the viewport, then drag a gizmo ring/arrow. Orbit pauses automatically while dragging. Use Auto-key or + Key to record.</p>
+        </section>
+        <section>
+          <h2>IK controllers &amp; handle style</h2>
+          <div class="grid grid-cols-2 gap-1 mb-1.5">
+            <button class="btn xs" id="tgIK">Controllers: off</button>
+            <button class="btn xs" id="tgHandleStyle" title="Toggle between Floating shapes and Side-Offset Ball handles">Style: Floating</button>
+          </div>
+          <div id="ikList"></div>
+          <div class="grid grid-cols-2 gap-1 mt-1.5">
+            <button class="btn xs" id="btnUnpin">Release all pins</button>
+            <button class="btn xs ok" id="btnBakeIK" title="Sample and bake all active IK pins + FABRIK into a new clip">Bake IK → clip</button>
+          </div>
+          <p class="note">Drag a handle to pose and pin (Shift = depth). Double-click to release. FABRIK solves chains of 3+ bones.</p>
+        </section>
+        <section>
+          <h2>Bezier spine · Pose pen · Tail bake</h2>
+          <div class="grid grid-cols-2 gap-1 mb-1.5">
+            <button class="btn xs" id="tgBezierSpine">Bezier spine: off</button>
+            <button class="btn xs ok" id="btnApplySpine" disabled>Apply spine</button>
+            <button class="btn xs" id="tgPosePen">Pose pen: off</button>
+            <button class="btn xs" id="btnClearPen" disabled>Reset stroke</button>
+          </div>
+          <details class="mt-1">
+            <summary class="text-[10.5px] font-semibold cursor-pointer">Tail / chain follow-through bake</summary>
+            <label class="mini mt-1">Root bone<select id="tailBakeRoot"></select></label>
+            <div class="grid grid-cols-3 gap-1 mt-1">
+              <label class="mini">Stiff<input type="number" id="tailStiff" value="18" min="1" max="80" step="1"></label>
+              <label class="mini">Damp<input type="number" id="tailDamp" value="6" min="0.5" max="30" step="0.5"></label>
+              <label class="mini">Delay<input type="number" id="tailDelay" value="0.06" min="0" max="0.4" step="0.01"></label>
+            </div>
+            <button class="btn xs primary w-full mt-1.5" id="btnBakeTail">Bake follow-through layer</button>
+          </details>
+        </section>
         <section>
           <h2>Finger pose library</h2>
           <div class="grid grid-cols-3 gap-1 mb-1.5"><button class="btn xs" data-side="Left">Left</button><button class="btn xs on" data-side="Both">Both</button><button class="btn xs" data-side="Right">Right</button></div>
@@ -126,20 +446,13 @@
           <div class="flex gap-1 mt-1"><button class="btn xs primary flex-1" id="btnHandLayer">Add to timeline</button><button class="btn xs" id="btnHandClear">Clear preview</button></div>
         </section>
         <section>
-          <h2>IK controllers</h2>
-          <button class="btn w-full mb-1.5" id="tgIK">Controllers: off</button>
-          <div id="ikList"></div>
-          <button class="btn xs w-full mt-1.5" id="btnUnpin">Release all pins</button>
-          <p class="note">Drag a floating shape to pose and pin it (Shift moves it in depth). Double-click releases it. Pins hold while the animation plays; use “Bake to new clip” to keep the result.</p>
-        </section>
-        <section>
-          <h2>IK locomotion</h2>
+          <h2>IK locomotion (live preview)</h2>
           <button class="btn w-full mb-1.5" id="tgLoco">Locomotion: off</button>
           <label class="mini">Gait clip<select id="locoClip"></select></label>
           <div class="flex items-center gap-2 mt-1.5"><span class="text-[11px] dim">Pace</span><input type="range" id="locoSpeed" min="0.3" max="2" step="0.05" value="1" class="flex-1"></div>
           <div id="locoPad" class="pad mt-1.5"><span></span><button class="btn" data-pad="fwd" title="Forward (W)">▲</button><span></span><button class="btn" data-pad="left" title="Turn left (A)">◀</button><button class="btn" id="locoStop" title="Stop">■</button><button class="btn" data-pad="right" title="Turn right (D)">▶</button><span></span><button class="btn" data-pad="back" title="Back (S)">▼</button><button class="btn xs" id="locoHome" title="Return to the centre">⌂</button></div>
           <label class="chk mt-1.5"><input type="checkbox" id="locoFollow" checked> Camera follows</label>
-          <p class="note">Double-click the floor to walk there. Feet are locked to the ground while planted. Locomotion is a preview and is not written into exports.</p>
+          <p class="note">Double-click the floor to walk there. For permanent path-based motion with Walk/Run mixing, use the <b>AI Path</b> tab.</p>
         </section>
       </div>
       <div data-panel="rig" class="hidden">
@@ -181,24 +494,24 @@
           <canvas id="blPreview" width="260" height="36" class="w-full mt-1.5"></canvas>
           <button class="btn primary w-full mt-1" id="btnBlink">Create blink layer</button>
         </section>
-      </div>
-      <div data-panel="todo" class="hidden">
-        <section><h2>To-do list (not built yet)</h2>
+        <section>
+          <h2>Shortcuts</h2>
           <ul class="todo">
-            <li>Manual keyframe assignment: add keys, pose bones by hand, auto-key</li>
-            <li>Clip editing tools (curve / graph editor, per-key value editing, easing)</li>
-            <li>Object animation tools of their own (objects currently follow their parent bone)</li>
-            <li>Spine spline with Bézier control handles</li>
-            <li>Automatic foot locking inside retargeted clips (locomotion already locks feet)</li>
-            <li>Save and reopen a project file (timeline, maps, clips)</li>
-            <li>Audio track and waveform for lip sync</li>
+            <li>Space: play / pause</li>
+            <li>K: insert keyframe at playhead</li>
+            <li>X: split strip at playhead</li>
+            <li>Delete: remove strip or keys</li>
+            <li>Ctrl+Z / Ctrl+Y: undo / redo</li>
+            <li>W A S D: drive locomotion</li>
+            <li>Shift + wheel: scroll keys sideways</li>
+            <li>Left / Right: step one frame</li>
           </ul>
         </section>
-        <section><h2>Shortcuts</h2><ul class="todo"><li>Space: play / pause</li><li>X: split strip</li><li>Delete: remove strip or keys</li><li>W A S D: drive locomotion</li><li>Shift + wheel: scroll keys sideways</li><li>Ctrl+Z: undo timeline and key edits</li><li>Left / Right: step one frame</li></ul></section>
       </div>
     </div>
   </aside>
 </div>
+<div id="ctxMenu" class="hidden"></div>
 
 <script>/* three.min.js */
 /**
@@ -11498,7 +11811,16 @@ const S = {
   objects: [],
   display: 'octa', showSkel: true, showGrid: true, showMesh: true,
   orient: { quarter: 0, scale: 1, floor: true },
-  spine: { start: '', end: '', ik: true }
+  spine: { start: '', end: '', ik: true },
+  characters: [], activeChar: 0,
+  groups: [], activeGroup: null,
+  autoKey: false, matcap: 'orig',
+  tailHide: { root: '', vis: 1 },
+  gizmo: { on: false, mode: 'rotate', space: 'local', axes: { x: true, y: true, z: true }, limit: false, limitDeg: 75 },
+  handleStyle: 'floating',
+  partPath: { on: false, node: null },
+  showPathViz: true,
+  redo: []
 };
 
 /* ---------- canonical humanoid slots ---------- */
@@ -12405,8 +12727,9 @@ function withExportState(fn) {
   S.wrapper.traverse(o => {
     if (!o.isMesh) return;
     const names = o.morphTargetInfluences ? morphNames(o) : null;
+    const cleanMat = o.userData._origMat || o.material;
     swapped.push([o, o.material, o.userData.targetNames, o.visible]);
-    o.material = Array.isArray(o.material) ? o.material.map(exportMaterial) : exportMaterial(o.material);
+    o.material = Array.isArray(cleanMat) ? cleanMat.map(exportMaterial) : exportMaterial(cleanMat);
     if (names) o.userData.targetNames = names;
     o.visible = true;
   });
@@ -12880,18 +13203,19 @@ function bakeTimeline(name) {
   return newClip(name, 'baked', Array.from(channels.values()), end - start);
 }
 
-/* ---------- undo ---------- */
+/* ---------- undo / redo (1E shared stack) ---------- */
 const history = [];
 function snapshot() {
-  history.push({ layers: S.layers.map(l => Object.assign({}, l, { strips: l.strips.map(s => Object.assign({}, s)) })),
-    clips: S.clips.map(c => Object.assign({}, c, { channels: c.channels.map(ch => Object.assign({}, ch, { times: ch.times.slice(), values: ch.values.slice() })) })),
-    end: S.tl.end });
-  if (history.length > 30) history.shift();
+  history.push(captureStateObj());
+  if (history.length > 40) history.shift();
+  if (S.redo) S.redo.length = 0;
 }
 function undo() {
   const h = history.pop(); if (!h) return toast('Nothing to undo', 'warn');
-  S.layers = h.layers; S.clips = h.clips; S.tl.end = h.end; S.selStrip = null; S.solo = null;
-  refreshAll(); toast('Undone');
+  if (!S.redo) S.redo = [];
+  S.redo.push(captureStateObj());
+  restoreStateObj(h);
+  toast('Undone');
 }
 
 function fitEnd() {
@@ -12946,11 +13270,20 @@ function renderTimeline() {
   const range = `<i class="range" style="left:${S.tl.start * px}px;width:${(S.tl.end - S.tl.start) * px}px"></i>`;
   let html = `<div class="row ruler"><div class="head"><button class="btn xs" data-tl="addLayer">+ Layer</button></div><div class="lane" id="ruler">${range}${ruler}</div></div>`;
   S.layers.slice().reverse().forEach(l => {
+    if (l.type === 'path' && l.pathData) {
+      const pd = l.pathData, pw = Math.max(40, pd.duration * px);
+      const band = `<div class="path-band ${S.selLayer === l.id ? 'sel' : ''}" data-pathband="${l.id}" style="left:${(pd.start || 0) * px}px;width:${pw}px" title="Bezier Motion Path: ${esc(pd.report || '')}"><canvas data-pathcv="${l.id}"></canvas><div class="plabel"><span class="path-tag">AI Path</span><span>${esc(l.name)}</span><span style="opacity:.75">${pd.points.length} pts · ${pd.duration.toFixed(1)}s</span></div></div>`;
+      html += `<div class="row path-row ${S.selLayer === l.id ? 'sel' : ''}" data-layer="${l.id}"><div class="head">
+        <span class="nm" title="${esc(l.name)}">✦ ${esc(l.name)}</span>
+        <span class="ctl"><button class="tg ${l.mute ? 'on' : ''}" data-lt="mute" title="Mute">M</button><button class="tg ${l.solo ? 'on' : ''}" data-lt="solo" title="Solo">S</button><button class="tg" data-lt="up" title="Move up">▲</button><button class="tg" data-lt="del" title="Delete layer">✕</button></span>
+        </div><div class="lane">${range}${band}</div></div>`;
+      return;
+    }
     const strips = l.strips.map(s => {
       const c = getClip(s.clip); if (!c) return '';
       const w = stripLen(s) * px;
       const marks = s.repeat > 1 ? Array.from({ length: Math.ceil(s.repeat) - 1 }, (_, i) => `<u style="left:${(i + 1) * (s.out - s.in) / s.speed * px}px"></u>`).join('') : '';
-      return `<div class="strip ${c.source} ${S.selStrip === s.id ? 'sel' : ''}" data-strip="${s.id}" style="left:${s.start * px}px;width:${w}px" title="${esc(c.name)}">
+      return `<div class="strip ${c.source} ${S.selStrip === s.id ? 'sel' : ''}" data-strip="${s.id}" data-source="${c.source}" style="left:${s.start * px}px;width:${w}px" title="${esc(c.name)} (${c.source}) — right-click to edit copy">
         <em class="fin" style="width:${s.blendIn * px}px"></em><em class="fout" style="width:${s.blendOut * px}px"></em>${marks}
         <b>${esc(c.name)}</b><span class="grip l" data-grip="l"></span><span class="grip r" data-grip="r"></span></div>`;
     }).join('');
@@ -12961,6 +13294,12 @@ function renderTimeline() {
       </div><div class="lane">${range}${ghost}${strips}</div></div>`;
   });
   host.innerHTML = html + '<div id="playhead"></div>';
+  S.layers.forEach(l => {
+    if (l.type === 'path' && l.pathData) {
+      const cv = host.querySelector(`[data-pathcv="${l.id}"]`);
+      if (cv && typeof drawPathBandCanvas === 'function') drawPathBandCanvas(cv, l.pathData);
+    }
+  });
   $('#tlStart').value = S.tl.start.toFixed(2); $('#tlEnd').value = S.tl.end.toFixed(2);
   updatePlayhead(); updateScrollbars();
 }
@@ -12994,6 +13333,24 @@ function timelinePointer(e) {
     const mu = () => { window.removeEventListener('pointermove', mm); window.removeEventListener('pointerup', mu); if (up) up(); };
     window.addEventListener('pointermove', mm); window.addEventListener('pointerup', mu);
   };
+  const pathEl = e.target.closest('[data-pathband]');
+  if (pathEl) {
+    const l = S.layers.find(x => x.id === pathEl.dataset.pathband);
+    if (!l) return;
+    S.selLayer = l.id; S.selStrip = null;
+    const t0 = timeAt(e), s0 = l.pathData.start || 0;
+    let moved = false;
+    renderTimeline(); renderPathEditor(); syncPathViz();
+    drag(ev => {
+      const dt = timeAt(ev) - t0;
+      if (!moved && Math.abs(dt) * S.tl.px < 3) return;
+      if (!moved) { snapshot(); moved = true; }
+      l.pathData.start = Math.max(0, +(snapT(s0 + dt)).toFixed(3));
+      l._profKey = '';
+      renderTimeline(); applyCurrent();
+    });
+    return;
+  }
   const stripEl = e.target.closest('[data-strip]');
   if (stripEl) {
     const [layer, s] = findStrip(stripEl.dataset.strip);
@@ -13117,8 +13474,43 @@ function keysPointer(e) {
     window.addEventListener('pointermove', set); window.addEventListener('pointerup', up); return;
   }
   const row = Math.floor((my - 20 + KEY.scroll) / KEY.ROW);
+  // Check if clicking directly on an existing keyframe diamond to drag-retime it
+  if (mx >= KEY.LEFT && KEY.rows[row]) {
+    const rw = KEY.rows[row];
+    const hitK = rw.ch.times.findIndex(t => Math.abs(KEY.x(t) - mx) <= 6);
+    if (hitK >= 0) {
+      const id = row + ':' + hitK;
+      if (!e.shiftKey && !KEY.sel.has(id)) KEY.sel.clear();
+      KEY.sel.add(id); drawKeys(); renderKeyValBar();
+      const origT = tAt(mx), snapTimes = new Map();
+      selectedKeys().forEach((ks, ch) => snapTimes.set(ch, ks.map(k => [k, ch.times[k]])));
+      let moved = false;
+      const mv = ev => {
+        const dt = tAt(ev.clientX - r.left) - origT;
+        if (!moved && Math.abs(dt) < 0.004) return;
+        if (!moved) { snapshot(); moved = true; }
+        snapTimes.forEach((pairs, ch) => {
+          pairs.forEach(([k, t0]) => { ch.times[k] = clamp(t0 + dt, 0, Math.max(c.duration, S.tl.end)); });
+        });
+        drawKeys(); renderKeyValBar();
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+        if (moved) {
+          selectedKeys().forEach((_, ch) => {
+            const st = stride(ch.prop);
+            const sorted = ch.times.map((t, i) => [t, ch.values.slice(i*st, i*st+st)]).sort((a,b) => a[0]-b[0]);
+            ch.times = sorted.map(p => p[0]); ch.values = sorted.flatMap(p => p[1]);
+          });
+          delete c.src; KEY.sel.clear(); drawKeys(); applyCurrent(); renderKeyValBar();
+        }
+      };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+      return;
+    }
+  }
   if (!e.shiftKey) KEY.sel.clear();
-  if (mx < KEY.LEFT) { if (KEY.rows[row]) KEY.rows[row].ch.times.forEach((_, k) => KEY.sel.add(row + ':' + k)); drawKeys(); return; }
+  if (mx < KEY.LEFT) { if (KEY.rows[row]) KEY.rows[row].ch.times.forEach((_, k) => KEY.sel.add(row + ':' + k)); drawKeys(); renderKeyValBar(); return; }
   const box = $('#keyBox');
   const move = ev => {
     const x2 = ev.clientX - r.left, y2 = ev.clientY - r.top;
@@ -13133,7 +13525,7 @@ function keysPointer(e) {
       if (y < y0 || y > y1) return;
       rw.ch.times.forEach((t, k) => { const px = KEY.x(t); if (px >= Math.max(x0, KEY.LEFT) && px <= x1) KEY.sel.add(i + ':' + k); });
     });
-    drawKeys();
+    drawKeys(); renderKeyValBar();
   };
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
 }
@@ -13510,15 +13902,26 @@ function handleGeometry(shape, s) {
 function buildHandles() {
   if (CTL.group) overlay.remove(CTL.group);
   CTL.group = new T.Group(); CTL.handles = {};
+  const ballStyle = S.handleStyle === 'ball';
   IK_DEFS.forEach(d => {
-    const geo = handleGeometry(d.shape, d.size);
     const g = new T.Group();
-    const lines = new T.LineSegments(d.shape === 'ring' ? new T.WireframeGeometry(geo) : new T.EdgesGeometry(geo), new T.LineBasicMaterial({ color: d.color, depthTest: false, transparent: true }));
-    const body = new T.Mesh(geo, new T.MeshBasicMaterial({ color: d.color, depthTest: false, transparent: true, opacity: 0.18 }));
-    const hit = new T.Mesh(new T.SphereGeometry(d.shape === 'ring' ? d.size * 1.1 : d.size, 8, 6), new T.MeshBasicMaterial({ visible: false }));
+    let body, lines, hit, leader = null;
+    if (ballStyle) {
+      const geo = new T.SphereGeometry(0.036, 16, 12);
+      body = new T.Mesh(geo, new T.MeshBasicMaterial({ color: d.color, depthTest: false, transparent: true, opacity: 0.85 }));
+      lines = new T.Mesh(new T.RingGeometry(0.044, 0.05, 24), new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide, transparent: true, opacity: 0.45, depthTest: false }));
+      hit = new T.Mesh(new T.SphereGeometry(0.075, 8, 6), new T.MeshBasicMaterial({ visible: false }));
+      leader = new T.Line(new T.BufferGeometry().setFromPoints([V(0,0,0), V(0,0,0)]), new T.LineBasicMaterial({ color: d.color, transparent: true, opacity: 0.72, depthTest: false }));
+      leader.frustumCulled = false; CTL.group.add(leader);
+    } else {
+      const geo = handleGeometry(d.shape, d.size);
+      lines = new T.LineSegments(d.shape === 'ring' ? new T.WireframeGeometry(geo) : new T.EdgesGeometry(geo), new T.LineBasicMaterial({ color: d.color, depthTest: false, transparent: true }));
+      body = new T.Mesh(geo, new T.MeshBasicMaterial({ color: d.color, depthTest: false, transparent: true, opacity: 0.18 }));
+      hit = new T.Mesh(new T.SphereGeometry(d.shape === 'ring' ? d.size * 1.1 : d.size, 8, 6), new T.MeshBasicMaterial({ visible: false }));
+    }
     hit.userData.ik = d.id;
     g.add(body, lines, hit); g.renderOrder = 10;
-    CTL.group.add(g); CTL.handles[d.id] = { g, body, hit, d };
+    CTL.group.add(g); CTL.handles[d.id] = { g, body, hit, d, leader };
   });
   CTL.line = new T.Line(new T.BufferGeometry().setFromPoints([V(0, 0, 0), V(0, 0, 0)]), new T.LineBasicMaterial({ color: 0xef476f, transparent: true, opacity: 0.6, depthTest: false }));
   CTL.line.frustumCulled = false; CTL.group.add(CTL.line);
@@ -13532,10 +13935,23 @@ function updateHandles() {
   S.locoGroup.updateMatrixWorld(true);
   Object.entries(CTL.handles).forEach(([id, h]) => {
     h.g.visible = CTL.ik && ikAvailable(id) && !(CTL.loco.on && id.endsWith('foot'));
-    if (!h.g.visible) return;
-    h.g.position.copy(CTL.pins[id] ? pinWorld(id) : effectorPos(id));
+    if (!h.g.visible) { if (h.leader) h.leader.visible = false; return; }
+    const baseP = CTL.pins[id] ? pinWorld(id) : effectorPos(id);
+    if (S.handleStyle === 'ball' && h.leader) {
+      const sideOff = id.startsWith('l') ? 0.24 * k : id.startsWith('r') ? -0.24 * k : 0.21 * k;
+      const off = V(sideOff, id === 'head' ? 0.1 * k : 0.03 * k, id === 'chest' ? -0.15 * k : 0);
+      h.g.position.copy(baseP).add(off);
+      h.g.quaternion.copy(camera.quaternion);
+      h.leader.visible = true;
+      h.leader.geometry.setFromPoints([baseP, h.g.position]);
+      h.body.material.opacity = CTL.pins[id] ? 0.98 : 0.78;
+    } else {
+      h.g.position.copy(baseP);
+      h.g.quaternion.identity();
+      if (h.leader) h.leader.visible = false;
+      h.body.material.opacity = CTL.pins[id] ? 0.6 : 0.18;
+    }
     h.g.scale.setScalar(k * (CTL.sel === id ? 1.25 : 1));
-    h.body.material.opacity = CTL.pins[id] ? 0.6 : 0.18;
   });
   CTL.line.visible = CTL.handles.head.g.visible;
   if (CTL.line.visible) CTL.line.geometry.setFromPoints([wP(S.model.rig.map.Head), CTL.handles.head.g.position]);
@@ -13898,6 +14314,1813 @@ function wireControls() {
   wireHandleDrag();
 }
 
+/* ===== MotionBridge Studio v2 Extensions =====
+   Implements Phase 1 (1A-1Q), Multi-character engine (1F), Project save/load (1D),
+   Shared Undo/Redo (1E), Live-Copy Clone editing (1B/1C), Clay/Matcap preview (1G),
+   3D Gizmo with axis locks & limits (1I), Ball handles (1J), FABRIK + IK bake (1K),
+   Part animation paths (1L), Bezier spine (1M), Bezier locomotion path (1N),
+   Pose drawing pen (1O), Tail damped follow-through bake (1P), Tail visual hide (1Q),
+   AND Intelligent Timeline Path Layer + Offline Semi-AI Gait Choreographer (PathAI).
+   All 100% offline, Three.js r128 compatible, non-destructive until baked/applied. */
+
+/* ---------- helper: typed-array <-> base64 for 1D project save ---------- */
+function f32ToB64(arr) {
+  const f = arr instanceof Float32Array ? arr : new Float32Array(arr);
+  const bytes = new Uint8Array(f.buffer);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function b64ToArr(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return Array.from(new Float32Array(bytes.buffer));
+}
+
+/* ---------- 1C: extra source colors & clone badge helpers ---------- */
+function cloneClipData(clip, newName) {
+  const channels = clip.channels.map(ch => ({
+    key: ch.key, node: ch.node, prop: ch.prop, morph: ch.morph,
+    times: ch.times.slice(), values: ch.values.slice()
+  }));
+  return newClip(newName || (clip.name + '_clone'), 'clone', channels, clip.duration, {
+    loop: clip.loop, cloneOf: clip.cloneOf || clip.id
+  });
+}
+
+/* ---------- 1B: live-copy editing per strip (never mutates original) ---------- */
+function editStripAsLiveCopy(stripId) {
+  const [layer, strip] = findStrip(stripId || S.selStrip);
+  if (!layer || !strip) return toast('Select a timeline strip first', 'warn');
+  const orig = getClip(strip.clip);
+  if (!orig) return;
+  snapshot();
+  let target = orig;
+  if (orig.source !== 'clone') {
+    target = cloneClipData(orig, orig.name + '_edit');
+    S.clips.splice(S.clips.indexOf(orig) + 1, 0, target);
+    strip.clip = target.id;
+  }
+  S.selClip = target.id; S.selStrip = strip.id; S.selLayer = layer.id;
+  S.solo = { clipId: target.id, time: clamp(S.tl.time - strip.start, 0, target.duration), paused: true };
+  // open Keyframes dock automatically
+  const kb = $('[data-dock="keys"]'); if (kb) kb.click();
+  refreshAll(); applyCurrent();
+  toast(orig.source === 'clone' ? `Editing clone ${target.name}` : `Created live copy ${target.name} (original untouched)`);
+}
+
+/* ---------- 1A: manual keyframe editor helpers ---------- */
+function ensureEditableClip() {
+  let c = keyClip();
+  if (!c) {
+    if (!S.model || !S.model.rig.bones.length) return null;
+    snapshot();
+    c = newClip('ManualPose_' + (S.clips.filter(x => x.source === 'clone').length + 1), 'clone', [], Math.max(2, S.tl.end));
+    S.clips.push(c); addLayerFor(c, { start: S.tl.start }); S.selClip = c.id;
+    refreshAll();
+    return c;
+  }
+  if (c.source === 'original' || c.source === 'builtin') {
+    snapshot();
+    const copy = cloneClipData(c, c.name + '_edit');
+    S.clips.splice(S.clips.indexOf(c) + 1, 0, copy);
+    // swap only the selected strip if it references this clip
+    const [, st] = findStrip(S.selStrip);
+    if (st && st.clip === c.id) st.clip = copy.id;
+    S.selClip = copy.id;
+    if (S.solo && S.solo.clipId === c.id) S.solo.clipId = copy.id;
+    toast(`Cloned "${c.name}" → "${copy.name}" so original stays intact`);
+    renderClips(); renderTimeline();
+    return copy;
+  }
+  return c;
+}
+
+function upsertKey(clip, node, prop, t, valueArr, morphName) {
+  const key = chKey(node, prop, morphName);
+  let ch = clip.channels.find(x => x.key === key);
+  const st = stride(prop);
+  const val = valueArr.slice(0, st);
+  if (!ch) {
+    ch = { key, node, prop, times: [t], values: val };
+    if (prop === 'morph') ch.morph = morphName;
+    clip.channels.push(ch);
+  } else {
+    const idx = ch.times.findIndex(x => Math.abs(x - t) < 0.45 / S.tl.fps);
+    if (prop === 'quaternion') {
+      // keep quaternion on the same hemisphere as neighbor to prevent 360° flips
+      const refIdx = idx > 0 ? idx - 1 : ch.times.length - 1;
+      if (refIdx >= 0 && refIdx !== idx) {
+        let dot = 0;
+        for (let k = 0; k < 4; k++) dot += val[k] * ch.values[refIdx * 4 + k];
+        if (dot < 0) for (let k = 0; k < 4; k++) val[k] = -val[k];
+      }
+    }
+    if (idx >= 0) {
+      ch.times[idx] = t;
+      for (let k = 0; k < st; k++) ch.values[idx * st + k] = val[k];
+    } else {
+      const pairs = ch.times.map((tm, i) => [tm, ch.values.slice(i * st, i * st + st)]);
+      pairs.push([t, val]);
+      pairs.sort((a, b) => a[0] - b[0]);
+      ch.times = pairs.map(p => p[0]);
+      ch.values = pairs.flatMap(p => p[1]);
+    }
+  }
+  if (t > clip.duration) clip.duration = Math.max(clip.duration, Math.round(t * 100) / 100);
+  delete clip.src;
+}
+
+function addKeyAtPlayhead(targetBone, props, silent) {
+  if (!S.model) return;
+  const bone = targetBone || S.selBone || S.model.rig.map.Hips || S.model.rig.bones[0];
+  if (!bone) return toast('Select a bone first', 'warn');
+  const c = ensureEditableClip();
+  if (!c) return;
+  if (!silent) snapshot();
+  const t = clamp(keyTime(), 0, Math.max(c.duration, S.tl.end));
+  const useProps = props || ['quaternion', ...(bone === S.model.rig.map.Hips ? ['position'] : [])];
+  useProps.forEach(p => {
+    const v = p === 'quaternion' ? bone.quaternion.toArray() : p === 'position' ? bone.position.toArray() : bone.scale.toArray();
+    upsertKey(c, bone, p, t, v);
+  });
+  KEY.sel.clear();
+  drawKeys(); renderClips(); renderKeyValBar();
+  if (!silent) toast(`Keyed ${bone.name} @ ${t.toFixed(2)}s`);
+}
+
+function renderKeyValBar() {
+  const bar = $('#keyValBar'), inp = $('#keyValInputs'), lbl = $('#keyValLabel'), btn = $('#btnKeyValSet');
+  if (!bar) return;
+  const show = !$('#keysPane').classList.contains('hidden');
+  bar.classList.toggle('hidden', !show);
+  if (!show) return;
+  if (KEY.sel.size !== 1) {
+    inp.classList.add('hidden'); btn.classList.add('hidden');
+    lbl.textContent = KEY.sel.size > 1
+      ? `${KEY.sel.size} keys selected — drag horizontally to retime, Delete to remove, or Clone to playhead`
+      : 'Select a keyframe to inspect/edit values · Drag horizontally to retime · Dbl-click lane to add key · K inserts key';
+    return;
+  }
+  const [ri, ki] = Array.from(KEY.sel)[0].split(':').map(Number);
+  const row = KEY.rows[ri];
+  if (!row || row.ch.times[ki] === undefined) { inp.classList.add('hidden'); btn.classList.add('hidden'); return; }
+  const ch = row.ch, st = stride(ch.prop), vals = ch.values.slice(ki * st, ki * st + st);
+  lbl.textContent = `${row.label} @ ${ch.times[ki].toFixed(3)}s`;
+  inp.classList.remove('hidden'); btn.classList.remove('hidden');
+  if (ch.prop === 'quaternion') {
+    const e = new T.Euler().setFromQuaternion(new T.Quaternion().fromArray(vals), 'XYZ');
+    const deg = 180 / Math.PI;
+    inp.innerHTML = ['x','y','z'].map(a => `<label class="flex items-center gap-0.5">${a.toUpperCase()}°<input type="number" step="1" data-kv="${a}" value="${(e[a]*deg).toFixed(1)}"></label>`).join('') +
+      `<label class="flex items-center gap-0.5">t<input type="number" step="0.01" min="0" data-kv="t" value="${ch.times[ki].toFixed(3)}"></label>`;
+  } else {
+    const axes = ch.prop === 'morph' ? ['v'] : ['x','y','z'];
+    inp.innerHTML = axes.map((a, i) => `<label class="flex items-center gap-0.5">${a.toUpperCase()}<input type="number" step="0.01" data-kv="${a}" value="${vals[i].toFixed(3)}"></label>`).join('') +
+      `<label class="flex items-center gap-0.5">t<input type="number" step="0.01" min="0" data-kv="t" value="${ch.times[ki].toFixed(3)}"></label>`;
+  }
+}
+
+function applyKeyValEdit() {
+  if (KEY.sel.size !== 1) return;
+  const [ri, ki] = Array.from(KEY.sel)[0].split(':').map(Number);
+  const row = KEY.rows[ri], c = keyClip();
+  if (!row || !c) return;
+  snapshot();
+  const ch = row.ch, st = stride(ch.prop);
+  const get = a => { const el = $(`[data-kv="${a}"]`); return el ? +el.value : 0; };
+  const nt = clamp(get('t'), 0, Math.max(c.duration, S.tl.end));
+  let val;
+  if (ch.prop === 'quaternion') {
+    const rad = Math.PI / 180;
+    val = new T.Quaternion().setFromEuler(new T.Euler(get('x')*rad, get('y')*rad, get('z')*rad, 'XYZ')).toArray();
+  } else if (ch.prop === 'morph') val = [clamp(get('v'), 0, 1)];
+  else val = [get('x'), get('y'), get('z')];
+  ch.times[ki] = nt;
+  for (let k = 0; k < st; k++) ch.values[ki * st + k] = val[k];
+  // resort channel
+  const pairs = ch.times.map((t, i) => [t, ch.values.slice(i * st, i * st + st)]).sort((a, b) => a[0] - b[0]);
+  ch.times = pairs.map(p => p[0]); ch.values = pairs.flatMap(p => p[1]);
+  delete c.src;
+  drawKeys(); applyCurrent(); renderKeyValBar(); toast('Keyframe updated');
+}
+
+/* ---------- 1E: Redo stack (paired with extended snapshot/undo in timeline.js) ---------- */
+function captureStateObj() {
+  return {
+    layers: S.layers.map(l => {
+      const c = Object.assign({}, l, {
+        mask: l.mask ? new Set(l.mask) : null,
+        strips: l.strips.map(s => Object.assign({}, s)),
+        pathData: l.pathData ? JSON.parse(JSON.stringify(l.pathData)) : undefined
+      });
+      return c;
+    }),
+    clips: S.clips.map(c => Object.assign({}, c, {
+      channels: c.channels.map(ch => Object.assign({}, ch, { times: ch.times.slice(), values: ch.values.slice() }))
+    })),
+    groups: S.groups.map(g => Object.assign({}, g, { bones: g.bones.slice() })),
+    activeGroup: S.activeGroup,
+    end: S.tl.end,
+    tailHide: Object.assign({}, S.tailHide)
+  };
+}
+function restoreStateObj(h) {
+  S.layers = h.layers; S.clips = h.clips; S.tl.end = h.end;
+  if (h.groups) S.groups = h.groups;
+  if (h.activeGroup !== undefined) S.activeGroup = h.activeGroup;
+  if (h.tailHide) S.tailHide = Object.assign({}, h.tailHide);
+  S.selStrip = null; S.solo = null;
+  if (typeof syncPathViz === 'function') syncPathViz();
+  if (typeof applyTailHide === 'function') applyTailHide();
+  refreshAll(); applyCurrent();
+}
+function redo() {
+  if (!S.redo || !S.redo.length) return toast('Nothing to redo', 'warn');
+  history.push(captureStateObj());
+  const h = S.redo.pop();
+  restoreStateObj(h);
+  toast('Redone');
+}
+
+/* ---------- 1G: Clay / Matcap preview (procedural offline + custom image) ---------- */
+const MATCAPS = [
+  { id: 'orig', label: 'Original', bg: 'linear-gradient(135deg,#334155,#0f172a)' },
+  { id: 'clayWarm', label: 'Clay Warm', base: '#c98e75', hi: '#ffe5d6', rim: '#5e3529', spec: 0.25 },
+  { id: 'clayCool', label: 'Clay Cool', base: '#8c9fb8', hi: '#eef4ff', rim: '#2c3a4f', spec: 0.2 },
+  { id: 'pearl', label: 'Pearl', base: '#cfd6e3', hi: '#ffffff', rim: '#6b7a94', spec: 0.7 },
+  { id: 'bronze', label: 'Bronze', base: '#9e6c3f', hi: '#ffe4b5', rim: '#331c0b', spec: 0.85 },
+  { id: 'chrome', label: 'Chrome', base: '#8fa0b5', hi: '#ffffff', rim: '#111827', spec: 1.0 },
+  { id: 'rimBlue', label: 'Rim Blue', base: '#2c3c6b', hi: '#93c5fd', rim: '#22d3ee', spec: 0.55 },
+  { id: 'custom', label: 'Custom', bg: 'linear-gradient(135deg,#22d3ee,#a78bfa)' }
+];
+const matcapCache = {};
+let customMatcapTex = null;
+
+function makeMatcapTexture(def) {
+  if (def.id === 'custom') return customMatcapTex;
+  if (matcapCache[def.id]) return matcapCache[def.id];
+  const sz = 256, cv = document.createElement('canvas'); cv.width = cv.height = sz;
+  const g = cv.getContext('2d'), img = g.createImageData(sz, sz);
+  const hex = s => [parseInt(s.slice(1,3),16), parseInt(s.slice(3,5),16), parseInt(s.slice(5,7),16)];
+  const bC = hex(def.base), hC = hex(def.hi), rC = hex(def.rim);
+  const L = [-0.45, 0.55, 0.7]; const Ll = Math.hypot(...L); L[0]/=Ll; L[1]/=Ll; L[2]/=Ll;
+  for (let y = 0; y < sz; y++) {
+    for (let x = 0; x < sz; x++) {
+      const nx = (x / (sz - 1)) * 2 - 1, ny = 1 - (y / (sz - 1)) * 2;
+      const r2 = nx * nx + ny * ny;
+      const nz = Math.sqrt(Math.max(0, 1 - Math.min(1, r2)));
+      const ndl = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+      const diff = 0.25 + 0.75 * ndl;
+      const Hx = L[0], Hy = L[1], Hz = L[2] + 1, Hl = Math.hypot(Hx, Hy, Hz);
+      const spec = Math.pow(Math.max(0, (nx*Hx + ny*Hy + nz*Hz) / Hl), 24) * def.spec;
+      const fres = Math.pow(1 - nz, 2.6) * 0.65;
+      const i = (y * sz + x) * 4;
+      img.data[i]   = clamp(Math.round(bC[0]*diff + hC[0]*spec + rC[0]*fres), 0, 255);
+      img.data[i+1] = clamp(Math.round(bC[1]*diff + hC[1]*spec + rC[1]*fres), 0, 255);
+      img.data[i+2] = clamp(Math.round(bC[2]*diff + hC[2]*spec + rC[2]*fres), 0, 255);
+      img.data[i+3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const tex = new T.CanvasTexture(cv); tex.encoding = T.sRGBEncoding; tex.needsUpdate = true;
+  return matcapCache[def.id] = tex;
+}
+
+function applyMatcap(id) {
+  if (!S.model) return;
+  if (id === 'custom' && !customMatcapTex) { $('#fileMatcap').click(); return; }
+  S.matcap = id;
+  const def = MATCAPS.find(x => x.id === id) || MATCAPS[0];
+  const tex = id === 'orig' ? null : makeMatcapTexture(def);
+  S.model.meshes.forEach(m => {
+    if (!m.userData._origMat) m.userData._origMat = m.material;
+    if (id === 'orig' || !tex) {
+      m.material = m.userData._origMat;
+    } else {
+      const orig = Array.isArray(m.userData._origMat) ? m.userData._origMat[0] : m.userData._origMat;
+      m.material = new T.MeshMatcapMaterial({
+        matcap: tex,
+        skinning: !!m.isSkinnedMesh,
+        morphTargets: !!(m.morphTargetInfluences && m.morphTargetInfluences.length),
+        morphNormals: !!(m.geometry && m.geometry.morphAttributes && m.geometry.morphAttributes.normal),
+        side: orig && orig.side !== undefined ? orig.side : T.FrontSide
+      });
+    }
+  });
+  applyTailHide();
+  const badge = $('#mcBadge'); if (badge) badge.textContent = def.label;
+  renderMatcapGrid();
+}
+function renderMatcapGrid() {
+  const host = $('#matcapGrid'); if (!host) return;
+  host.innerHTML = MATCAPS.map(m => {
+    const bg = m.bg || `radial-gradient(circle at 32% 28%, ${m.hi}, ${m.base} 58%, ${m.rim})`;
+    return `<button class="mc-btn ${S.matcap === m.id ? 'on' : ''}" data-mc="${m.id}"><span class="mc-swatch" style="background:${bg}"></span>${m.label}</button>`;
+  }).join('');
+}
+
+/* ---------- 1Q: Visual-only Tail Hide with Bayer dithered feather ---------- */
+function applyTailHide() {
+  if (!S.model) return;
+  const rootName = S.tailHide.root, vis = clamp(S.tailHide.vis, 0, 1);
+  const rootBone = rootName ? S.model.rig.bones.find(b => b.name === rootName) : null;
+  const tailSet = new Set();
+  if (rootBone) rootBone.traverse(o => { if (o.isBone) tailSet.add(o); });
+  S.model.meshes.forEach(mesh => {
+    if (!mesh.isSkinnedMesh || !mesh.skeleton) return;
+    // compute per-vertex sum of skin weights belonging to tailSet
+    const geo = mesh.geometry;
+    const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+    if (!si || !sw) return;
+    const boneIdx = new Set();
+    mesh.skeleton.bones.forEach((b, i) => { if (tailSet.has(b)) boneIdx.add(i); });
+    const count = si.count;
+    let attr = geo.attributes.aTailW;
+    if (!attr || attr.count !== count) {
+      attr = new T.BufferAttribute(new Float32Array(count), 1);
+      geo.setAttribute('aTailW', attr);
+    }
+    for (let i = 0; i < count; i++) {
+      let sum = 0;
+      if (boneIdx.size) {
+        if (boneIdx.has(si.getX(i))) sum += sw.getX(i);
+        if (boneIdx.has(si.getY(i))) sum += sw.getY(i);
+        if (boneIdx.has(si.getZ(i))) sum += sw.getZ(i);
+        if (boneIdx.has(si.getW(i))) sum += sw.getW(i);
+      }
+      attr.setX(i, sum);
+    }
+    attr.needsUpdate = true;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    mats.forEach(mat => {
+      if (!mat) return;
+      if (!mat.userData._tailPatched && boneIdx.size > 0 && vis < 0.999) {
+        mat.userData._tailPatched = true;
+        mat.userData._tailUniform = { value: vis };
+        mat.onBeforeCompile = shader => {
+          shader.uniforms.uTailVis = mat.userData._tailUniform;
+          shader.vertexShader = 'attribute float aTailW;\nvarying float vTailW;\n' + shader.vertexShader
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTailW = aTailW;');
+          shader.fragmentShader = 'uniform float uTailVis;\nvarying float vTailW;\n' + shader.fragmentShader
+            .replace('#include <clipping_planes_fragment>',
+              `#include <clipping_planes_fragment>
+              if (vTailW > 0.05 && uTailVis < 0.999) {
+                float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+                float edge = clamp((uTailVis - (1.0 - vTailW)) * 2.0 + 0.5, 0.0, 1.0);
+                if (uTailVis <= 0.005 || dither > uTailVis) discard;
+              }`);
+        };
+        mat.customProgramCacheKey = () => 'mb-tail-hide-v1';
+        mat.needsUpdate = true;
+      }
+      if (mat.userData._tailUniform) mat.userData._tailUniform.value = vis;
+    });
+  });
+}
+
+/* ---------- 1H: Manual Part Grouping & IK Group Assignment ---------- */
+const GRP_COLORS = ['#06d6a0','#4cc9f0','#f77f00','#a78bfa','#f43f5e','#facc15'];
+function createGroupFromSelection() {
+  if (!S.model || !S.selBone) return toast('Select a root bone in the viewport first', 'warn');
+  const rawName = ($('#grpName').value || '').trim() || (S.selBone.name.replace(/^mixamorig:?/, '') + '_grp');
+  const bones = [];
+  S.selBone.traverse(o => { if (o.isBone) bones.push(o.name); });
+  snapshot();
+  const grp = {
+    id: uid('g'), name: rawName, root: S.selBone.name, tip: bones[bones.length - 1],
+    bones, color: GRP_COLORS[S.groups.length % GRP_COLORS.length]
+  };
+  S.groups.push(grp); S.activeGroup = grp.id;
+  $('#grpName').value = '';
+  renderGroups();
+  toast(`Created group "${grp.name}" (${bones.length} bones)`);
+}
+function addBoneToActiveGroup() {
+  if (!S.model || !S.selBone) return toast('Select a bone first', 'warn');
+  const g = S.groups.find(x => x.id === S.activeGroup);
+  if (!g) return createGroupFromSelection();
+  if (!g.bones.includes(S.selBone.name)) {
+    snapshot(); g.bones.push(S.selBone.name); g.tip = S.selBone.name; renderGroups();
+    toast(`Added ${S.selBone.name} to ${g.name}`);
+  }
+}
+function getActiveGroupChain() {
+  if (!S.model) return [];
+  const g = S.groups.find(x => x.id === S.activeGroup);
+  if (g) {
+    const bones = g.bones.map(n => S.model.rig.bones.find(b => b.name === n)).filter(Boolean);
+    if (bones.length >= 2) return bones;
+  }
+  const sp = spineChain(S.model.rig, S.spine);
+  if (sp.length >= 2) return sp;
+  return S.selBone ? [S.selBone] : [];
+}
+function renderGroups() {
+  const host = $('#groupList'); if (!host) return;
+  host.innerHTML = S.groups.map(g => `
+    <div class="grp-card ${S.activeGroup === g.id ? 'active' : ''}" data-grp="${g.id}">
+      <div class="flex items-center gap-1.5">
+        <i style="width:8px;height:8px;border-radius:2px;background:${g.color};display:inline-block"></i>
+        <b class="flex-1 truncate cursor-pointer" data-grp-sel="${g.id}">${esc(g.name)}</b>
+        <span class="dim">${g.bones.length}b</span>
+        <button class="tg" data-grp-mask="${g.id}" title="Mask selected timeline layer to this group">Mask</button>
+        <button class="tg" data-grp-del="${g.id}" title="Delete group">✕</button>
+      </div>
+      <div class="dim text-[9px] truncate mt-0.5">${esc(g.root)} → ${esc(g.tip)}</div>
+    </div>`).join('') || '<p class="note">No groups yet. Click a bone in the viewport and press + Subtree to group limbs, tail, or spine for Bezier/Pen/Mask tools.</p>';
+}
+
+/* ---------- 1K: FABRIK N-bone IK Solver + Bake IK to Action ---------- */
+function solveFABRIK(chain, target, iters = 14) {
+  if (!chain || chain.length < 2) return;
+  const pts = chain.map(b => wP(b));
+  const lens = [];
+  for (let i = 0; i < pts.length - 1; i++) lens.push(pts[i].distanceTo(pts[i + 1]));
+  const totalLen = lens.reduce((a, b) => a + b, 0);
+  const rootPos = pts[0].clone();
+  if (rootPos.distanceTo(target) >= totalLen * 0.999) {
+    const dir = target.clone().sub(rootPos).normalize();
+    for (let i = 1; i < pts.length; i++) pts[i].copy(pts[i - 1]).addScaledVector(dir, lens[i - 1]);
+  } else {
+    for (let it = 0; it < iters; it++) {
+      pts[pts.length - 1].copy(target);
+      for (let i = pts.length - 2; i >= 0; i--) {
+        const d = pts[i].clone().sub(pts[i + 1]).normalize();
+        pts[i].copy(pts[i + 1]).addScaledVector(d, lens[i]);
+      }
+      pts[0].copy(rootPos);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const d = pts[i + 1].clone().sub(pts[i]).normalize();
+        pts[i + 1].copy(pts[i]).addScaledVector(d, lens[i]);
+      }
+      if (pts[pts.length - 1].distanceTo(target) < 1e-4) break;
+    }
+  }
+  for (let i = 0; i < chain.length - 1; i++) {
+    const curDir = wP(chain[i + 1]).sub(wP(chain[i])).normalize();
+    const wantDir = pts[i + 1].clone().sub(pts[i]).normalize();
+    if (curDir.lengthSq() > 1e-6 && wantDir.lengthSq() > 1e-6) {
+      rotateWorld(chain[i], new T.Quaternion().setFromUnitVectors(curDir, wantDir));
+    }
+  }
+}
+
+function bakeIKToClip() {
+  if (!S.model) return;
+  if (!overridesActive() && !S.layers.some(l => l.strips.length)) return toast('Activate an IK pin or timeline strip first', 'warn');
+  snapshot();
+  const c = bakeTimeline('IK_Bake_' + (S.clips.filter(x => x.source === 'baked').length + 1));
+  S.clips.push(c); S.selClip = c.id;
+  addLayerFor(c, { start: S.tl.start });
+  CTL.pins = {};
+  refreshAll(); applyCurrent();
+  toast(`Baked IK & poses into "${c.name}" (pins cleared)`);
+}
+
+/* ---------- 1I: Pure Three.js r128 Interactive 3D Gizmo ---------- */
+const GIZ = { group: null, hit: [], active: null, hovered: null, dragging: false };
+function buildGizmo() {
+  if (GIZ.group) overlay.remove(GIZ.group);
+  GIZ.group = new T.Group(); GIZ.hit = [];
+  const colors = { x: 0xff5470, y: 0x38e589, z: 0x4ea1ff };
+  const makeAxis = (axis, dir) => {
+    const col = colors[axis];
+    // translate arrow
+    const ag = new T.Group(); ag.userData.gzKind = 'translate'; ag.userData.gzAxis = axis;
+    const shaft = new T.Mesh(new T.CylinderGeometry(0.009, 0.009, 0.34, 8), new T.MeshBasicMaterial({ color: col, depthTest: false, transparent: true }));
+    shaft.position.y = 0.17;
+    const cone = new T.Mesh(new T.ConeGeometry(0.032, 0.09, 10), new T.MeshBasicMaterial({ color: col, depthTest: false, transparent: true }));
+    cone.position.y = 0.36;
+    const ahit = new T.Mesh(new T.CylinderGeometry(0.045, 0.045, 0.42, 6), new T.MeshBasicMaterial({ visible: false }));
+    ahit.position.y = 0.21; ahit.userData.gzKind = 'translate'; ahit.userData.gzAxis = axis;
+    ag.add(shaft, cone, ahit);
+    ag.quaternion.setFromUnitVectors(V(0, 1, 0), dir);
+    // rotate ring
+    const rg = new T.Group(); rg.userData.gzKind = 'rotate'; rg.userData.gzAxis = axis;
+    const torus = new T.Mesh(new T.TorusGeometry(0.28, 0.008, 8, 48), new T.MeshBasicMaterial({ color: col, depthTest: false, transparent: true }));
+    const rhit = new T.Mesh(new T.TorusGeometry(0.28, 0.032, 6, 32), new T.MeshBasicMaterial({ visible: false }));
+    rhit.userData.gzKind = 'rotate'; rhit.userData.gzAxis = axis;
+    rg.add(torus, rhit);
+    if (axis === 'x') rg.rotation.y = Math.PI / 2;
+    else if (axis === 'y') rg.rotation.x = Math.PI / 2;
+    GIZ.group.add(ag, rg);
+    GIZ.hit.push(ahit, rhit);
+  };
+  makeAxis('x', V(1, 0, 0));
+  makeAxis('y', V(0, 1, 0));
+  makeAxis('z', V(0, 0, 1));
+  GIZ.group.renderOrder = 20;
+  overlay.add(GIZ.group);
+}
+function updateGizmo() {
+  if (!GIZ.group) return;
+  const vis = S.gizmo.on && !!S.selBone && !!S.model;
+  GIZ.group.visible = vis;
+  if (!vis) return;
+  const p = wP(S.selBone), q = S.gizmo.space === 'local' ? wQ(S.selBone) : new T.Quaternion();
+  GIZ.group.position.copy(p); GIZ.group.quaternion.copy(q);
+  const k = Math.max(0.25, camera.position.distanceTo(p) * 0.28);
+  GIZ.group.scale.setScalar(k);
+  GIZ.group.children.forEach(ch => {
+    const modeOk = ch.userData.gzKind === S.gizmo.mode;
+    const axisOk = S.gizmo.axes[ch.userData.gzAxis];
+    ch.visible = modeOk && axisOk;
+  });
+}
+function wireGizmoDrag() {
+  const vp = $('#viewport'), ray = new T.Raycaster(), ndc = new T.Vector2();
+  const setRay = e => {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
+    ray.setFromCamera(ndc, camera);
+  };
+  vp.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target !== renderer.domElement || !S.gizmo.on || !S.selBone || !S.model) return;
+    setRay(e);
+    const activeHits = GIZ.hit.filter(h => h.parent.visible);
+    const hits = ray.intersectObjects(activeHits);
+    if (!hits.length) return;
+    e.stopPropagation(); e.preventDefault();
+    const axis = hits[0].object.userData.gzAxis, kind = hits[0].object.userData.gzKind;
+    const bone = S.selBone;
+    const axisVec = V(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0);
+    const worldAxis = axisVec.clone().applyQuaternion(S.gizmo.space === 'local' ? wQ(bone) : new T.Quaternion()).normalize();
+    const origin = wP(bone);
+    const x0 = e.clientX, y0 = e.clientY;
+    const q0 = bone.quaternion.clone(), p0 = bone.position.clone();
+    const wq0 = wQ(bone);
+    GIZ.dragging = true; controls.enabled = false;
+    let moved = false;
+    const mv = ev => {
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      if (!moved && Math.hypot(dx, dy) < 2) return;
+      moved = true;
+      if (kind === 'rotate') {
+        const ang = (dx - dy) * 0.012;
+        if (S.gizmo.space === 'local') {
+          const dq = new T.Quaternion().setFromAxisAngle(axisVec, ang);
+          bone.quaternion.copy(q0).multiply(dq);
+        } else {
+          const dq = new T.Quaternion().setFromAxisAngle(worldAxis, ang);
+          const pq = wQ(bone.parent).invert();
+          bone.quaternion.copy(pq.multiply(dq.multiply(wq0)));
+        }
+        if (S.gizmo.limit) {
+          const lim = S.gizmo.limitDeg * Math.PI / 180;
+          const restQ = S.model.rig.rest.get(bone).q;
+          const rel = new T.Euler().setFromQuaternion(restQ.clone().invert().multiply(bone.quaternion), 'XYZ');
+          rel.x = clamp(rel.x, -lim, lim); rel.y = clamp(rel.y, -lim, lim); rel.z = clamp(rel.z, -lim, lim);
+          bone.quaternion.copy(restQ).multiply(new T.Quaternion().setFromEuler(rel));
+        }
+      } else {
+        const dist = camera.position.distanceTo(origin) * 0.0022;
+        const delta = worldAxis.clone().multiplyScalar((dx - dy) * dist);
+        const targetW = origin.clone().add(delta);
+        bone.position.copy(bone.parent.worldToLocal(targetW));
+      }
+      bone.updateMatrixWorld(true);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+      GIZ.dragging = false; controls.enabled = true;
+      if (moved && S.autoKey) addKeyAtPlayhead(bone, [kind === 'rotate' ? 'quaternion' : 'position'], false);
+      else if (moved) {
+        // also pin visually if user isn't auto-keying and asks later
+        renderKeyValBar();
+      }
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  }, true);
+}
+
+/* ---------- 1L: Animation Paths for Selected Body Part ---------- */
+const PART_PATH = { group: null };
+function updatePartPath() {
+  if (!PART_PATH.group) { PART_PATH.group = new T.Group(); overlay.add(PART_PATH.group); }
+  while (PART_PATH.group.children.length) PART_PATH.group.remove(PART_PATH.group.children[0]);
+  const bone = S.partPath.node || S.selBone;
+  if (!S.partPath.on || !S.model || !bone) return;
+  const savedT = S.tl.time, savedSolo = S.solo;
+  const N = 40, pts = [], dots = [];
+  S.solo = null;
+  for (let i = 0; i <= N; i++) {
+    const t = S.tl.start + (i / N) * (S.tl.end - S.tl.start);
+    applyTimeline(t); S.locoGroup.updateMatrixWorld(true);
+    const p = wP(bone); pts.push(p);
+    if (i % 5 === 0) dots.push(p);
+  }
+  S.tl.time = savedT; S.solo = savedSolo; applyCurrent();
+  const geo = new T.BufferGeometry().setFromPoints(pts);
+  PART_PATH.group.add(new T.Line(geo, new T.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.9, depthTest: false })));
+  const dg = new T.SphereGeometry(0.016 * Math.max(0.4, worldHeight() / 1.75), 8, 6);
+  const dm = new T.MeshBasicMaterial({ color: 0xff9f1c, depthTest: false });
+  dots.forEach(p => { const s = new T.Mesh(dg, dm); s.position.copy(p); PART_PATH.group.add(s); });
+}
+
+/* ---------- 1M: Bezier Spine Posing Tool ---------- */
+const BSP = { on: false, pts: [], group: null, handles: [], curveLine: null };
+function toggleBezierSpine(on) {
+  BSP.on = on;
+  $('#tgBezierSpine').classList.toggle('on', on);
+  $('#tgBezierSpine').textContent = on ? 'Bezier spine: ON' : 'Bezier spine: off';
+  $('#btnApplySpine').disabled = !on;
+  if (!BSP.group) { BSP.group = new T.Group(); BSP.group.renderOrder = 15; overlay.add(BSP.group); }
+  while (BSP.group.children.length) BSP.group.remove(BSP.group.children[0]);
+  BSP.handles = []; BSP.pts = [];
+  if (!on || !S.model) return;
+  const chain = getActiveGroupChain();
+  if (chain.length < 2) { BSP.on = false; return toast('Need a spine or group of 2+ bones', 'warn'); }
+  const p0 = wP(chain[0]), p3 = wP(chain[chain.length - 1]);
+  const p1 = p0.clone().lerp(p3, 1/3), p2 = p0.clone().lerp(p3, 2/3);
+  BSP.pts = [p0, p1, p2, p3];
+  BSP.curveLine = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0x06d6a0, depthTest: false }));
+  BSP.group.add(BSP.curveLine);
+  const sg = new T.SphereGeometry(0.032 * Math.max(0.4, worldHeight() / 1.75), 12, 10);
+  BSP.pts.forEach((p, i) => {
+    const col = i === 0 || i === 3 ? 0x06d6a0 : 0xffd166;
+    const m = new T.Mesh(sg, new T.MeshBasicMaterial({ color: col, depthTest: false }));
+    m.position.copy(p); m.userData.bspIdx = i;
+    BSP.group.add(m); BSP.handles.push(m);
+  });
+  updateBezierSpineCurve();
+}
+function updateBezierSpineCurve() {
+  if (!BSP.on || !BSP.curveLine) return;
+  const curve = new T.CubicBezierCurve3(...BSP.pts);
+  BSP.curveLine.geometry.setFromPoints(curve.getPoints(32));
+  const chain = getActiveGroupChain();
+  if (chain.length < 2) return;
+  for (let i = 0; i < chain.length - 1; i++) {
+    const u0 = i / (chain.length - 1), u1 = (i + 1) / (chain.length - 1);
+    const want = curve.getPointAt(u1).sub(curve.getPointAt(u0)).normalize();
+    const cur = wP(chain[i + 1]).sub(wP(chain[i])).normalize();
+    if (cur.lengthSq() > 1e-6 && want.lengthSq() > 1e-6) {
+      rotateWorld(chain[i], new T.Quaternion().setFromUnitVectors(cur, want));
+    }
+  }
+}
+function applyBezierSpineKeys() {
+  const chain = getActiveGroupChain();
+  if (!chain.length) return;
+  const c = ensureEditableClip(); if (!c) return;
+  snapshot();
+  const t = keyTime();
+  chain.forEach(b => upsertKey(c, b, 'quaternion', t, b.quaternion.toArray()));
+  toggleBezierSpine(false);
+  drawKeys(); renderClips();
+  toast(`Applied Bezier spine pose (${chain.length} bones) to "${c.name}" @ ${t.toFixed(2)}s`);
+}
+
+/* ---------- 1O: Pose Drawing Pen ---------- */
+const PEN = { on: false, strokes: [] };
+function togglePosePen(on) {
+  PEN.on = on;
+  const cv = $('#penCanvas'), bn = $('#penBanner');
+  cv.classList.toggle('hidden', !on);
+  bn.classList.toggle('hidden', !on);
+  $('#tgPosePen').classList.toggle('on', on);
+  $('#tgPosePen').textContent = on ? 'Pose pen: ON' : 'Pose pen: off';
+  $('#btnClearPen').disabled = !on;
+  const g = S.groups.find(x => x.id === S.activeGroup);
+  $('#penGrpName').textContent = g ? g.name : 'Spine chain';
+  if (on) {
+    const r = $('#viewport').getBoundingClientRect();
+    cv.width = Math.max(1, Math.round(r.width)); cv.height = Math.max(1, Math.round(r.height));
+    const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, cv.width, cv.height);
+    PEN.strokes = [];
+    controls.enabled = false;
+  } else {
+    controls.enabled = true;
+  }
+}
+function solvePenStroke(screenPts) {
+  const chain = getActiveGroupChain();
+  if (chain.length < 2 || screenPts.length < 2) return;
+  const rootW = wP(chain[0]), normal = camera.getWorldDirection(V(0, 0, 0));
+  const plane = new T.Plane().setFromNormalAndCoplanarPoint(normal, rootW);
+  const r = $('#viewport').getBoundingClientRect();
+  const ray = new T.Raycaster(), ndc = new T.Vector2();
+  const worldPts = screenPts.map(([sx, sy]) => {
+    ndc.set(sx / r.width * 2 - 1, 1 - sy / r.height * 2);
+    ray.setFromCamera(ndc, camera);
+    const out = V(0, 0, 0);
+    return ray.ray.intersectPlane(plane, out) ? out : rootW.clone();
+  });
+  // resample evenly to chain.length points preserving exact bone lengths
+  const lens = [];
+  for (let i = 0; i < chain.length - 1; i++) lens.push(wP(chain[i]).distanceTo(wP(chain[i + 1])));
+  const totalCurveLen = (() => { let s = 0; for (let i = 1; i < worldPts.length; i++) s += worldPts[i].distanceTo(worldPts[i - 1]); return s || 1; })();
+  const sampleAt = f => {
+    const targetD = clamp(f, 0, 1) * totalCurveLen;
+    let acc = 0;
+    for (let i = 1; i < worldPts.length; i++) {
+      const seg = worldPts[i].distanceTo(worldPts[i - 1]);
+      if (acc + seg >= targetD) return worldPts[i - 1].clone().lerp(worldPts[i], seg > 1e-6 ? (targetD - acc) / seg : 0);
+      acc += seg;
+    }
+    return worldPts[worldPts.length - 1].clone();
+  };
+  const targets = chain.map((_, i) => sampleAt(i / (chain.length - 1)));
+  for (let i = 0; i < chain.length - 1; i++) {
+    const cur = wP(chain[i + 1]).sub(wP(chain[i])).normalize();
+    const want = targets[i + 1].clone().sub(targets[i]).normalize();
+    if (cur.lengthSq() > 1e-6 && want.lengthSq() > 1e-6) {
+      rotateWorld(chain[i], new T.Quaternion().setFromUnitVectors(cur, want));
+    }
+  }
+}
+
+/* ---------- 1P: Tail / Secondary Chain Damped Follow-Through Bake ---------- */
+function bakeTailFollowThrough() {
+  if (!S.model) return;
+  const rName = $('#tailBakeRoot').value;
+  const rootBone = S.model.rig.bones.find(b => b.name === rName);
+  if (!rootBone) return toast('Pick a root tail/chain bone first', 'warn');
+  const chain = [];
+  let cur = rootBone;
+  while (cur) {
+    chain.push(cur);
+    cur = cur.children.find(c => c.isBone);
+  }
+  if (chain.length < 2) return toast('Selected bone needs at least 1 child bone', 'warn');
+  const stiff = Math.max(1, +$('#tailStiff').value || 18);
+  const damp = Math.max(0.5, +$('#tailDamp').value || 6);
+  const delay = Math.max(0, +$('#tailDelay').value || 0.06);
+  const { start, end, fps } = S.tl;
+  const dur = Math.max(0.1, end - start), frames = Math.max(2, Math.round(dur * fps));
+  const dt = dur / frames;
+  snapshot();
+  // sample driven positions
+  const states = chain.map(b => ({ pos: wP(b), vel: V(0, 0, 0), restLocal: S.model.rig.rest.get(b).q.clone() }));
+  const chs = chain.map(b => ({ key: chKey(b, 'quaternion'), node: b, prop: 'quaternion', times: [], values: [] }));
+  for (let f = 0; f <= frames; f++) {
+    const t = start + f * dt;
+    applyTimeline(t); S.locoGroup.updateMatrixWorld(true);
+    for (let i = 0; i < chain.length; i++) {
+      const b = chain[i], st = states[i];
+      if (i === 0) { st.pos.copy(wP(b)); }
+      else {
+        const prevT = Math.max(start, t - i * delay);
+        const goal = wP(b);
+        const k = stiff * (1 - Math.min(0.6, i * 0.08));
+        const force = goal.sub(st.pos).multiplyScalar(k);
+        // subtle gravity sag proportional to depth
+        force.y -= 0.08 * i * Math.max(0.2, 1 / (stiff * 0.08));
+        st.vel.addScaledVector(force, dt);
+        st.vel.multiplyScalar(Math.max(0, 1 - damp * dt));
+        st.pos.addScaledVector(st.vel, dt);
+        const pPos = wP(chain[i - 1]);
+        const restLen = pPos.distanceTo(wP(b)) || 0.1;
+        const dir = st.pos.clone().sub(pPos).normalize();
+        const curDir = wP(b).sub(pPos).normalize();
+        if (dir.lengthSq() > 1e-6 && curDir.lengthSq() > 1e-6) {
+          rotateWorld(chain[i - 1], new T.Quaternion().setFromUnitVectors(curDir, dir));
+        }
+        st.pos.copy(pPos).addScaledVector(dir, restLen);
+      }
+      chs[i].times.push(f * dt);
+      chs[i].values.push(...b.quaternion.toArray());
+    }
+  }
+  chs.forEach(c => simplify(c, 0.002));
+  const clip = newClip('Tail_' + rootBone.name.replace(/^mixamorig:?/, ''), 'baked', chs, dur);
+  S.clips.push(clip);
+  addLayerFor(clip, { start });
+  S.selClip = clip.id;
+  refreshAll(); applyCurrent();
+  toast(`Baked secondary follow-through for ${chain.length} bones into "${clip.name}"`);
+}
+
+/* ---------- 1F: Multi-Character Scene Manager ---------- */
+function syncCharSlotsToState(ch) {
+  if (!ch) return;
+  S.model = ch.model; S.clips = ch.clips; S.layers = ch.layers;
+  S.objects = ch.objects; S.wrapper = ch.wrapper; S.locoGroup = ch.locoGroup;
+  S.orient = ch.orient; S.spine = ch.spine; S.groups = ch.groups;
+  S.tailHide = ch.tailHide; S.display = ch.display;
+}
+function saveStateToActiveChar() {
+  const ch = S.characters[S.activeChar];
+  if (!ch) return;
+  ch.model = S.model; ch.clips = S.clips; ch.layers = S.layers;
+  ch.objects = S.objects; ch.wrapper = S.wrapper; ch.locoGroup = S.locoGroup;
+  ch.orient = S.orient; ch.spine = S.spine; ch.groups = S.groups;
+  ch.tailHide = S.tailHide; ch.display = S.display;
+}
+function registerInitialChar(name) {
+  if (!S.model) return;
+  const ch = {
+    id: uid('ch'), name: name || S.model.name, color: GRP_COLORS[0],
+    model: S.model, clips: S.clips, layers: S.layers, objects: S.objects,
+    wrapper: S.wrapper, locoGroup: S.locoGroup, orient: S.orient, spine: S.spine,
+    groups: S.groups, tailHide: S.tailHide, display: S.display, visible: true,
+    offset: { x: 0, z: 0, yaw: 0 }, playTime: 0
+  };
+  S.characters = [ch]; S.activeChar = 0;
+  renderCharacters();
+}
+function switchCharacter(idx) {
+  if (idx < 0 || idx >= S.characters.length || idx === S.activeChar) return;
+  saveStateToActiveChar();
+  S.activeChar = idx;
+  const ch = S.characters[idx];
+  syncCharSlotsToState(ch);
+  S.selStrip = S.selLayer = S.selBone = S.solo = null;
+  S.selClip = ch.clips[0] ? ch.clips[0].id : null;
+  buildBoneDisplay(); applyCurrent(); syncPathViz(); refreshAll();
+  toast(`Active character: ${ch.name}`);
+}
+function addCharacterFromRoot(root, sets, name, isDemo) {
+  saveStateToActiveChar();
+  const idx = S.characters.length;
+  const wrap = new T.Group(); wrap.name = 'MotionBridge_' + idx;
+  const loco = new T.Group(); loco.add(wrap); scene.add(loco);
+  const rig = makeRig(root);
+  const meshes = []; root.traverse(o => { if (o.isMesh) { meshes.push(o); o.frustumCulled = false; } });
+  wrap.add(root);
+  const offX = (idx % 2 === 1 ? 1.4 : -1.4) * Math.ceil(idx / 2);
+  loco.position.set(offX, 0, 0);
+  const ch = {
+    id: uid('ch'), name, color: GRP_COLORS[idx % GRP_COLORS.length],
+    model: { name, root, rig, meshes, isDemo }, clips: [], layers: [], objects: [],
+    wrapper: wrap, locoGroup: loco, orient: { quarter: 0, scale: 1, floor: true },
+    spine: { start: '', end: '', ik: true }, groups: [], tailHide: { root: '', vis: 1 },
+    display: S.display, visible: true, offset: { x: offX, z: 0, yaw: 0 }, playTime: 0
+  };
+  S.characters.push(ch); S.activeChar = idx;
+  syncCharSlotsToState(ch);
+  addBuiltins();
+  const own = sets.map(s => newClip(s.name, 'original', s.channels, s.duration));
+  ch.clips.push(...own);
+  defaultTimeline(own, isDemo);
+  if (!isDemo) autoOrient(true);
+  buildBoneDisplay(); applyCurrent(); refreshAll();
+  toast(`Added character "${name}" (${S.characters.length} in scene)`);
+}
+function removeCharacter(idx) {
+  if (S.characters.length <= 1) return toast('Keep at least one character in the scene', 'warn');
+  saveStateToActiveChar();
+  const ch = S.characters[idx];
+  scene.remove(ch.locoGroup);
+  S.characters.splice(idx, 1);
+  S.activeChar = Math.max(0, Math.min(S.activeChar, S.characters.length - 1));
+  syncCharSlotsToState(S.characters[S.activeChar]);
+  buildBoneDisplay(); applyCurrent(); refreshAll();
+  toast(`Removed "${ch.name}"`);
+}
+function stepSecondaryCharacters(t) {
+  if (S.characters.length <= 1) return;
+  const saved = { model: S.model, clips: S.clips, layers: S.layers, wrapper: S.wrapper, locoGroup: S.locoGroup };
+  S.characters.forEach((ch, i) => {
+    if (i === S.activeChar || !ch.visible || !ch.model) return;
+    S.model = ch.model; S.clips = ch.clips; S.layers = ch.layers; S.wrapper = ch.wrapper; S.locoGroup = ch.locoGroup;
+    applyTimeline(t);
+    ch.locoGroup.position.set(ch.offset.x, ch.locoGroup.position.y, ch.offset.z);
+    ch.locoGroup.rotation.y = ch.offset.yaw * Math.PI / 180;
+    ch.locoGroup.updateMatrixWorld(true);
+  });
+  Object.assign(S, saved);
+}
+function renderCharacters() {
+  const host = $('#charList'), cnt = $('#charCount'), box = $('#charOffsetBox');
+  if (!host) return;
+  if (!S.characters.length && S.model) registerInitialChar();
+  cnt.textContent = S.characters.length;
+  host.innerHTML = S.characters.map((ch, i) => `
+    <div class="char-row ${i === S.activeChar ? 'active' : ''}" data-char="${i}">
+      <span class="dot" style="background:${ch.color}"></span>
+      <span class="flex-1 truncate" data-char-sel="${i}">${esc(ch.name)}</span>
+      <button class="tg ${ch.visible ? 'on' : ''}" data-char-vis="${i}" title="Toggle visibility">👁</button>
+      ${S.characters.length > 1 ? `<button class="tg" data-char-del="${i}" title="Remove character">✕</button>` : ''}
+    </div>`).join('');
+  const cur = S.characters[S.activeChar];
+  if (box && cur) {
+    box.classList.toggle('hidden', S.characters.length <= 1);
+    $('#charPosX').value = cur.offset.x;
+    $('#charPosZ').value = cur.offset.z;
+    $('#charYaw').value = cur.offset.yaw;
+  }
+}
+
+/* ---------- 1D: Versioned Project Save / Reopen (.mbproj.json) ---------- */
+function exportProjectFile() {
+  saveStateToActiveChar();
+  const serializeClip = c => ({
+    id: c.id, name: c.name, source: c.source, duration: c.duration, loop: c.loop,
+    builtin: c.builtin || null, cloneOf: c.cloneOf || null,
+    channels: c.channels.map(ch => ({
+      nodeName: ch.node.name, prop: ch.prop, morph: ch.morph || null,
+      timesB64: f32ToB64(ch.times), valuesB64: f32ToB64(ch.values)
+    }))
+  });
+  const serializeLayer = l => ({
+    id: l.id, name: l.name, type: l.type || 'clip', mute: l.mute, solo: l.solo,
+    weight: l.weight, mode: l.mode, cycle: l.cycle,
+    maskNames: l.mask ? Array.from(l.mask).map(id => id === 'morph' ? 'morph' : (S.model.rig.nodes.find(o => o.uuid === id) || {}).name).filter(Boolean) : null,
+    strips: l.strips.map(s => Object.assign({}, s)),
+    pathData: l.pathData ? JSON.parse(JSON.stringify(l.pathData)) : null
+  });
+  const proj = {
+    format: 'MotionBridgeProject', version: 2, savedAt: new Date().toISOString(),
+    timeline: { start: S.tl.start, end: S.tl.end, fps: S.tl.fps, loop: S.tl.loop, snap: S.tl.snap },
+    matcap: S.matcap,
+    activeChar: S.activeChar,
+    characters: S.characters.map(ch => ({
+      name: ch.name, isDemo: ch.model.isDemo, offset: ch.offset,
+      orient: ch.orient, spine: ch.spine, tailHide: ch.tailHide,
+      groups: ch.groups,
+      boneMap: Object.fromEntries(Object.entries(ch.model.rig.map).map(([k, b]) => [k, b.name])),
+      clips: ch.clips.map(serializeClip),
+      layers: ch.layers.map(serializeLayer)
+    }))
+  };
+  const name = safeFile((S.model.name || 'project').replace(/\.[^.]+$/, '')) + '.mbproj.json';
+  download(JSON.stringify(proj), name, 'application/json');
+  toast(`Saved project "${name}"`);
+}
+
+async function importProjectFile(file) {
+  const txt = await file.text();
+  const proj = JSON.parse(txt);
+  if (proj.format !== 'MotionBridgeProject') throw new Error('Not a valid MotionBridge project JSON');
+  snapshot();
+  Object.assign(S.tl, { start: proj.timeline.start || 0, end: proj.timeline.end || 4, fps: proj.timeline.fps || 30, loop: proj.timeline.loop !== false, snap: proj.timeline.snap !== false });
+  const cData = (proj.characters && proj.characters[proj.activeChar || 0]) || null;
+  if (cData && S.model) {
+    const byName = new Map(S.model.rig.nodes.map(o => [o.name, o]));
+    const restoredClips = cData.clips.map(sc => {
+      const chs = sc.channels.map(ch => {
+        const node = byName.get(ch.nodeName);
+        if (!node) return null;
+        const times = b64ToArr(ch.timesB64), values = b64ToArr(ch.valuesB64);
+        const o = { key: chKey(node, ch.prop, ch.morph || undefined), node, prop: ch.prop, times, values };
+        if (ch.morph) o.morph = ch.morph;
+        return o;
+      }).filter(Boolean);
+      return Object.assign({ id: sc.id, name: sc.name, source: sc.source, channels: chs, duration: sc.duration, loop: sc.loop !== false },
+        sc.builtin ? { builtin: sc.builtin } : {}, sc.cloneOf ? { cloneOf: sc.cloneOf } : {});
+    });
+    const restoredLayers = cData.layers.map(sl => ({
+      id: sl.id, name: sl.name, type: sl.type || 'clip', mute: !!sl.mute, solo: !!sl.solo,
+      weight: sl.weight ?? 1, mode: sl.mode || 'replace', cycle: !!sl.cycle,
+      mask: sl.maskNames ? new Set(sl.maskNames.map(n => n === 'morph' ? 'morph' : (byName.get(n) || {}).uuid).filter(Boolean)) : null,
+      strips: (sl.strips || []).map(s => Object.assign({}, s)),
+      pathData: sl.pathData || undefined
+    }));
+    S.clips = restoredClips;
+    S.layers = restoredLayers;
+    S.groups = cData.groups || [];
+    S.orient = cData.orient || S.orient;
+    S.spine = cData.spine || S.spine;
+    S.tailHide = cData.tailHide || { root: '', vis: 1 };
+    S.selClip = S.clips[0] ? S.clips[0].id : null;
+    S.selLayer = S.layers[0] ? S.layers[0].id : null;
+    applyOrient();
+    if (proj.matcap) applyMatcap(proj.matcap);
+    applyTailHide();
+    syncPathViz();
+    refreshAll(); applyCurrent();
+    toast(`Loaded project: ${S.clips.length} clip(s), ${S.layers.length} layer(s)`);
+  }
+}
+
+/* =====================================================================
+   INTELLIGENT TIMELINE PATH LAYER + OFFLINE SEMI-AI GAIT CHOREOGRAPHER
+   ===================================================================== */
+const PATH_VIZ = { group: null, handles: [], selectedPt: -1, plotMode: false };
+const GAIT_COLORS = {
+  idle: '#64748b', walk: '#2dd4bf', run: '#f59e0b', brake: '#fb7185', gesture: '#a78bfa'
+};
+
+const PATH_PRESETS = {
+  walk_run_stop: {
+    name: 'Walk → Run → Stop', duration: 9, topSpeed: 2.8, brake: 0.55, loop: false,
+    points: [[0,0,-2.5],[0.3,0,-0.5],[0.8,0,1.5],[1.6,0,3.2],[2.8,0,4.5]],
+    speedKeys: [[0,0.0],[0.15,0.9],[0.45,2.7],[0.78,1.1],[1.0,0.0]],
+    actions: [{ t0: 0.86, t1: 1.0, kind: 'gesture' }],
+    desc: 'Ramps smoothly from Idle → Walk → Sprint → Decelerate → Stop & Wave.'
+  },
+  scurve: {
+    name: 'S-Curve Patrol', duration: 10, topSpeed: 2.1, brake: 0.65, loop: false,
+    points: [[-2.5,0,-2.5],[-0.8,0,-1.0],[1.8,0,0.0],[-1.5,0,1.6],[1.2,0,3.2],[2.8,0,4.2]],
+    speedKeys: [[0,0.7],[0.35,1.8],[0.65,2.0],[1.0,0.6]],
+    actions: [],
+    desc: 'Flowing S-curve with automatic corner braking and banking lean.'
+  },
+  fig8: {
+    name: 'Figure-8 Showcase', duration: 12, topSpeed: 2.4, brake: 0.6, loop: true,
+    points: [[0,0,0],[2.2,0,1.4],[2.0,0,3.4],[0,0,2.2],[-2.0,0,1.0],[-2.2,0,-1.2],[0,0,-2.2],[2.0,0,-1.0]],
+    speedKeys: [[0,1.4],[0.25,2.2],[0.5,1.2],[0.75,2.3],[1.0,1.4]],
+    actions: [],
+    desc: 'Continuous closed figure-8 alternating Walk & Run through the straights.'
+  },
+  patrol: {
+    name: 'Turn & Wave', duration: 9, topSpeed: 1.7, brake: 0.7, loop: false,
+    points: [[-2.2,0,-1.2],[0,0,-0.4],[2.4,0,-0.8],[2.8,0,1.4],[0.8,0,2.0]],
+    speedKeys: [[0,0.9],[0.32,1.2],[0.48,0.0],[0.66,0.0],[0.85,1.5],[1.0,0.5]],
+    actions: [{ t0: 0.48, t1: 0.66, kind: 'gesture' }],
+    desc: 'Walks in, pauses at midpoint to Wave, then pivots into a brisk jog.'
+  },
+  circle: {
+    name: 'Circle Loop', duration: 10, topSpeed: 2.2, brake: 0.35, loop: true,
+    points: [[2.6,0,0],[1.84,0,1.84],[0,0,2.6],[-1.84,0,1.84],[-2.6,0,0],[-1.84,0,-1.84],[0,0,-2.6],[1.84,0,-1.84]],
+    speedKeys: [[0,1.1],[0.35,2.2],[0.7,1.2],[1.0,1.1]],
+    actions: [],
+    desc: 'Smooth circular track cycling between Walk and Run paces.'
+  }
+};
+
+function defaultGaitSlots() {
+  const find = re => (S.clips.find(c => re.test(c.name)) || {}).id || '';
+  return {
+    walkClip: find(/walk/i) || (gaitClips()[0] || {}).id || '',
+    runClip: find(/run|sprint|jog/i) || find(/walk/i) || '',
+    idleClip: find(/idle|stand/i) || '',
+    actClip: find(/wave|greet|salute|cheer/i) || ''
+  };
+}
+
+function createPathLayer(presetKey, custom) {
+  const p = PATH_PRESETS[presetKey] || PATH_PRESETS.walk_run_stop;
+  const slots = defaultGaitSlots();
+  const data = Object.assign({
+    points: p.points.map(pt => pt.slice()),
+    start: 0,
+    duration: p.duration,
+    topSpeed: p.topSpeed,
+    brake: p.brake,
+    lean: 0.7,
+    lookAhead: 0.8,
+    footLock: true,
+    loop: !!p.loop,
+    autoGait: true,
+    speedKeys: p.speedKeys.map(k => k.slice()),
+    actions: (p.actions || []).map(a => Object.assign({}, a)),
+    walkClip: slots.walkClip,
+    runClip: slots.runClip,
+    idleClip: slots.idleClip,
+    actClip: slots.actClip,
+    report: p.desc
+  }, custom || {});
+  const l = newLayer(data.name || p.name || 'Motion Path');
+  l.type = 'path';
+  l.pathData = data;
+  delete data.name;
+  S.layers.push(l);
+  S.selLayer = l.id; S.selStrip = null;
+  S.tl.end = Math.max(S.tl.end, Math.round((data.start + data.duration) * 100) / 100);
+  return l;
+}
+
+function activePathLayer() {
+  const sel = S.layers.find(l => l.id === S.selLayer && l.type === 'path');
+  return sel || S.layers.find(l => l.type === 'path') || null;
+}
+
+/* Build high-res arc-length lookup table with position, tangent, curvature κ */
+function buildPathLUT(pd, samples = 160) {
+  const pts = (pd.points || []).map(p => V(p[0], p[1] || 0, p[2]));
+  if (pts.length < 2) return null;
+  const curve = new T.CatmullRomCurve3(pts, !!pd.loop, 'centripetal', 0.5);
+  const rawPts = curve.getSpacedPoints(samples);
+  const lut = [];
+  let dist = 0;
+  for (let i = 0; i <= samples; i++) {
+    const p = rawPts[i];
+    if (i > 0) dist += p.distanceTo(rawPts[i - 1]);
+    const pPrev = rawPts[Math.max(0, i - 1)];
+    const pNext = rawPts[Math.min(samples, i + 1)];
+    const tan = pNext.clone().sub(pPrev); tan.y = 0;
+    if (tan.lengthSq() < 1e-8) tan.set(0, 0, 1); else tan.normalize();
+    lut.push({ u: i / samples, s: dist, p, tan, kappa: 0, yaw: Math.atan2(tan.x, tan.z) });
+  }
+  // compute signed curvature κ for turn braking & banking lean
+  for (let i = 1; i < samples; i++) {
+    const a = lut[i - 1].yaw, b = lut[i + 1].yaw;
+    let dy = b - a;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    const ds = Math.max(0.01, lut[i + 1].s - lut[i - 1].s);
+    lut[i].kappa = dy / ds;
+  }
+  lut[0].kappa = lut[1].kappa; lut[samples].kappa = lut[samples - 1].kappa;
+  return { lut, totalLen: Math.max(0.01, dist), curve };
+}
+
+function sampleSpeedKey(keys, u, fallback) {
+  if (!keys || !keys.length) return fallback;
+  if (u <= keys[0][0]) return keys[0][1];
+  const last = keys[keys.length - 1];
+  if (u >= last[0]) return last[1];
+  for (let i = 0; i < keys.length - 1; i++) {
+    const [t0, v0] = keys[i], [t1, v1] = keys[i + 1];
+    if (u >= t0 && u <= t1) {
+      const f = (u - t0) / (t1 - t0 || 1);
+      const sm = f * f * (3 - 2 * f);
+      return v0 + (v1 - v0) * sm;
+    }
+  }
+  return fallback;
+}
+
+/* Precompute time-indexed trajectory, velocity, gait weights & stride phase */
+function computePathProfile(pd, steps = 120) {
+  const geo = buildPathLUT(pd, 160);
+  if (!geo) return null;
+  const walkC = getClip(pd.walkClip), runC = getClip(pd.runClip);
+  const wSpd = walkC ? strideSpeed(walkC).speed : Math.max(0.6, worldHeight() * 0.65);
+  const rSpd = runC ? Math.max(wSpd * 1.45, strideSpeed(runC).speed) : wSpd * 2.1;
+  const dur = Math.max(0.2, pd.duration || 6);
+  const dt = dur / steps;
+  const frames = [];
+  let s = 0, phase = 0;
+  const findByS = targetS => {
+    const cs = pd.loop ? ((targetS % geo.totalLen) + geo.totalLen) % geo.totalLen : clamp(targetS, 0, geo.totalLen);
+    let lo = 0, hi = geo.lut.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (geo.lut[m].s <= cs) lo = m; else hi = m; }
+    const a = geo.lut[lo], b = geo.lut[hi], f = (cs - a.s) / (b.s - a.s || 1);
+    return {
+      p: a.p.clone().lerp(b.p, f),
+      yaw: a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * f,
+      kappa: a.kappa + (b.kappa - a.kappa) * f
+    };
+  };
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const sample = findByS(s);
+    const inAct = (pd.actions || []).some(a => u >= a.t0 && u <= a.t1);
+    let desiredV = pd.speedKeys && pd.speedKeys.length ? sampleSpeedKey(pd.speedKeys, u, pd.topSpeed * 0.6) : pd.topSpeed * 0.65;
+    desiredV = Math.min(desiredV, pd.topSpeed);
+    const turnMag = Math.abs(sample.kappa);
+    const brakeFactor = 1 / (1 + turnMag * pd.brake * 1.4);
+    const braking = pd.brake > 0.05 && turnMag > 0.55 && desiredV > 0.25;
+    const v = inAct ? desiredV * 0.05 : desiredV * brakeFactor;
+    // compute automatic multi-clip gait mix weights
+    let wIdle = 0, wWalk = 0, wRun = 0, wAct = inAct ? 1 : 0;
+    if (!pd.autoGait) { wWalk = v > 0.05 ? 1 : 0; wIdle = 1 - wWalk; }
+    else {
+      const ratio = v / Math.max(0.2, wSpd);
+      if (ratio < 0.25) { wIdle = 1 - ratio / 0.25; wWalk = ratio / 0.25; }
+      else if (ratio < 1.35) { wWalk = 1; }
+      else {
+        const blend = clamp((ratio - 1.35) / Math.max(0.5, (rSpd / wSpd) - 1.1), 0, 1);
+        wWalk = 1 - blend; wRun = blend;
+      }
+      if (wAct > 0) { wIdle *= 0.2; wWalk *= 0.15; wRun = 0; }
+    }
+    const blendedSpd = Math.max(0.25, wWalk * wSpd + wRun * rSpd);
+    const regime = wAct > 0.5 ? 'gesture' : braking ? 'brake' : v < wSpd * 0.22 ? 'idle' : wRun > 0.38 ? 'run' : 'walk';
+    frames.push({ u, t: u * dur, s, v, p: sample.p, yaw: sample.yaw, kappa: sample.kappa, phase, wIdle, wWalk, wRun, wAct, regime });
+    const stepLen = v * dt;
+    s += stepLen;
+    if (v > 0.05) phase += stepLen / blendedSpd * (walkC ? walkC.duration : 1);
+  }
+  return { frames, geo, dur, wSpd, rSpd, maxV: Math.max(0.5, ...frames.map(f => f.v)) };
+}
+
+function evalPathLayerAt(layer, t) {
+  const pd = layer.pathData;
+  if (!pd || layer.mute) return false;
+  const relT = t - (pd.start || 0);
+  if (relT < -0.01 || relT > pd.duration + 0.01) return false;
+  const prof = layer._prof && layer._profKey === JSON.stringify(pd) ? layer._prof : (layer._prof = computePathProfile(pd, 120), layer._profKey = JSON.stringify(pd), layer._prof);
+  if (!prof) return false;
+  const u = clamp(relT / prof.dur, 0, 1);
+  const fIdx = u * (prof.frames.length - 1);
+  const i0 = Math.floor(fIdx), i1 = Math.min(prof.frames.length - 1, i0 + 1), a = fIdx - i0;
+  const A = prof.frames[i0], B = prof.frames[i1];
+  const pos = A.p.clone().lerp(B.p, a);
+  const yaw = A.yaw + Math.atan2(Math.sin(B.yaw - A.yaw), Math.cos(B.yaw - A.yaw)) * a;
+  const v = A.v + (B.v - A.v) * a;
+  const kappa = A.kappa + (B.kappa - A.kappa) * a;
+  const phase = A.phase + (B.phase - A.phase) * a;
+  const wWalk = A.wWalk + (B.wWalk - A.wWalk) * a;
+  const wRun = A.wRun + (B.wRun - A.wRun) * a;
+  const wIdle = A.wIdle + (B.wIdle - A.wIdle) * a;
+  const wAct = A.wAct + (B.wAct - A.wAct) * a;
+
+  // blend clips smoothly onto the rig
+  const rig = S.model.rig;
+  const parts = [];
+  const walkC = getClip(pd.walkClip), runC = getClip(pd.runClip), idleC = getClip(pd.idleClip), actC = getClip(pd.actClip);
+  if (walkC && wWalk > 0.01) parts.push([walkC, phase % walkC.duration, wWalk]);
+  if (runC && wRun > 0.01) parts.push([runC, (phase / (walkC ? walkC.duration : 1)) * runC.duration % runC.duration, wRun]);
+  if (idleC && wIdle > 0.01) parts.push([idleC, relT % idleC.duration, wIdle]);
+  if (actC && wAct > 0.01) parts.push([actC, relT % actC.duration, wAct]);
+  if (parts.length) {
+    resetPose(rig);
+    const acc = new Map(), tmp = [0, 0, 0, 0];
+    parts.forEach(([clip, ct, w]) => {
+      clip.channels.forEach(ch => {
+        if (!rig.rest.has(ch.node)) return;
+        sampleChannel(ch, ct, tmp);
+        const n = stride(ch.prop);
+        let m = acc.get(ch.key);
+        if (!m) { acc.set(ch.key, { ch, v: tmp.slice(0, n), w }); return; }
+        const blend = w / (m.w + w);
+        if (n === 4) T.Quaternion.slerpFlat(m.v, 0, m.v, 0, tmp, 0, blend);
+        else for (let k = 0; k < n; k++) m.v[k] += (tmp[k] - m.v[k]) * blend;
+        m.w += w;
+      });
+    });
+    acc.forEach(({ ch, v }) => {
+      if (ch.prop === 'morph') { const i = ch.node.morphTargetDictionary[ch.morph]; if (i !== undefined) ch.node.morphTargetInfluences[i] = v[0]; }
+      else if (ch.prop === 'quaternion') ch.node.quaternion.fromArray(v).normalize();
+      else ch.node[ch.prop].fromArray(v);
+    });
+    stripRootMotion();
+  }
+  // move viewport locoGroup along Bezier path with natural lean & look-ahead
+  if (!CTL.loco.on) {
+    S.locoGroup.position.set(pos.x, 0, pos.z);
+    S.locoGroup.rotation.set(0, yaw, 0);
+    // subtle procedural banking roll & sprint pitch
+    const bank = clamp(-kappa * v * 0.045 * (pd.lean ?? 0.7), -0.22, 0.22);
+    const pitch = clamp(v / Math.max(1, pd.topSpeed) * 0.08 * (pd.lean ?? 0.7), 0, 0.14);
+    const sp = rig.map.Spine || rig.map.Spine1;
+    if (sp) {
+      sp.rotation.z += bank;
+      sp.rotation.x += pitch;
+    }
+    const hd = rig.map.Head;
+    if (hd) hd.rotation.y += clamp(kappa * 0.18 * (pd.lookAhead ?? 0.8), -0.45, 0.45);
+    S.locoGroup.updateMatrixWorld(true);
+    if (pd.footLock && v > 0.05) {
+      // lightweight ground snap on lowest foot so feet never sink/float
+      const lf = rig.map.LeftFoot, rf = rig.map.RightFoot, hips = rig.map.Hips;
+      if (lf && rf && hips) {
+        const minY = Math.min(wP(lf).y, wP(rf).y);
+        const targetFloor = worldHeight() * 0.048;
+        if (Math.abs(minY - targetFloor) < worldHeight() * 0.12) {
+          hips.position.y += (targetFloor - minY) / Math.max(0.01, S.orient.scale);
+        }
+      }
+    }
+  }
+  return true;
+}
+
+/* Draw color-coded Gait Heatmap + Speed Sparkline inside the timeline lane */
+function drawPathBandCanvas(cv, pd) {
+  const prof = computePathProfile(pd, 100);
+  if (!prof || !cv) return;
+  const w = Math.max(120, Math.round(cv.clientWidth || 300)), h = 33;
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, w, h);
+  const segW = w / prof.frames.length;
+  prof.frames.forEach((f, i) => {
+    g.fillStyle = GAIT_COLORS[f.regime] || '#2dd4bf';
+    g.globalAlpha = 0.28;
+    g.fillRect(i * segW, 0, segW + 1, h);
+    g.globalAlpha = 0.9;
+    g.fillRect(i * segW, h - 4, segW + 1, 4);
+  });
+  // speed sparkline
+  g.globalAlpha = 1;
+  g.strokeStyle = '#e0f7ff';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  prof.frames.forEach((f, i) => {
+    const x = i * segW;
+    const y = h - 6 - clamp(f.v / prof.maxV, 0, 1) * (h - 14);
+    if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  });
+  g.stroke();
+}
+
+/* 3D Bezier Path Overlay with Draggable Waypoints */
+function syncPathViz() {
+  if (!PATH_VIZ.group) { PATH_VIZ.group = new T.Group(); PATH_VIZ.group.renderOrder = 8; overlay.add(PATH_VIZ.group); }
+  while (PATH_VIZ.group.children.length) PATH_VIZ.group.remove(PATH_VIZ.group.children[0]);
+  PATH_VIZ.handles = [];
+  if (!S.showPathViz) return;
+  S.layers.filter(l => l.type === 'path' && l.pathData).forEach(l => {
+    const isSel = l.id === S.selLayer;
+    const geo = buildPathLUT(l.pathData, 96);
+    if (!geo) return;
+    const pts = geo.lut.map(x => V(x.p.x, 0.03, x.p.z));
+    const lineMat = new T.LineBasicMaterial({ color: isSel ? 0x22d3ee : 0x3b82f6, transparent: true, opacity: isSel ? 0.95 : 0.45, depthTest: false });
+    PATH_VIZ.group.add(new T.Line(new T.BufferGeometry().setFromPoints(pts), lineMat));
+    // velocity direction ticks every 16 samples
+    const sg = new T.SphereGeometry(isSel ? 0.09 : 0.055, 12, 10);
+    l.pathData.points.forEach((pt, idx) => {
+      const col = idx === 0 ? 0x34d399 : idx === l.pathData.points.length - 1 ? 0xfb7185 : 0x22d3ee;
+      const m = new T.Mesh(sg, new T.MeshBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: isSel ? 0.95 : 0.5 }));
+      m.position.set(pt[0], 0.06, pt[2]);
+      m.userData.pathLayerId = l.id;
+      m.userData.pathPtIdx = idx;
+      PATH_VIZ.group.add(m);
+      PATH_VIZ.handles.push(m);
+    });
+  });
+}
+
+function wirePathVizDrag() {
+  const vp = $('#viewport'), ray = new T.Raycaster(), ndc = new T.Vector2();
+  const floorPlane = new T.Plane(V(0, 1, 0), 0);
+  const setRay = e => {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
+    ray.setFromCamera(ndc, camera);
+  };
+  vp.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target !== renderer.domElement) return;
+    setRay(e);
+    // Plot new waypoint mode
+    if (PATH_VIZ.plotMode) {
+      const p = V(0, 0, 0);
+      if (ray.ray.intersectPlane(floorPlane, p)) {
+        e.stopPropagation(); e.preventDefault();
+        let l = activePathLayer();
+        if (!l) { l = createPathLayer('walk_run_stop', { name: 'Custom Path', points: [] }); }
+        snapshot();
+        l.pathData.points.push([+p.x.toFixed(2), 0, +p.z.toFixed(2)]);
+        l._profKey = '';
+        syncPathViz(); renderTimeline(); renderPathEditor(); applyCurrent();
+      }
+      return;
+    }
+    // Drag existing waypoint
+    if (S.showPathViz && PATH_VIZ.handles.length) {
+      const hits = ray.intersectObjects(PATH_VIZ.handles);
+      if (hits.length) {
+        e.stopPropagation(); e.preventDefault();
+        const obj = hits[0].object;
+        const l = S.layers.find(x => x.id === obj.userData.pathLayerId);
+        const idx = obj.userData.pathPtIdx;
+        if (!l) return;
+        S.selLayer = l.id;
+        controls.enabled = false;
+        let moved = false;
+        const mv = ev => {
+          setRay(ev);
+          const p = V(0, 0, 0);
+          if (!ray.ray.intersectPlane(floorPlane, p)) return;
+          if (!moved) { snapshot(); moved = true; }
+          l.pathData.points[idx] = [+p.x.toFixed(2), 0, +p.z.toFixed(2)];
+          l._profKey = '';
+          syncPathViz(); applyCurrent();
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+          controls.enabled = true;
+          renderTimeline(); renderPathEditor();
+        };
+        window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+        return;
+      }
+    }
+    // Drag Bezier spine control spheres (1M)
+    if (BSP.on && BSP.handles.length) {
+      const hits = ray.intersectObjects(BSP.handles);
+      if (hits.length) {
+        e.stopPropagation(); e.preventDefault();
+        const idx = hits[0].object.userData.bspIdx;
+        const start = BSP.pts[idx].clone(), normal = camera.getWorldDirection(V(0, 0, 0));
+        const plane = new T.Plane().setFromNormalAndCoplanarPoint(normal, start);
+        controls.enabled = false;
+        const mv = ev => {
+          setRay(ev); const at = V(0, 0, 0);
+          if (!ray.ray.intersectPlane(plane, at)) return;
+          BSP.pts[idx].copy(at); BSP.handles[idx].position.copy(at);
+          updateBezierSpineCurve();
+        };
+        const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); controls.enabled = true; };
+        window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+      }
+    }
+  }, true);
+}
+
+/* ---------- Offline Semi-AI Natural Language Choreography Parser ---------- */
+function parseAIPrompt(prompt) {
+  const txt = (prompt || '').toLowerCase();
+  const decisions = [];
+  let preset = 'walk_run_stop';
+  if (/fig(?:ure)?[\s-]?8|infinity/.test(txt)) { preset = 'fig8'; decisions.push('shape: Figure-8'); }
+  else if (/circle|orbit|round|loop/.test(txt)) { preset = 'circle'; decisions.push('shape: Circle loop'); }
+  else if (/s[\s-]?curve|snake|weave|zig/.test(txt)) { preset = 'scurve'; decisions.push('shape: S-Curve'); }
+  else if (/patrol|back|turn around|return/.test(txt)) { preset = 'patrol'; decisions.push('shape: Turn & Patrol'); }
+  else if (/straight|forward|line/.test(txt)) {
+    preset = 'walk_run_stop'; decisions.push('shape: Straight');
+  }
+  const base = JSON.parse(JSON.stringify(PATH_PRESETS[preset]));
+  if (/straight/.test(txt)) base.points = [[0,0,-3.2],[0,0,-1.0],[0,0,1.2],[0,0,3.6]];
+  const txtNoPause = txt.replace(/\bpause\s*(?:for\s*)?\d+(?:\.\d+)?\s*(?:s|sec|seconds?)?/g, '');
+  const dm = txtNoPause.match(/(\d+(?:\.\d+)?)\s*(?:s|sec|second)/);
+  if (dm) { base.duration = clamp(+dm[1], 1.5, 45); decisions.push(`duration: ${base.duration}s`); }
+  else decisions.push(`duration: ${base.duration}s (auto)`);
+  const isSlow = /slow|stroll|casual|calm/.test(txt);
+  const isFast = /sprint|fast|rush|dash|run/.test(txt);
+  const hasWalk = /walk/.test(txt);
+  const hasStop = /stop|halt|pause|idle|wait/.test(txt);
+  const hasWave = /wave|greet|hello|salute|cheer/.test(txt);
+  const loop = /loop|repeat|forever|continuous/.test(txt);
+  if (loop) { base.loop = true; decisions.push('loop: on'); }
+  // build intelligent speed envelope
+  const keys = [];
+  if (hasWalk && isFast) {
+    base.topSpeed = 3.1;
+    if (/mid|middle|then/.test(txt)) {
+      keys.push([0, 0.9], [0.25, 1.0], [0.5, 2.9], [0.75, 1.6], [1, hasStop ? 0 : 1.0]);
+      decisions.push('gait mix: Walk → Sprint → Walk' + (hasStop ? ' → Stop' : ''));
+    } else {
+      keys.push([0, 0.85], [0.4, 2.6], [0.85, 2.8], [1, hasStop ? 0 : 1.2]);
+      decisions.push('gait mix: Walk ramping into Run');
+    }
+  } else if (isFast) {
+    base.topSpeed = 3.2;
+    keys.push([0, 1.6], [0.5, 3.1], [1, hasStop ? 0 : 2.2]);
+    decisions.push('gait mix: High-speed Run');
+  } else if (isSlow) {
+    base.topSpeed = 1.4;
+    keys.push([0, 0.7], [0.5, 0.95], [1, hasStop ? 0 : 0.75]);
+    decisions.push('gait mix: Relaxed slow Walk');
+  } else {
+    decisions.push('gait mix: Balanced Walk/Run blend');
+  }
+  if (keys.length) base.speedKeys = keys;
+  // pause / gesture injection
+  const pm = txt.match(/pause\s*(\d+(?:\.\d+)?)?/);
+  if (hasWave || pm) {
+    const pDur = pm && pm[1] ? clamp(+pm[1], 0.4, base.duration * 0.6) : 1.5;
+    const pFrac = clamp(pDur / base.duration, 0.1, 0.4);
+    const atEnd = /end|stop.*wave|then.*wave/.test(txt);
+    const t0 = atEnd ? Math.max(0.5, 1 - pFrac) : 0.42;
+    const t1 = Math.min(1, t0 + pFrac);
+    base.speedKeys = base.speedKeys.concat([[Math.max(0, t0 - 0.06), 0.7], [t0, 0], [t1, 0]]).sort((a, b) => a[0] - b[0]);
+    base.actions = [{ t0, t1, kind: 'gesture' }];
+    decisions.push(`action: ${hasWave ? 'Wave' : 'Pause'} (${(t0*base.duration).toFixed(1)}–${(t1*base.duration).toFixed(1)}s)`);
+  }
+  base.report = 'AI Plan: ' + decisions.join(' · ') + '. Corner braking & stride-sync active.';
+  return base;
+}
+
+/* Bake Path Layer (root motion + gait mix + lean + look-ahead) into an exportable clip */
+function bakePathLayer(layer) {
+  const l = layer || activePathLayer();
+  if (!l || !l.pathData) return toast('No Path Layer to bake', 'warn');
+  snapshot();
+  const pd = l.pathData, fps = S.tl.fps;
+  const dur = pd.duration, frames = Math.max(2, Math.round(dur * fps));
+  const saved = { p: S.locoGroup.position.clone(), ry: S.locoGroup.rotation.y, t: S.tl.time };
+  const rig = S.model.rig, hips = rig.map.Hips;
+  const chMap = new Map();
+  for (let f = 0; f <= frames; f++) {
+    const at = (pd.start || 0) + (f / frames) * dur;
+    evalPathLayerAt(l, at);
+    rig.bones.forEach(b => {
+      const k = chKey(b, 'quaternion');
+      if (!chMap.has(k)) chMap.set(k, { key: k, node: b, prop: 'quaternion', times: [], values: [] });
+      const ch = chMap.get(k); ch.times.push(f / frames * dur);
+      if (b === hips) {
+        const wq = S.locoGroup.quaternion.clone().multiply(b.quaternion);
+        ch.values.push(...wq.toArray());
+      } else ch.values.push(...b.quaternion.toArray());
+    });
+    if (hips) {
+      const pk = chKey(hips, 'position');
+      if (!chMap.has(pk)) chMap.set(pk, { key: pk, node: hips, prop: 'position', times: [], values: [] });
+      const pc = chMap.get(pk); pc.times.push(f / frames * dur);
+      const wp = wP(hips);
+      const localInRoot = hips.parent ? hips.parent.worldToLocal(wp.clone()) : S.wrapper.worldToLocal(wp.clone());
+      pc.values.push(localInRoot.x, localInRoot.y, localInRoot.z);
+    }
+  }
+  const chs = Array.from(chMap.values());
+  chs.forEach(c => simplify(c, c.prop === 'quaternion' ? 0.002 : 0.0005));
+  S.locoGroup.position.copy(saved.p); S.locoGroup.rotation.y = saved.ry; S.tl.time = saved.t;
+  const clip = newClip('Path_' + l.name.replace(/\s+/g, '_'), 'path', chs, dur);
+  S.clips.push(clip);
+  addLayerFor(clip, { start: pd.start || 0 });
+  S.selClip = clip.id;
+  refreshAll(); applyCurrent();
+  l.mute = true; syncPathViz(); toast(`Baked Path Layer into "${clip.name}" (source path muted to avoid double motion)`);
+}
+
+function renderPathEditor() {
+  const l = activePathLayer();
+  const badge = $('#pathLayerBadge');
+  if (!badge) return;
+  badge.textContent = l ? `${l.name} (${l.pathData.points.length} pts)` : 'None';
+  const fillSel = (id, cur) => {
+    const el = $(id); if (!el) return;
+    el.innerHTML = '<option value="">(none)</option>' + S.clips.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  };
+  const pd = l ? l.pathData : defaultGaitSlots();
+  fillSel('#pathWalkClip', pd.walkClip);
+  fillSel('#pathRunClip', pd.runClip);
+  fillSel('#pathIdleClip', pd.idleClip);
+  fillSel('#pathActClip', pd.actClip);
+  if (l && l.pathData) {
+    $('#pathDur').value = l.pathData.duration;
+    $('#pathSpeed').value = l.pathData.topSpeed;
+    $('#pathBrake').value = l.pathData.brake;
+    $('#pathLean').value = l.pathData.lean ?? 0.7;
+    $('#pathLook').value = l.pathData.lookAhead ?? 0.8;
+    $('#pathFootLock').checked = l.pathData.footLock !== false;
+    $('#pathLoop').checked = !!l.pathData.loop;
+    $('#pathAutoGait').checked = l.pathData.autoGait !== false;
+    if (l.pathData.report) $('#aiReport').textContent = l.pathData.report;
+  }
+  const pb = $('#tgPlotPath');
+  if (pb) {
+    pb.classList.toggle('on', PATH_VIZ.plotMode);
+    pb.textContent = PATH_VIZ.plotMode ? 'Plot waypoints: ON' : 'Plot waypoints: off';
+    $('#statPathMode').classList.toggle('hidden', !PATH_VIZ.plotMode);
+  }
+  // populate tail dropdowns
+  const opts = '<option value="">(none)</option>' + (S.model ? S.model.rig.bones.map(b => `<option value="${esc(b.name)}">${esc(b.name)}</option>`).join('') : '');
+  ['#tailHideRoot', '#tailBakeRoot'].forEach(sel => {
+    const el = $(sel); if (!el) return;
+    const prev = el.value; el.innerHTML = opts;
+    if (prev && Array.from(el.options).some(o => o.value === prev)) el.value = prev;
+    else if (sel === '#tailHideRoot' && S.tailHide.root) el.value = S.tailHide.root;
+  });
+}
+
+/* ---------- Right-click Context Menu for Timeline Strips ---------- */
+function showCtxMenu(e, stripId) {
+  e.preventDefault();
+  const menu = $('#ctxMenu');
+  const [layer, strip] = findStrip(stripId);
+  if (!layer || !strip) return;
+  const clip = getClip(strip.clip);
+  S.selStrip = stripId; S.selLayer = layer.id; S.selClip = strip.clip;
+  renderTimeline(); renderInspector();
+  menu.innerHTML = `
+    <button data-cm="editcopy"><b>Edit as live copy</b><kbd>Clone</kbd></button>
+    <button data-cm="solo">Preview clip solo</button>
+    <hr>
+    <button data-cm="split">Split at playhead<kbd>X</kbd></button>
+    <button data-cm="dup">Duplicate strip</button>
+    <button data-cm="autoblend">Auto-blend layer</button>
+    <hr>
+    <button data-cm="del" class="danger">Delete strip<kbd>Del</kbd></button>`;
+  menu.style.left = Math.min(window.innerWidth - 185, e.clientX) + 'px';
+  menu.style.top = Math.min(window.innerHeight - 190, e.clientY) + 'px';
+  menu.classList.remove('hidden');
+  menu.dataset.stripId = stripId;
+}
+
+/* ---------- Wire All New v2 Features ---------- */
+function wireExtensions() {
+  buildGizmo(); wireGizmoDrag(); wirePathVizDrag(); renderMatcapGrid();
+  const on = (sel, ev, fn) => { const el = $(sel); if (el) el.addEventListener(ev, fn); };
+
+  // Undo / Redo buttons
+  on('#btnHdrUndo', 'click', undo); on('#btnHdrRedo', 'click', redo);
+  on('#btnRedo', 'click', redo); on('#btnKeyRedo', 'click', redo);
+  on('#btnQuickAI', 'click', () => { showTab('ai'); if (!activePathLayer()) { createPathLayer('walk_run_stop'); syncPathViz(); refreshAll(); applyCurrent(); } });
+
+  // 1D Project Save / Load
+  on('#btnSaveProj', 'click', exportProjectFile);
+  on('#btnLoadProj', 'click', () => $('#fileProj').click());
+  on('#fileProj', 'change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importProjectFile(f).catch(fail); });
+
+  // 1F Multi-character controls
+  on('#btnAddChar', 'click', () => $('#fileChar').click());
+  on('#btnCharFile', 'click', () => $('#fileChar').click());
+  on('#btnDupDemoChar', 'click', () => addCharacterFromRoot(buildDemoModel(), [], 'Demo_' + (S.characters.length + 1), true));
+  on('#fileChar', 'change', async e => {
+    const files = Array.from(e.target.files); e.target.value = '';
+    const main = files.find(f => /\.(glb|gltf|fbx|bvh)$/i.test(f.name));
+    if (!main) return;
+    try {
+      const parsed = await parseFile(main, files);
+      const src = sourceFrom(parsed, main.name);
+      addCharacterFromRoot(parsed.root, src.sets, main.name, false);
+    } catch (err) { fail(err); }
+  });
+  on('#charList', 'click', e => {
+    const vis = e.target.closest('[data-char-vis]');
+    if (vis) {
+      const ch = S.characters[+vis.dataset.charVis];
+      ch.visible = !ch.visible; ch.locoGroup.visible = ch.visible; renderCharacters(); return;
+    }
+    const del = e.target.closest('[data-char-del]');
+    if (del) return removeCharacter(+del.dataset.charDel);
+    const sel = e.target.closest('[data-char-sel]');
+    if (sel) switchCharacter(+sel.dataset.charSel);
+  });
+  ['#charPosX', '#charPosZ', '#charYaw'].forEach(id => on(id, 'change', () => {
+    const ch = S.characters[S.activeChar]; if (!ch) return;
+    ch.offset.x = +$('#charPosX').value || 0;
+    ch.offset.z = +$('#charPosZ').value || 0;
+    ch.offset.yaw = +$('#charYaw').value || 0;
+    ch.locoGroup.position.set(ch.offset.x, 0, ch.offset.z);
+    ch.locoGroup.rotation.y = ch.offset.yaw * Math.PI / 180;
+  }));
+
+  // 1G Matcap preview
+  on('#matcapGrid', 'click', e => { const b = e.target.closest('[data-mc]'); if (b) applyMatcap(b.dataset.mc); });
+  on('#btnLoadMatcap', 'click', () => $('#fileMatcap').click());
+  on('#fileMatcap', 'change', e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const url = URL.createObjectURL(f);
+    new T.TextureLoader().load(url, tex => { tex.encoding = T.sRGBEncoding; customMatcapTex = tex; applyMatcap('custom'); toast('Custom matcap loaded'); });
+  });
+
+  // 1Q Tail hide feather
+  on('#tailHideRoot', 'change', e => { S.tailHide.root = e.target.value; applyTailHide(); });
+  on('#tailVisSlider', 'input', e => { S.tailHide.vis = +e.target.value; $('#tailVisVal').textContent = S.tailHide.vis.toFixed(2); applyTailHide(); });
+
+  // 1H Part Groups
+  on('#btnGrpFromSel', 'click', createGroupFromSelection);
+  on('#btnGrpAddBone', 'click', addBoneToActiveGroup);
+  on('#groupList', 'click', e => {
+    const del = e.target.closest('[data-grp-del]');
+    if (del) { snapshot(); S.groups = S.groups.filter(g => g.id !== del.dataset.grpDel); renderGroups(); return; }
+    const maskBtn = e.target.closest('[data-grp-mask]');
+    if (maskBtn) {
+      const g = S.groups.find(x => x.id === maskBtn.dataset.grpMask);
+      const l = S.layers.find(x => x.id === S.selLayer);
+      if (!g || !l) return toast('Select a timeline layer first', 'warn');
+      snapshot();
+      l.mask = new Set(g.bones.map(n => (S.model.rig.bones.find(b => b.name === n) || {}).uuid).filter(Boolean));
+      renderInspector(); applyCurrent(); toast(`Masked "${l.name}" to group "${g.name}"`); return;
+    }
+    const sel = e.target.closest('[data-grp-sel]');
+    if (sel) { S.activeGroup = sel.dataset.grpSel; renderGroups(); }
+  });
+
+  // 1A Keyframe Editor Pro buttons
+  on('#btnKeyAdd', 'click', () => addKeyAtPlayhead());
+  on('#tgAutoKey', 'click', () => {
+    S.autoKey = !S.autoKey;
+    $('#tgAutoKey').classList.toggle('on', S.autoKey);
+    $('#statAutoKey').classList.toggle('hidden', !S.autoKey);
+    toast(S.autoKey ? 'Auto-key ON: gizmo edits record keyframes automatically' : 'Auto-key OFF');
+  });
+  on('#btnKeyValSet', 'click', applyKeyValEdit);
+  on('#btnEditCopy', 'click', () => editStripAsLiveCopy());
+
+  // 1I Gizmo controls
+  on('#tgGizmo', 'click', () => {
+    S.gizmo.on = !S.gizmo.on;
+    $('#tgGizmo').classList.toggle('on', S.gizmo.on);
+    $('#tgGizmo').textContent = S.gizmo.on ? 'Gizmo: ON' : 'Gizmo: off';
+    $('#gizmoState').textContent = S.gizmo.on ? S.gizmo.mode.toUpperCase() : 'Off';
+  });
+  on('#btnGizmoSpace', 'click', () => {
+    S.gizmo.space = S.gizmo.space === 'local' ? 'world' : 'local';
+    $('#btnGizmoSpace').textContent = 'Space: ' + (S.gizmo.space === 'local' ? 'Local' : 'World');
+  });
+  $$('[data-gmode]').forEach(b => b.addEventListener('click', () => {
+    S.gizmo.mode = b.dataset.gmode;
+    $$('[data-gmode]').forEach(x => x.classList.toggle('on', x === b));
+    if (S.gizmo.on) $('#gizmoState').textContent = S.gizmo.mode.toUpperCase();
+  }));
+  ['x','y','z'].forEach(a => on('#gz' + a.toUpperCase(), 'change', e => S.gizmo.axes[a] = e.target.checked));
+  on('#gzLimit', 'change', e => S.gizmo.limit = e.target.checked);
+  on('#gzLimitDeg', 'change', e => S.gizmo.limitDeg = clamp(+e.target.value || 75, 5, 180));
+
+  // 1J IK Handle Style toggle
+  on('#tgHandleStyle', 'click', () => {
+    S.handleStyle = S.handleStyle === 'floating' ? 'ball' : 'floating';
+    $('#tgHandleStyle').textContent = 'Style: ' + (S.handleStyle === 'ball' ? 'Ball offset' : 'Floating');
+    $('#tgHandleStyle').classList.toggle('on', S.handleStyle === 'ball');
+    buildHandles();
+  });
+  on('#btnBakeIK', 'click', bakeIKToClip);
+
+  // 1L Part Path, 1M Bezier Spine, 1O Pose Pen, 1P Tail Bake
+  on('#tgPartPath', 'click', () => {
+    S.partPath.on = !S.partPath.on;
+    S.partPath.node = S.selBone || (S.model && S.model.rig.map.RightHand) || null;
+    $('#tgPartPath').classList.toggle('on', S.partPath.on);
+    updatePartPath();
+  });
+  on('#tgPathViz', 'click', () => {
+    S.showPathViz = !S.showPathViz;
+    $('#tgPathViz').classList.toggle('on', S.showPathViz);
+    syncPathViz();
+  });
+  on('#tgBezierSpine', 'click', () => toggleBezierSpine(!BSP.on));
+  on('#btnApplySpine', 'click', applyBezierSpineKeys);
+  on('#tgPosePen', 'click', () => togglePosePen(!PEN.on));
+  on('#btnPenCancel', 'click', () => togglePosePen(false));
+  on('#btnClearPen', 'click', () => { const cv = $('#penCanvas'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); PEN.strokes = []; applyCurrent(); });
+  on('#btnPenApply', 'click', () => {
+    if (!PEN.strokes.length) return toast('Draw a pose stroke first', 'warn');
+    const c = ensureEditableClip(); if (!c) return;
+    snapshot();
+    const t = keyTime();
+    getActiveGroupChain().forEach(b => upsertKey(c, b, 'quaternion', t, b.quaternion.toArray()));
+    togglePosePen(false); drawKeys(); renderClips(); toast('Baked pen pose keyframe!');
+  });
+  const penCv = $('#penCanvas');
+  if (penCv) {
+    let drawing = false;
+    penCv.addEventListener('pointerdown', e => {
+      if (!PEN.on) return; drawing = true; PEN.strokes = [];
+      const r = penCv.getBoundingClientRect(); PEN.strokes.push([e.clientX - r.left, e.clientY - r.top]);
+    });
+    penCv.addEventListener('pointermove', e => {
+      if (!drawing) return;
+      const r = penCv.getBoundingClientRect();
+      PEN.strokes.push([e.clientX - r.left, e.clientY - r.top]);
+      const ctx = penCv.getContext('2d');
+      ctx.clearRect(0, 0, penCv.width, penCv.height);
+      ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath(); PEN.strokes.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+      solvePenStroke(PEN.strokes);
+    });
+    window.addEventListener('pointerup', () => drawing = false);
+  }
+  on('#btnBakeTail', 'click', bakeTailFollowThrough);
+
+  // AI Path Layer & Semi-AI Choreographer
+  on('#btnAddPathLayer', 'click', () => { snapshot(); createPathLayer('walk_run_stop'); syncPathViz(); refreshAll(); applyCurrent(); showTab('ai'); toast('Added Intelligent Path Layer'); });
+  on('#btnNewPath', 'click', () => { snapshot(); createPathLayer('scurve'); syncPathViz(); refreshAll(); applyCurrent(); });
+  on('#btnAIRun', 'click', () => {
+    const plan = parseAIPrompt($('#aiPrompt').value);
+    snapshot(); createPathLayer('walk_run_stop', plan);
+    syncPathViz(); refreshAll(); applyCurrent();
+    toast('AI Path Layer generated!');
+  });
+  on('#btnAIUpdate', 'click', () => {
+    const l = activePathLayer();
+    if (!l) return $('#btnAIRun').click();
+    snapshot();
+    const plan = parseAIPrompt($('#aiPrompt').value);
+    Object.assign(l.pathData, plan); l._profKey = '';
+    S.tl.end = Math.max(S.tl.end, Math.round(((l.pathData.start || 0) + l.pathData.duration) * 100) / 100);
+    syncPathViz(); refreshAll(); applyCurrent();
+    toast('Updated active Path Layer');
+  });
+  $$('[data-aipreset]').forEach(b => b.addEventListener('click', () => {
+    snapshot(); createPathLayer(b.dataset.aipreset);
+    syncPathViz(); refreshAll(); applyCurrent();
+    toast('Loaded preset: ' + b.textContent);
+  }));
+  on('#tgPlotPath', 'click', () => { PATH_VIZ.plotMode = !PATH_VIZ.plotMode; renderPathEditor(); toast(PATH_VIZ.plotMode ? 'Click the floor to plot Bezier waypoints' : 'Plot mode off'); });
+  on('#btnPathUndoPt', 'click', () => { const l = activePathLayer(); if (l && l.pathData.points.length > 0) { snapshot(); l.pathData.points.pop(); l._profKey = ''; syncPathViz(); renderTimeline(); renderPathEditor(); } });
+  on('#btnPathClearPts', 'click', () => { const l = activePathLayer(); if (l) { snapshot(); l.pathData.points = []; l._profKey = ''; syncPathViz(); renderTimeline(); renderPathEditor(); } });
+  const syncPathField = (id, key, parse) => on(id, 'change', e => {
+    const l = activePathLayer(); if (!l) return;
+    snapshot(); l.pathData[key] = parse(e.target); l._profKey = '';
+    if (key === 'duration') S.tl.end = Math.max(S.tl.end, Math.round(((l.pathData.start || 0) + l.pathData.duration) * 100) / 100);
+    syncPathViz(); renderTimeline(); applyCurrent();
+  });
+  syncPathField('#pathWalkClip', 'walkClip', t => t.value);
+  syncPathField('#pathRunClip', 'runClip', t => t.value);
+  syncPathField('#pathIdleClip', 'idleClip', t => t.value);
+  syncPathField('#pathActClip', 'actClip', t => t.value);
+  syncPathField('#pathDur', 'duration', t => clamp(+t.value || 6, 0.5, 60));
+  syncPathField('#pathSpeed', 'topSpeed', t => clamp(+t.value || 2, 0.2, 6));
+  syncPathField('#pathBrake', 'brake', t => clamp(+t.value || 0.5, 0, 1));
+  syncPathField('#pathLean', 'lean', t => +t.value);
+  syncPathField('#pathLook', 'lookAhead', t => +t.value);
+  syncPathField('#pathFootLock', 'footLock', t => t.checked);
+  syncPathField('#pathLoop', 'loop', t => t.checked);
+  syncPathField('#pathAutoGait', 'autoGait', t => t.checked);
+  on('#btnBakePath', 'click', () => bakePathLayer());
+  on('#btnDelPathLayer', 'click', () => {
+    const l = activePathLayer(); if (!l) return;
+    snapshot(); S.layers.splice(S.layers.indexOf(l), 1); S.selLayer = null;
+    syncPathViz(); refreshAll(); applyCurrent();
+  });
+  on('#btnSaveCurve', 'click', () => {
+    const l = activePathLayer(); if (!l) return toast('No Path Layer selected', 'warn');
+    download(JSON.stringify({ format: 'MotionBridgeCurve', version: 1, pathData: l.pathData }, null, 2), safeFile(l.name) + '.curve.json', 'application/json');
+  });
+  on('#btnLoadCurve', 'click', () => $('#fileCurve').click());
+  on('#fileCurve', 'change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      snapshot(); createPathLayer('walk_run_stop', d.pathData || d);
+      syncPathViz(); refreshAll(); applyCurrent(); toast('Loaded curve JSON');
+    } catch (err) { fail(err); }
+  });
+
+  // Right-click strip context menu
+  on('#tlLanes', 'contextmenu', e => {
+    const st = e.target.closest('[data-strip]');
+    if (st) showCtxMenu(e, st.dataset.strip);
+  });
+  document.addEventListener('click', e => {
+    const menu = $('#ctxMenu');
+    if (!menu || menu.classList.contains('hidden')) return;
+    const btn = e.target.closest('[data-cm]');
+    if (!btn) { menu.classList.add('hidden'); return; }
+    const id = menu.dataset.stripId, [l, s] = findStrip(id);
+    menu.classList.add('hidden');
+    if (!l || !s) return;
+    const act = btn.dataset.cm;
+    if (act === 'editcopy') editStripAsLiveCopy(id);
+    else if (act === 'solo') clipAction(s.clip, 'play');
+    else if (act === 'split') { snapshot(); if (!splitStrip(l, s, S.tl.time)) toast('Put playhead inside strip to split', 'warn'); refreshAll(); applyCurrent(); }
+    else if (act === 'dup') { snapshot(); const d = Object.assign({}, s, { id: uid('s'), start: stripEnd(s), blendIn: 0 }); l.strips.push(d); S.selStrip = d.id; refreshAll(); applyCurrent(); }
+    else if (act === 'autoblend') { snapshot(); autoBlend(l); refreshAll(); applyCurrent(); }
+    else if (act === 'del') { snapshot(); l.strips.splice(l.strips.indexOf(s), 1); S.selStrip = null; refreshAll(); applyCurrent(); }
+  });
+  $('#tgPathViz').classList.add('on');
+}
+
 /* ===== scene, model lifecycle, UI wiring ===== */
 let renderer, scene, camera, controls, overlay, grid, floor, clock;
 let octa = null, lineHelper = null, softSkin = null, skinBase = null, baseFile = null, baseOn = false;
@@ -13952,7 +16175,7 @@ function initScene() {
       const d = Math.hypot((tail.x + 1) / 2 * r.width + r.left - e.clientX, (1 - tail.y) / 2 * r.height + r.top - e.clientY);
       if (d < bd) { bd = d; best = b; }
     });
-    S.selBone = best; renderInspector();
+    S.selBone = best; renderInspector(); if (typeof updatePartPath === 'function' && S.partPath.on) { S.partPath.node = best; updatePartPath(); }
   });
 }
 
@@ -13960,7 +16183,24 @@ function applyCurrent() {
   if (!S.model) return;
   const c = S.solo && getClip(S.solo.clipId);
   if (CTL.loco.on && !c) poseLocomotion();
-  else if (c) applyClip(c, S.solo.time); else { S.solo = null; applyTimeline(S.tl.time); }
+  else if (c) applyClip(c, S.solo.time);
+  else {
+    S.solo = null;
+    const soloed = S.layers.some(l => l.solo);
+    const pLayers = S.layers.filter(l => l.type === 'path' && !l.mute && (!soloed || l.solo));
+    let drovePath = false;
+    if (pLayers.length) {
+      applyTimeline(S.tl.time);
+      pLayers.forEach(pl => { if (typeof evalPathLayerAt === 'function' && evalPathLayerAt(pl, S.tl.time)) drovePath = true; });
+    } else {
+      applyTimeline(S.tl.time);
+      const ch = S.characters && S.characters[S.activeChar];
+      if (ch && !CTL.loco.on) {
+        S.locoGroup.position.set(ch.offset.x, 0, ch.offset.z);
+        S.locoGroup.rotation.set(0, ch.offset.yaw * Math.PI / 180, 0);
+      }
+    }
+  }
   applyOverrides();
 }
 function step(dt) {
@@ -13991,7 +16231,7 @@ function loop() {
   if (S.playing) { step(dt * S.speed); applyCurrent(); updatePlayhead(); }
   stepLocomotion(dt);
   controls.update();
-  if (S.model) { S.locoGroup.updateMatrixWorld(true); updateBoneDisplay(); driveSkinBase(); updateHandles(); }
+  if (S.model) { if (typeof stepSecondaryCharacters === 'function') stepSecondaryCharacters(S.tl.time); S.locoGroup.updateMatrixWorld(true); updateBoneDisplay(); driveSkinBase(); updateHandles(); if (typeof updateGizmo === 'function') updateGizmo(); }
   renderer.clear(); renderer.render(scene, camera);
   renderer.clearDepth(); renderer.render(overlay, camera);
 }
@@ -14192,6 +16432,8 @@ function setModel(root, sets, name, isDemo) {
   $('#statModel').textContent = `${name} · ${rig.bones.length} bones · ${allShapeKeys().length} shape keys`;
   S.playing = !!def; updatePlayIcon(); KEY.sel.clear(); KEY.scroll = KEY.hscroll = 0;
   $('#tlScroll').scrollTo(0, 0);
+  S.matcap = 'orig'; S.tailHide = { root: '', vis: 1 }; S.groups = []; S.activeGroup = null;
+  if (typeof registerInitialChar === 'function') registerInitialChar(name);
   buildBoneDisplay(); applyCurrent(); refreshAll(); frameCamera();
 }
 function loadDemo() { setModel(buildDemoModel(), [], 'Demo rig', true); }
@@ -14337,17 +16579,17 @@ async function handleFiles(files, mode) {
 }
 
 /* ---------- panels ---------- */
-const SRC_LABEL = { pose: 'Hand pose', builtin: 'Built-in', original: 'Original', imported: 'Imported', baked: 'Baked', lipsync: 'Lip sync', blink: 'Blink', copy: 'Copy' };
+const SRC_LABEL = { pose: 'Hand pose', builtin: 'Built-in', original: 'Original', imported: 'Imported', clone: 'Clone', baked: 'Baked', lipsync: 'Lip sync', blink: 'Blink', copy: 'Copy', path: 'Path' };
 function renderClips() {
   $('#clipCount').textContent = `(${S.clips.length})`;
   $('#clipList').innerHTML = S.clips.map(c => `
-    <div class="card ${S.selClip === c.id ? 'sel' : ''}" data-clip="${c.id}">
+    <div class="card ${S.selClip === c.id ? 'sel' : ''}" data-clip="${c.id}" data-source="${c.source}">
       <div class="flex items-center gap-1"><button class="tg ${S.solo && S.solo.clipId === c.id ? 'on' : ''}" data-act="play" title="Play this clip alone">▶</button>
         <span class="nm flex-1" title="Double-click to rename">${esc(c.name)}</span>
         <button class="tg ${c.loop ? 'on' : ''}" data-act="loop" title="Loop">↻</button></div>
-      <div class="meta"><span class="src ${c.source}">${SRC_LABEL[c.source]}</span><span>${clipType(c.channels)}</span></div>
+      <div class="meta"><span class="src ${c.source}">${SRC_LABEL[c.source] || c.source}</span><span>${c.cloneOf ? 'edit copy · ' : ''}${clipType(c.channels)}</span></div>
       <div class="meta"><span>${c.duration.toFixed(2)}s · ${c.channels.length} ch · ${c.channels.reduce((n, x) => n + x.times.length, 0)} keys</span></div>
-      <div class="flex gap-1 mt-1"><button class="btn xs flex-1" data-act="add">+ Timeline</button><button class="btn xs" data-act="dup">Clone</button><button class="btn xs" data-act="del">Delete</button></div>
+      <div class="flex gap-1 mt-1"><button class="btn xs flex-1" data-act="add">+ Timeline</button><button class="btn xs" data-act="editcopy" title="Create live clone copy and open in Keyframe editor">Edit</button><button class="btn xs" data-act="dup">Clone</button><button class="btn xs" data-act="del">✕</button></div>
     </div>`).join('') || '<p class="note">No clips. Import an animation or restore the built-ins.</p>';
 }
 function clipAction(id, act) {
@@ -14357,9 +16599,16 @@ function clipAction(id, act) {
     S.solo = { clipId: id, time: 0, resume }; S.playing = true; updatePlayIcon();
   } else if (act === 'loop') c.loop = !c.loop;
   else if (act === 'add') { snapshot(); addLayerFor(c, { start: S.tl.time }); toast(`Added ${c.name} at ${S.tl.time.toFixed(2)}s`); }
-  else if (act === 'dup') {
+  else if (act === 'editcopy') {
     snapshot();
-    const n = newClip(c.name + '_copy', 'copy', c.channels.map(x => Object.assign({}, x, { times: x.times.slice(), values: x.values.slice() })), c.duration);
+    const n = c.source === 'clone' ? c : cloneClipData(c, c.name + '_edit');
+    if (n !== c) S.clips.splice(S.clips.indexOf(c) + 1, 0, n);
+    S.selClip = n.id; S.solo = { clipId: n.id, time: 0, paused: true };
+    const kb = $('[data-dock="keys"]'); if (kb) kb.click();
+    toast(n === c ? `Editing ${n.name}` : `Created live copy ${n.name} (original safe)`);
+  } else if (act === 'dup') {
+    snapshot();
+    const n = cloneClipData(c, c.name + '_copy');
     S.clips.splice(S.clips.indexOf(c) + 1, 0, n); S.selClip = n.id;
   } else if (act === 'del') {
     snapshot();
@@ -14511,6 +16760,12 @@ function blinkPreview() {
 function refreshAll() {
   if (!S.model) return;
   renderClips(); renderTimeline(); renderInspector(); renderObjects(); renderRig(); renderFace(); drawKeys(); renderControls(); updateScrollbars();
+  if (typeof renderCharacters === 'function') renderCharacters();
+  if (typeof renderGroups === 'function') renderGroups();
+  if (typeof renderPathEditor === 'function') renderPathEditor();
+  if (typeof renderKeyValBar === 'function') renderKeyValBar();
+  if (typeof syncPathViz === 'function') syncPathViz();
+  if (typeof updatePartPath === 'function') updatePartPath();
 }
 function showTab(t) {
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
@@ -14552,7 +16807,7 @@ function wire() {
     shapeKeys: allShapeKeys(),
     clips: S.clips.map(c => ({ name: c.name, type: clipType(c.channels), source: c.source, duration: c.duration, loop: c.loop, channels: c.channels.length })),
     timeline: { start: S.tl.start, end: S.tl.end, layers: S.layers.map(l => ({ name: l.name, mode: l.mode, weight: l.weight, mute: l.mute, cycle: l.cycle, mask: l.mask ? Array.from(l.mask).map(id => id === 'morph' ? id : (S.model.rig.nodes.find(o => o.uuid === id) || {}).name) : null,
-      strips: l.strips.map(s => Object.assign({}, s, { id: undefined, clip: getClip(s.clip).name })) })) }
+      strips: l.strips.map(s => Object.assign({}, s, { id: undefined, clip: (getClip(s.clip) || {}).name || s.clip })) })) }
   }, null, 2), 'motionbridge.json', 'application/json'));
 
   on('#btnBuiltins', 'click', () => { const a = addBuiltins(); refreshAll(); toast(a.length ? `Restored ${a.length} built-in cycle(s)` : 'Built-ins are already there (or the model is not humanoid)'); });
@@ -14633,9 +16888,10 @@ function wire() {
     $('#tlScroll').classList.toggle('hidden', k); $('#tlTools').classList.toggle('hidden', k);
     $('#keysPane').classList.toggle('hidden', !k); $('#keyTools').classList.toggle('hidden', !k);
     if (k && !S.selClip && S.clips[0]) { S.selClip = S.clips[0].id; renderClips(); }
-    drawKeys(); updateScrollbars();
+    drawKeys(); updateScrollbars(); if (typeof renderKeyValBar === 'function') renderKeyValBar();
   }));
   on('#keyCanvas', 'pointerdown', keysPointer);
+  on('#keyCanvas', 'dblclick', () => addKeyAtPlayhead());
   on('#keyCanvas', 'wheel', e => { e.preventDefault(); if (e.shiftKey) KEY.hscroll += e.deltaY || e.deltaX; else { KEY.scroll += e.deltaY; KEY.hscroll += e.deltaX; } drawKeys(); });
   on('#keyFilter', 'input', () => { KEY.sel.clear(); KEY.scroll = 0; drawKeys(); });
   on('#btnKeyDel', 'click', deleteKeys); on('#btnKeyClone', 'click', cloneKeys);
@@ -14729,7 +16985,10 @@ function wire() {
   window.addEventListener('keydown', e => {
     if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
     if (e.code === 'Space') { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); togglePlay(); }
+    else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyZ') { e.preventDefault(); redo(); }
+    else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redo(); }
     else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undo(); }
+    else if (e.code === 'KeyK') { e.preventDefault(); addKeyAtPlayhead(); }
     else if (e.code === 'KeyX') split();
     else if (e.code === 'Delete') { if ($('#keysPane').classList.contains('hidden')) delStrip(); else deleteKeys(); }
     else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
@@ -14746,9 +17005,9 @@ function wire() {
   window.addEventListener('dragenter', e => { e.preventDefault(); depth++; $('#drop').classList.remove('hidden'); });
   window.addEventListener('dragover', e => e.preventDefault());
   window.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('#drop').classList.add('hidden'); } });
-  window.addEventListener('drop', e => { e.preventDefault(); depth = 0; $('#drop').classList.add('hidden'); if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files, 'auto'); });
+  window.addEventListener('drop', e => { e.preventDefault(); depth = 0; $('#drop').classList.add('hidden'); const fs = Array.from(e.dataTransfer.files || []); const pj = fs.find(f => /\.(mbproj(\.json)?)$/i.test(f.name)); if (pj) { importProjectFile(pj).catch(fail); return; } if (fs.length) handleFiles(fs, 'auto'); });
 
-  wireScrollbars(); wireControls();
+  wireScrollbars(); wireControls(); wireExtensions();
   on('#btnClearTl', 'click', clearTimeline);
   const keyZoom = k => () => { KEY.zoom = clamp(KEY.zoom * k, 1, 12); drawKeys(); };
   on('#btnKeyZoomIn', 'click', keyZoom(1.5)); on('#btnKeyZoomOut', 'click', keyZoom(1 / 1.5));
@@ -14756,7 +17015,7 @@ function wire() {
 }
 
 // handle for scripting and debugging from the browser console
-window.MotionBridge = { CTL, S, camera: () => camera, controls: () => controls, setPin, effectorPos, renderControls, handleFiles, exportGLTF, exportFBX, exportBVH, bakeTimeline, applyCurrent, buildBoneDisplay, clipAction, withExportState, getClip,
+window.MotionBridge = { CTL, S, GIZ, BSP, PEN, PATH_VIZ, camera: () => camera, controls: () => controls, setPin, effectorPos, renderControls, handleFiles, exportGLTF, exportFBX, exportBVH, bakeTimeline, applyCurrent, buildBoneDisplay, clipAction, withExportState, getClip, redo, addKeyAtPlayhead, editStripAsLiveCopy, applyMatcap, applyTailHide, createGroupFromSelection, solveFABRIK, bakeIKToClip, toggleBezierSpine, applyBezierSpineKeys, togglePosePen, createPathLayer, computePathProfile, parseAIPrompt, bakePathLayer, exportProjectFile, importProjectFile, addCharacterFromRoot, switchCharacter, removeCharacter, buildDemoModel,
   view: (x, y, z, tx, ty, tz) => { camera.position.set(x, y, z); controls.target.set(tx, ty, tz); controls.update(); },
   pose: (name, t) => { const c = S.clips.find(k => k.name === name); S.playing = false; S.solo = { clipId: c.id, time: t }; applyCurrent(); } };
 

@@ -1,10 +1,11 @@
 # MotionBridge Studio: Agent Handover
 
-Last updated: 2026-12-25. This file is for the next agent or developer picking up the project. Read it first, then `MotionBridge_API_Reference.md` for code bookmarks.
+Last updated: 2026-12-26. This file is for the next agent or developer picking up the project. Read it first, then `MotionBridge_API_Reference.md` and `MotionBridge_Changelog.md` for code bookmarks and change history.
 
 ---
 
 ## Changelog
+- 2026-12-26 (v2): Implemented Phase 1 features (`1A–1Q`), multi-character scene manager, `.mbproj.json` save/reopen, shared Undo/Redo stack, Clay/Matcap preview, 3D Gizmo, Ball Offset IK handles, FABRIK + IK bake, Part animation path, Bezier spine, Pose drawing pen, Tail damped follow-through bake & visual hide, Intelligent Timeline Bezier Path Layer with offline Semi-AI Gait Choreographer (`parseAIPrompt`), right-click strip context menu, and Studio UI polish. All headless Chrome Playwright tests passed (0 errors, 0 network requests). See `MotionBridge_Changelog.md`.
 - 2026-12-25 (plan): added the phased feature plan (section 5) and code bookmarks for it (API reference, section 8). No app code changed.
 - 2026-12-25: finger poses, floating controllers, locomotion, full orbit, timeline scrollbars and height, clean timeline on new model, view-only scale.
 

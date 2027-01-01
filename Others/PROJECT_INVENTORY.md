@@ -6,7 +6,7 @@ Last updated: 2026-12-29.
 
 | Project | Entry point | Source | Status |
 |---|---|---|---|
-| MotionBridge Studio | `MotionBridge_Studio.html` | Standalone active file; original source modules are not recovered | Existing animation suite; unchanged |
+| MotionBridge Studio | `MotionBridge_Studio.html` | Standalone active file (`Others/MotionBridge_Studio.html`) | v2.0.0 completed (2026-12-26): Phase 1 (`1A–1Q`) + Intelligent Bezier Path Layer & offline AI Gait Choreographer + UI refresh. Headless Chrome verified (0 errors, 0 network). See `MotionBridge_Changelog.md` |
 | PLY to GLB Converter | `PLY_to_GLB_Converter.html` | `PLY_Converter_Source/` | User-confirmed real PLY testing complete; UI refresh and source recovery committed |
 | Quick Model Editor | `Quick_Model_Editor.html` | `Quick_Model_Editor_Source/src/index.html` | GLB texture replacement and embedded PBR bridge repaired; source and standalone synchronized. Full browser and external round-trip acceptance testing remain outstanding |
 
