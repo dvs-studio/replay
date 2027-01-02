@@ -41,15 +41,15 @@ jobs:
           set -o pipefail
           sdkmanager --install \
             "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0" \
+            "platforms;android-37" \
+            "build-tools;37.0.0" \
             "ndk;30.0.16248370" \
             "cmake;3.22.1"
 
-      - name: Set up Gradle 9.6
+      - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.6.0'
+          gradle-version: '9.9.3'
 
       - name: Compile and run native parser fixtures
         working-directory: Universal-Media-Player-Pro
@@ -74,7 +74,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           INPUT="Universal-Media-Player-Pro/app/build/outputs/apk/release/app-release-unsigned.apk"
           KEYSTORE="$RUNNER_TEMP/ump-pro-$GITHUB_RUN_ID.p12"
           ALIAS="ump-pro-$GITHUB_RUN_ID"
