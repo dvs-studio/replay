@@ -757,5 +757,5 @@ private fun addStudioLight(
     return light
 }
 
-private const val MAX_GLB_BYTES = 128L * 1024L * 1024L
-private const val MAX_SIDECAR_BYTES = 64L * 1024L * 1024L
+private const val MAX_GLB_BYTES = 128 * 1024 * 1024
+private const val MAX_SIDECAR_BYTES = 64 * 1024 * 1024
