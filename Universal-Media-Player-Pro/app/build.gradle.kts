@@ -4,8 +4,9 @@ plugins {
 }
 android {
     namespace = "com.victoryukpong.universalmediaplayerpro"
-    // Keep the build on stable Android API 36; the Compose BOM is pinned accordingly.
-    compileSdk = 36
+    // Filament 1.82.0 requires Android API 37 at compile time. Keep targetSdk
+    // unchanged to avoid opting into Android 17 runtime behavior prematurely.
+    compileSdk = 37
     defaultConfig {
         applicationId = "com.victoryukpong.universalmediaplayerpro"
         minSdk = 26
